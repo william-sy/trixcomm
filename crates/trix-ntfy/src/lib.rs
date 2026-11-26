@@ -128,6 +128,7 @@ impl NtfyAdapter {
             // A named room: every message notifies by default (Settings → Notifications → chats).
             kind: ConversationKind::Room,
             name: topic.to_owned(),
+            topic: None,
             avatar_url: None,
             favourite: false,
             archived: false,

@@ -519,6 +519,7 @@ impl TalkAdapter {
             id: self.conv_id(token),
             kind: if direct { ConversationKind::Direct } else { ConversationKind::Group },
             name: room["displayName"].as_str().filter(|n| !n.is_empty()).or(room["name"].as_str()).unwrap_or(token).to_owned(),
+            topic: room["description"].as_str().map(str::trim).filter(|d| !d.is_empty()).map(ToOwned::to_owned),
             avatar_url: Some(format!("room:{token}:{}", room["avatarVersion"].as_str().unwrap_or("0"))),
             favourite: room["isFavorite"].as_bool().unwrap_or(false),
             archived: room["isArchived"].as_bool().unwrap_or(false),

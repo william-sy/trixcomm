@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.9 (not released yet)
+
+### New
+- **What a chat is about, under its name:** the chat's header shows its description (Talk) or
+  topic (Matrix) on one line under the name, as Talk and Element do; hover for all of it, click
+  for the chat's details. 1:1 chats keep showing the other person's status there.
+
 ## 1.8.2 (2026-11-26)
 
 ### Fixed

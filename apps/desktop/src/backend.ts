@@ -57,6 +57,7 @@ interface ConversationWire {
   kind: ConversationKind;
   team: string | null;
   name: string;
+  topic?: string | null;
   favourite: boolean;
   archived: boolean;
   muted: boolean;
@@ -325,6 +326,7 @@ const toConversation = (c: ConversationWire): Conversation => ({
   orgId: c.account,
   kind: c.kind,
   name: c.name,
+  topic: c.topic ?? undefined,
   team: c.team ?? undefined,
   preview: c.preview,
   time: formatTime(c.lastAt),

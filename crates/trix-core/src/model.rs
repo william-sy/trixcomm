@@ -73,6 +73,8 @@ pub struct Conversation {
     pub id: ConversationId,
     pub kind: ConversationKind,
     pub name: String,
+    /// What it's about (Matrix topic, Talk description), for under its name.
+    pub topic: Option<String>,
     pub avatar_url: Option<String>,
     pub favourite: bool,
     /// Put away by the user (Matrix: our "u.archived" tag or m.lowpriority; Talk: archived).

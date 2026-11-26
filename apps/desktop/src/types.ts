@@ -30,6 +30,8 @@ export interface Conversation {
   orgId: string;
   kind: ConversationKind;
   name: string;
+  /** What it's about (Matrix topic, Talk description), shown under its name. */
+  topic?: string;
   team?: string;
   preview: string;
   time: string;

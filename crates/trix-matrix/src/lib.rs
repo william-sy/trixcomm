@@ -2278,6 +2278,7 @@ async fn conversation_for(client: &Client, account: &AccountId, room_id: &RoomId
         id: ConversationId { account: account.clone(), remote: room_id.to_string() },
         kind: kind.clone(),
         name,
+        topic: room.topic().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()),
         avatar_url: match room.avatar_url() {
             Some(url) => Some(url.to_string()),
             // DMs usually have no room avatar; show the other person's.

@@ -401,8 +401,11 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
           </button>
           <div className="head-title">
             <h2>{conv.kind === "channel" && conv.team ? `${conv.team} › ${conv.name}` : conv.name}</h2>
-            {conv.presence && (
+            {conv.presence ? (
               <span className="head-presence"><span className={`presence inline p-${conv.presence}`} /> {t(`presence.${conv.presence}`)}{conv.status ? ` · ${conv.status}` : ""}</span>
+            ) : conv.topic && (
+              // What it's about, on one line (all of it on hover); a click opens the room's details.
+              <button className="head-topic" title={conv.topic} onClick={() => setPanel(true)}>{conv.topic.split("\n").find((l) => l.trim()) ?? conv.topic}</button>
             )}
           </div>
           <nav className="tabs">

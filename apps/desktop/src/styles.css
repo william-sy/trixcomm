@@ -530,6 +530,8 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .row.selected .presence-dot { border-color: var(--bg-selected); }
 .head-title { display: flex; flex-direction: column; min-width: 0; }
 .head-presence { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head-topic { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); text-align: left; }
+.head-topic:hover { color: var(--text); }
 .presence-picker .menu-item.on { background: var(--accent-soft); }
 
 /* ---------- Read markers in the right margin ---------- */
