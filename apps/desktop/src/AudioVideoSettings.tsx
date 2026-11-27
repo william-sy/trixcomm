@@ -124,6 +124,11 @@ export function AudioVideoSettings({ settings, set }: Section) {
           </select>
         </label>
         <p className="hint">{t("av.incomingHint")}</p>
+        <label className="toggle-row">
+          <input type="checkbox" checked={settings.sendSimulcast !== false} onChange={(e) => set({ sendSimulcast: e.target.checked })} />
+          <span>{t("av.simulcast")}</span>
+        </label>
+        <p className="hint">{t("av.simulcastHint")}</p>
       </section>
       <section>
         <h2>{t("bg.title")}</h2>

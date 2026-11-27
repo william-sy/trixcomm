@@ -88,6 +88,8 @@
   "av.namesHidden": "Only placeholder devices are shown until Trixcomm may use the microphone and camera.",
   "av.noAccess": "No access to microphone or camera: {error}",
   "av.showNames": "Show device names",
+  "av.simulcast": "Send my camera in several sizes",
+  "av.simulcastHint": "Talk calls with the video server: your camera goes out in three sizes, so everyone gets the one that fits their screen and connection, as Talk's web app does. Takes a little more computer power; turn it off if your camera doesn't come through (from the next call).",
   "av.showAll": "Show all devices…",
   "av.speakNow": "Say something; the bars should move.",
   "av.speaker": "Speaker",

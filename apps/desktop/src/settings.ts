@@ -73,6 +73,8 @@ export interface Settings {
   cameraQuality: CameraQuality;
   /** Other people's video in Talk calls (through the video server). */
   incomingVideo: IncomingVideo;
+  /** Our camera in three sizes to the video server (Talk), so each viewer gets the one that fits. */
+  sendSimulcast: boolean;
   /** Background noise taken out of your microphone in calls (noiseSuppression.ts). */
   noiseSuppression: NoiseSuppression;
   /** Their names, to find the same device again if its id changes. */
@@ -134,6 +136,7 @@ const defaults: Settings = {
   cameraEffect: "none",
   cameraQuality: "auto",
   incomingVideo: "auto",
+  sendSimulcast: true,
   noiseSuppression: "off",
   deviceLabels: {},
   enterSends: true,

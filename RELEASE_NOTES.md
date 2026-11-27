@@ -13,6 +13,9 @@
   data and computer power in big calls. Smaller sizes need a sender that offers them (Talk's web
   app does). Settings → Audio & video and the call's ⚙ menu: *Others' video* Automatic, Always the
   best, Data saver or Off (sound only).
+- **Your camera in three sizes** (Talk calls with the video server): full, half and a quarter, as
+  Talk's web app sends it, so people with a small tile or a slow connection get a smaller one
+  (from Trixcomm too, with the item above). Settings → Audio & video can turn it off.
 - **Microsoft Store (Windows), being set up:** every build now also makes a Store package (MSIX)
   of the same program. Copies from the Store are signed by Microsoft (no security warning when
   installing) and updated by the Store; Settings → About says so, and starting with Windows is

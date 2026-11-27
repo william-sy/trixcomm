@@ -19,6 +19,16 @@ import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./
 import { pickScreen, screenStopped } from "./screenShare";
 
 const API = "/ocs/v2.php/apps/spreed/api";
+/**
+ * Our camera to the video server in three sizes (simulcast), as Talk's web app sends it: full at
+ * most 0.9 Mbit/s, half 0.3, a quarter 0.1. The video server passes each viewer the one that fits
+ * (a small tile, a slow connection).
+ */
+const SIMULCAST: RTCRtpEncodingParameters[] = [
+  { rid: "h", active: true, maxBitrate: 900_000 },
+  { rid: "m", active: true, maxBitrate: 300_000, scaleResolutionDownBy: 2 },
+  { rid: "l", active: true, maxBitrate: 100_000, scaleResolutionDownBy: 4 },
+];
 // Talk's in-call flags.
 const IN_CALL = 1, WITH_AUDIO = 2, WITH_VIDEO = 4;
 
@@ -651,7 +661,16 @@ export class TalkCall {
   private async publish(roomType: "video" | "screen", stream: MediaStream) {
     const sig = this.sig!;
     const pc = this.newPc((c) => sig.send(sig.ownSid, this.candidateData(sig.ownSid, roomType, c)));
-    for (const track of stream.getTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
+    const camera = roomType === "video" && currentSettings().sendSimulcast !== false ? stream.getVideoTracks()[0] : undefined;
+    for (const track of stream.getTracks()) {
+      try {
+        pc.addTransceiver(track, { direction: "sendonly", streams: [stream], ...(track === camera ? { sendEncodings: SIMULCAST } : {}) });
+      } catch (e) {
+        // Three sizes refused here: the camera as one, as before.
+        log(`simulcast not possible: ${String(e)}`);
+        pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
+      }
+    }
     // Before the offer, so it's negotiated with the media.
     if (roomType === "video") {
       this.status = pc.createDataChannel("status");
@@ -661,7 +680,7 @@ export class TalkCall {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     sig.send(sig.ownSid, { to: sig.ownSid, type: "offer", roomType, sid: String(Date.now()), payload: { type: "offer", sdp: offer.sdp, nick: this.nick } });
-    log(`publishing ${roomType} to the video server`);
+    log(`publishing ${roomType} to the video server${camera ? (offer.sdp?.includes("a=simulcast") ? " (camera in three sizes)" : " (camera in one size: three weren't offered)") : ""}`);
     if (roomType === "video") {
       void connected(pc, 15000).then(() => {
         if (this.closed || this.publishers.video !== pc) return;
