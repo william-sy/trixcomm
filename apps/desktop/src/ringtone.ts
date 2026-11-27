@@ -139,6 +139,9 @@ export function playRingtone(times = Infinity, which: Ringtone = currentSettings
     playing--;
     window.clearTimeout(timer);
     out.disconnect();
+    // Nothing plays any more: the audio engine pauses (it kept the sound hardware awake until
+    // the app quit); the next ringtone resumes it.
+    if (playing === 0) void ctx.suspend().catch(() => {});
   };
 
   const melody = (tune: Tune) => {

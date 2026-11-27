@@ -418,7 +418,7 @@ button.file-chip:hover { text-decoration: underline; }
 .lightbox-bar .icon-btn { color: #fff; }
 .lightbox-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar.tiny { width: 16px; height: 16px; font-size: 7px; margin-left: 2px; }
-.typing { margin: 0 24px -4px; font-size: 12px; color: var(--text-muted); font-style: italic; }
+.typing { height: 16px; line-height: 16px; margin: 0 24px 2px; font-size: 12px; color: var(--text-muted); font-style: italic; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer { position: relative; }
 .suggestions { bottom: calc(100% + 6px); left: 0; width: min(520px, 100%); max-height: min(360px, 50vh); overflow-y: auto; }
 .suggestions-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--bg-menu); z-index: 1; }

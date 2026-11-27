@@ -7,6 +7,12 @@
   topic (Matrix) on one line under the name, as Talk and Element do; hover for all of it, click
   for the chat's details. 1:1 chats keep showing the other person's status there.
 
+### Fixed
+- The messages jumped up and down a little when "… is typing" came and went: its line now keeps
+  its place.
+- After a ringtone or meeting reminder sound, the audio stayed switched on until the app quit
+  (keeping the sound hardware awake for nothing); it pauses when nothing plays.
+
 ## 1.8.2 (2026-11-26)
 
 ### Fixed

@@ -577,7 +577,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
           {awayFromLatest && <button className="jump-latest" onClick={toLatest} title={t("chatView.toLatest")}>↓ {t("chatView.toLatest")}</button>}
         </div>
 
-        {!!conv.typing?.length && <div className="typing">{typingLabel(conv.typing)}</div>}
+        {/* Always there (empty when nobody types), so the messages don't jump when it shows. */}
+        <div className="typing" aria-live="polite">{conv.typing?.length ? typingLabel(conv.typing) : ""}</div>
         {upload && upload.total > 0 && (
           <div className="upload-progress" title={upload.name}>
             <span>{t("chatView.uploading", { name: upload.name, percent: Math.round((upload.sent / upload.total) * 100) })}</span>
