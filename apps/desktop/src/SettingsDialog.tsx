@@ -4,7 +4,7 @@ import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
 import { backend, isLive, type DeviceInfo } from "./backend";
 import { dateLocale, languages, t, t as tr, type Clock } from "./i18n";
-import { accents, customColors, isMac, macSounds, type FontSize, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
+import { accents, customColors, isMac, macSounds, type Contrast, type FontSize, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
 import { comboLabel, comboOf, defaults, keyLabel, shortcuts, type ShortcutId } from "./shortcuts";
 import { VERIFIED_EVENT } from "./VerificationDialog";
 import { useOrgs } from "./store";
@@ -84,6 +84,12 @@ function General({ settings, set }: Section) {
       </section>
 
       <section>
+        <h2>{t("settings.contrast")}</h2>
+        <Segmented value={settings.contrast ?? "system"} options={["system", "normal", "high"] as Contrast[]} label={(v) => t(`settings.contrast.${v}`)} onPick={(contrast) => set({ contrast })} />
+        <p className="hint">{t("settings.contrastHint")}</p>
+      </section>
+
+      <section>
         <h2>{t("settings.accent")}</h2>
         <div className="swatches">
           <button className={`swatch default ${settings.accent === null ? "on" : ""}`} title={t("settings.accentDefault")} onClick={() => set({ accent: null })}>A</button>
@@ -98,7 +104,7 @@ function General({ settings, set }: Section) {
 
       <section>
         <h2>{t("settings.textSize")}</h2>
-        <Segmented value={settings.fontSize} options={["small", "normal", "large"] as FontSize[]} label={(v) => t(`settings.size.${v}`)} onPick={(fontSize) => set({ fontSize })} />
+        <Segmented value={settings.fontSize} options={["small", "normal", "large", "xlarge"] as FontSize[]} label={(v) => t(`settings.size.${v}`)} onPick={(fontSize) => set({ fontSize })} />
       </section>
 
       <section>

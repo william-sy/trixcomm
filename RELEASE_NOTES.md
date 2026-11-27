@@ -16,6 +16,12 @@
 - **Your camera in three sizes** (Talk calls with the video server): full, half and a quarter, as
   Talk's web app sends it, so people with a small tile or a slow connection get a smaller one
   (from Trixcomm too, with the item above). Settings → Audio & video can turn it off.
+- **High contrast** (Settings → General → Contrast): light and dark, with black or white text, no
+  faint grey, clear borders around messages, fields and menus, and a stronger accent. *System*
+  (the default) follows the computer: macOS "Increase contrast". Windows contrast themes keep
+  selected and active things framed. Also: an *Extra large* text size, a clear frame around what
+  has keyboard focus, no animations when the computer asks to reduce motion, and the small grey
+  text (times, hints) darker, so it's easy to read in the normal themes too.
 - **Microsoft Store (Windows), being set up:** every build now also makes a Store package (MSIX)
   of the same program. Copies from the Store are signed by Microsoft (no security warning when
   installing) and updated by the Store; Settings → About says so, and starting with Windows is

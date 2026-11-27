@@ -12,7 +12,7 @@
   --bg-menu: #ffffff;
   --text: #242424;
   --text-muted: #616161;
-  --text-subtle: #8a8a8a;
+  --text-subtle: #6e6e6e;
   --border: #e0e0e0;
   --accent: #5b5fc7;
   --accent-text: #ffffff;
@@ -37,7 +37,7 @@
   --bg-menu: #292929;
   --text: #e6e6e6;
   --text-muted: #adadad;
-  --text-subtle: #858585;
+  --text-subtle: #939393;
   --border: #2e2e2e;
   --accent: #7f85f5;
   --accent-text: #ffffff;
@@ -61,13 +61,82 @@
     --bg-menu: #292929;
     --text: #e6e6e6;
     --text-muted: #adadad;
-    --text-subtle: #858585;
+    --text-subtle: #939393;
     --border: #2e2e2e;
     --accent: #7f85f5;
     --accent-text: #ffffff;
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
+}
+
+/* High contrast (Settings → Contrast, or the computer's "Increase contrast"): black or white
+   text, no faint grey, strong borders (every border uses --border), a stronger accent. */
+:root[data-contrast="high"] {
+  --bg-rail: #ffffff;
+  --bg-list: #ffffff;
+  --bg-main: #ffffff;
+  --bg-titlebar: #ffffff;
+  --bg-hover: rgba(0, 0, 0, 0.1);
+  --bg-selected: #e3e3e3;
+  --bg-bubble: #ffffff;
+  --bg-bubble-border: #000000;
+  --bg-bubble-mine: #e6e8ff;
+  --bg-input: #ffffff;
+  --bg-menu: #ffffff;
+  --text: #000000;
+  --text-muted: #1a1a1a;
+  --text-subtle: #333333;
+  --border: #000000;
+  --accent: #3a3eaa;
+  --accent-text: #ffffff;
+  --shadow: 0 0 0 1px #000000;
+}
+:root[data-contrast="high"][data-theme="dark"] {
+  --bg-rail: #000000;
+  --bg-list: #000000;
+  --bg-main: #000000;
+  --bg-titlebar: #000000;
+  --bg-hover: rgba(255, 255, 255, 0.18);
+  --bg-selected: #333333;
+  --bg-bubble: #000000;
+  --bg-bubble-border: #ffffff;
+  --bg-bubble-mine: #1c1c3d;
+  --bg-input: #000000;
+  --bg-menu: #000000;
+  --text: #ffffff;
+  --text-muted: #f0f0f0;
+  --text-subtle: #d9d9d9;
+  --border: #ffffff;
+  --accent: #b6baff;
+  --accent-text: #000000;
+  --shadow: 0 0 0 1px #ffffff;
+}
+:root[data-contrast="high"] .msg.mine .bubble { border-color: var(--bg-bubble-border); }
+:root[data-contrast="high"] :is(.btn, .icon-btn) { border: 1px solid var(--border); }
+:root[data-contrast="high"] :is(.row.selected, .activity.selected, .rail-item.active) { outline: 2px solid var(--text); outline-offset: -2px; }
+:root[data-contrast="high"] :is(input, textarea, select):focus { outline: 2px solid var(--accent) !important; outline-offset: -1px; }
+
+/* Keyboard focus: a clear frame on what's focused (a mouse click doesn't show it). */
+:is(button, a, select, summary, [role="button"], [tabindex]:not([tabindex="-1"]), input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+/* Windows contrast themes paint everything in the system's colours: selected and active things
+   keep a frame, and colours that mean something (presence, badges, pictures) stay. */
+@media (forced-colors: active) {
+  :is(.row.selected, .activity.selected, .tab.on, .pill.on, .rail-item.active, .swatch.on, .bg-tile.on, .call-btn.on) { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is(.btn, .icon-btn, .call-btn) { border: 1px solid ButtonText; }
+  :is(.badge, .count, .presence, .org-avatar, .avatar, .talk-recording) { forced-color-adjust: none; }
+}
+
+/* Reduce motion (the computer's setting): no animations or transitions; something loading still
+   turns, slowly, and a reaction in a call fades without flying up. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .spinner { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
+  .talk-reaction { animation-duration: 4s !important; }
 }
 
 /* Derived from the (possibly custom) accent so every theme stays consistent. */

@@ -7,7 +7,9 @@ import { setClock, setLanguage, type Clock, type Key } from "./i18n";
 // Notification and privacy choices are pushed to the Rust host (syncToHost).
 
 export type ThemeChoice = "system" | "light" | "dark";
-export type FontSize = "small" | "normal" | "large";
+export type FontSize = "small" | "normal" | "large" | "xlarge";
+/** High contrast: from the computer's setting (macOS "Increase contrast"), or always on or off. */
+export type Contrast = "system" | "normal" | "high";
 
 export type NotifyLevel = "all" | "mentions" | "off";
 
@@ -33,6 +35,7 @@ export const macSounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "H
 
 export interface Settings {
   theme: ThemeChoice;
+  contrast: Contrast;
   /** null = the theme's default accent. */
   accent: string | null;
   fontSize: FontSize;
@@ -112,6 +115,7 @@ export const accents: { name: Key; color: string }[] = [
 const KEY = "ms_trix.settings";
 const defaults: Settings = {
   theme: "system",
+  contrast: "system",
   accent: null,
   fontSize: "normal",
   language: "system",
@@ -202,7 +206,8 @@ export function onSettingsChanged(listener: (s: Settings) => void): () => void {
 export const customColors = ["--bg-main", "--bg-list", "--bg-rail", "--bg-bubble", "--bg-bubble-mine"] as const;
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
-const fontSizes: Record<FontSize, string> = { small: "13px", normal: "14px", large: "15.5px" };
+const moreContrast = window.matchMedia("(prefers-contrast: more)");
+const fontSizes: Record<FontSize, string> = { small: "13px", normal: "14px", large: "15.5px", xlarge: "17px" };
 
 /** Applies settings to the document; "system" follows the OS live. */
 export function applySettings(s: Settings) {
@@ -211,16 +216,23 @@ export function applySettings(s: Settings) {
   const resolve = () => root.setAttribute("data-theme", s.theme === "system" ? (dark.matches ? "dark" : "light") : s.theme);
   resolve();
   dark.onchange = s.theme === "system" ? resolve : null;
-  if (s.accent) root.style.setProperty("--accent", s.accent);
-  else root.style.removeProperty("--accent");
+  // High contrast brings its own colours: a chosen accent and own colours wait until it's off.
+  const high = () => (s.contrast ?? "system") === "high" || ((s.contrast ?? "system") === "system" && moreContrast.matches);
+  const own = () => {
+    if (high()) root.setAttribute("data-contrast", "high");
+    else root.removeAttribute("data-contrast");
+    if (s.accent && !high()) root.style.setProperty("--accent", s.accent);
+    else root.style.removeProperty("--accent");
+    for (const name of customColors) {
+      if (s.colors[name] && !high()) root.style.setProperty(name, s.colors[name]!);
+      else root.style.removeProperty(name);
+    }
+  };
+  own();
+  moreContrast.onchange = (s.contrast ?? "system") === "system" ? own : null;
   root.style.setProperty("--font-size", fontSizes[s.fontSize]);
   root.setAttribute("data-density", s.density);
   root.style.setProperty("--jumbo-size", { small: "28px", medium: "40px", large: "64px" }[s.emojiSize]);
-  // Own colours: set the chosen ones, clear the rest so the theme shows again.
-  for (const name of customColors) {
-    if (s.colors[name]) root.style.setProperty(name, s.colors[name]!);
-    else root.style.removeProperty(name);
-  }
   setLanguage(s.language);
   setClock(s.clock);
 }
