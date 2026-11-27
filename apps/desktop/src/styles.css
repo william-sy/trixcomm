@@ -340,6 +340,15 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .org-pill .org-avatar { border-radius: 4px; }
 .e2ee { color: var(--ok); display: inline-flex; }
 .messages { flex: 1; overflow-y: auto; padding: 16px 72px 16px 24px; display: flex; flex-direction: column; }
+/* Chat wallpaper (Settings → General): behind the open chat's messages, staying put while they
+   scroll; under a layer of the theme's colour (Fade) so the messages stay readable. */
+:root[data-wallpaper] .chat-view > .messages {
+  background-color: var(--bg-main);
+  background-image: linear-gradient(color-mix(in srgb, var(--bg-main) var(--wallpaper-fade, 0%), transparent), color-mix(in srgb, var(--bg-main) var(--wallpaper-fade, 0%), transparent)), var(--wallpaper);
+  background-position: center;
+}
+:root[data-wallpaper="tile"] .chat-view > .messages { background-repeat: no-repeat, repeat; background-size: auto, auto; }
+:root[data-wallpaper="fill"] .chat-view > .messages { background-repeat: no-repeat, no-repeat; background-size: auto, cover; }
 .msg { display: flex; gap: 12px; margin-top: 14px; max-width: 80%; }
 .msg.grouped { margin-top: 2px; }
 /* Grouped messages show their time where the avatar would be, on hover (like Teams). */
@@ -1292,6 +1301,8 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .bg-tile img, .bg-tile video, .bg-tile canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bg-tile.on { outline-color: var(--accent); }
 .bg-tile.add { font-size: 20px; opacity: 0.8; }
+.bg-tile.pattern { background-color: var(--bg-main); box-shadow: inset 0 0 0 1px var(--border); }
+.wallpaper-fade { width: 180px; }
 .bg-blur { filter: blur(1.5px); font-size: 22px; }
 .bg-blur.strong { filter: blur(3px); }
 .bg-anchor { position: relative; display: inline-flex; }

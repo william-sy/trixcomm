@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
@@ -16,6 +16,7 @@ import { playRingtone, RINGTONES, type Ringtone } from "./ringtone";
 import { checkForUpdate, installUpdate, updateText, useFromStore, useUpdates } from "./updates";
 import type { Org } from "./types";
 import { ReconnectButton } from "./Offline";
+import { PATTERNS, patternUrl, saveWallpaperPicture, wallpaperPictureUrl, type Wallpaper } from "./wallpaper";
 
 interface Props {
   initialTab?: SettingsTab;
@@ -76,6 +77,49 @@ function Segmented<T extends string>({ value, options, label, onPick }: { value:
   );
 }
 
+/** The chat wallpaper: none, a pattern or your own picture; for a picture, how it fits and fades. */
+function WallpaperRows({ settings, set }: Section) {
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => void wallpaperPictureUrl(settings.wallpaperPicture).then(setPicture), [settings.wallpaperPicture]);
+  const [failed, setFailed] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const tile = (value: Wallpaper | null, label: string, content: ReactNode, pattern?: string) => (
+    <button type="button" key={value ?? "none"} className={`bg-tile ${pattern ? "pattern" : ""} ${settings.wallpaper === value ? "on" : ""}`} title={label} aria-label={label}
+      aria-pressed={settings.wallpaper === value} style={pattern ? { backgroundImage: `url("${pattern}")` } : undefined} onClick={() => set({ wallpaper: value })}>
+      {content}
+    </button>
+  );
+  return (
+    <>
+      <Row label={t("settings.wallpaper")} hint={t("settings.wallpaperHint")} wide>
+        <div className="bg-grid">
+          {tile(null, t("settings.wallpaper.none"), <span>⃠</span>)}
+          {PATTERNS.map((p) => tile(p, t(`settings.wallpaper.${p}`), null, patternUrl(p)))}
+          {picture && tile("picture", t("settings.wallpaper.picture"), <img src={picture} alt="" />)}
+          <button type="button" className="bg-tile add" title={t("settings.wallpaper.upload")} aria-label={t("settings.wallpaper.upload")} onClick={() => file.current?.click()}>＋</button>
+        </div>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          setFailed(false);
+          saveWallpaperPicture(f).then((at) => set({ wallpaper: "picture", wallpaperPicture: at }), () => setFailed(true));
+        }} />
+        {failed && <p className="error">{t("settings.wallpaper.failed")}</p>}
+      </Row>
+      {settings.wallpaper === "picture" && <>
+        <Row label={t("settings.wallpaperFit")}>
+          <Segmented value={settings.wallpaperFit} options={["fill", "tile"] as const} label={(v) => t(`settings.wallpaperFit.${v}`)} onPick={(wallpaperFit) => set({ wallpaperFit })} />
+        </Row>
+        <Row label={t("settings.wallpaperFade")} hint={t("settings.wallpaperFadeHint")}>
+          <input type="range" className="wallpaper-fade" min={0} max={90} step={5} value={settings.wallpaperFade} aria-label={t("settings.wallpaperFade")}
+            onChange={(e) => set({ wallpaperFade: Number(e.target.value) })} />
+        </Row>
+      </>}
+    </>
+  );
+}
+
 function General({ settings, set }: Section) {
   return (
     <>
@@ -115,6 +159,7 @@ function General({ settings, set }: Section) {
           </div>
           {Object.keys(settings.colors).length > 0 && <button className="btn small" onClick={() => set({ colors: {} })}>{t("settings.colorsReset")}</button>}
         </Row>
+        <WallpaperRows settings={settings} set={set} />
       </Group>
 
       <Group title={t("settings.group.region")}>

@@ -87,7 +87,9 @@ package for the Microsoft Store (free for individual developers since 2025-09; t
 MSIX itself, so Store installs need no certificate of ours; the Store build has no updater of its
 own). Needs from the user: a Partner Center account (ID check), the reserved name's Package
 Identity Name and Publisher, a privacy policy link. Also in 1.9: the chat topic under its name, the
-typing line that keeps its place, ringtone audio that pauses.
+typing line that keeps its place, ringtone audio that pauses, a chat wallpaper (a pattern or your
+own picture, asked 2026-11-27; later maybe one per chat, as WhatsApp and Telegram have, and the
+moving camera backgrounds behind the chat too, paused for Motion: Less).
 
 To do, from low to high effort (ordered 2026-11-22; the 1.6 plan and the later ideas together,
 plus the open items further down). S: a few hours, M: a day or two, L: several days, XL: weeks.

@@ -536,6 +536,8 @@ export const backend = {
   /** Your own moving camera background (video or GIF): saved in the app's data folder / read back. */
   saveBackgroundVideo: (data: Uint8Array) => invoke<void>("save_background_video", data),
   backgroundVideo: () => invoke<ArrayBuffer>("background_video"),
+  saveWallpaper: (data: Uint8Array) => invoke<void>("save_wallpaper", data),
+  wallpaper: () => invoke<ArrayBuffer>("wallpaper"),
   /** Meeting reminders (JSON list, `count` rows) in a small window on top of everything. */
   openReminder: (reminders: string, count: number) => invoke<void>("open_reminder", { reminders, count }),
   closeReminder: () => invoke<void>("close_reminder"),

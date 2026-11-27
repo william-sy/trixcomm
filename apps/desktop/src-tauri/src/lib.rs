@@ -1579,6 +1579,25 @@ async fn background_video(state: State<'_, AppState>) -> CmdResult<tauri::ipc::R
     std::fs::read(state.data_dir.join(BACKGROUND_FILE)).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
+const WALLPAPER_FILE: &str = "chat-wallpaper";
+const WALLPAPER_MAX: usize = 25 * 1024 * 1024;
+
+/// Your own chat wallpaper (a picture scaled to screen size, sent as the request body), kept in
+/// the app's data folder next to the camera background.
+#[tauri::command]
+async fn save_wallpaper(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> CmdResult<()> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("no picture".into()) };
+    if data.len() > WALLPAPER_MAX {
+        return Err("the picture is too big".into());
+    }
+    std::fs::write(state.data_dir.join(WALLPAPER_FILE), data).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn wallpaper(state: State<'_, AppState>) -> CmdResult<tauri::ipc::Response> {
+    std::fs::read(state.data_dir.join(WALLPAPER_FILE)).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
 /// When you (first) and `people` (email addresses) are busy between `from` and `to` (UTC iCalendar times).
 #[tauri::command]
 async fn calendar_free_busy(state: State<'_, AppState>, account: String, people: Vec<String>, from: String, to: String) -> CmdResult<Vec<trix_core::FreeBusy>> {
@@ -2789,6 +2808,8 @@ pub fn run() {
             call_page_size,
             save_background_video,
             background_video,
+            save_wallpaper,
+            wallpaper,
             hide_share_overlay,
             stop_sharing,
             cached_chat_list,

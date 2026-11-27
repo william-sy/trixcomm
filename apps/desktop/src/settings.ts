@@ -2,6 +2,7 @@ import type { CameraQuality, IncomingVideo } from "./videoQuality";
 import type { NoiseSuppression } from "./noiseSuppression";
 import type { Ringtone } from "./ringtone";
 import { setClock, setLanguage, type Clock, type Key } from "./i18n";
+import { applyWallpaper, type Wallpaper } from "./wallpaper";
 
 // App settings, kept per device in localStorage until accounts sync settings.
 // Notification and privacy choices are pushed to the Rust host (syncToHost).
@@ -101,6 +102,14 @@ export interface Settings {
   emojiSize: "small" | "medium" | "large";
   /** Own colours over the theme (CSS variable -> colour), e.g. "--bg-main". */
   colors: Record<string, string>;
+  /** Behind the messages: a pattern, your own picture, or nothing (the background colour). */
+  wallpaper: Wallpaper | null;
+  /** When your own picture was saved (it's in the app's data folder): a new one is read again. */
+  wallpaperPicture: number | null;
+  /** Your picture filling the space (cropped), or repeated. */
+  wallpaperFit: "fill" | "tile";
+  /** How much of the theme's colour lies over your picture, 0–90 (%), so messages stay readable. */
+  wallpaperFade: number;
 }
 
 export const accents: { name: Key; color: string }[] = [
@@ -156,6 +165,10 @@ const defaults: Settings = {
   ringtoneName: null,
   emojiSize: "medium",
   colors: {},
+  wallpaper: null,
+  wallpaperPicture: null,
+  wallpaperFit: "fill",
+  wallpaperFade: 40,
 };
 
 let current: Settings = defaults;
@@ -231,6 +244,7 @@ export function applySettings(s: Settings) {
       if (s.colors[name] && !high()) root.style.setProperty(name, s.colors[name]!);
       else root.style.removeProperty(name);
     }
+    applyWallpaper(s, high());
   };
   own();
   moreContrast.onchange = (s.contrast ?? "system") === "system" ? own : null;

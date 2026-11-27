@@ -23,6 +23,10 @@
 - **Settings, tidied up:** General, Notifications, Audio & video and Privacy now look alike:
   grouped, each setting's name (with its explanation under it) on the left and its control on the
   right, every dropdown the same width, switches for what's on or off.
+- **Chat wallpaper** (Settings → General): a pattern (dots, squares, waves, chat bubbles) or your
+  own picture behind the messages of the open chat. Your picture fills the space or repeats, under
+  a layer of the theme's colour (*Fade*) so the messages stay readable, in light and dark alike.
+  Kept on this computer; high contrast shows none.
 - **Others' video in the size that fits** (Talk calls with the video server): each person's video
   comes in the size of their tile (full, half or a quarter), and none for people not on screen
   (another page of a big call, the minimised call); with the window hidden, everyone small. Saves
