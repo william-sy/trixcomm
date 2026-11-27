@@ -80,8 +80,9 @@ a move from Teams), backgrounds under the pre-join preview, Talk call recording 
 server with the recording server) and joining calls that ask consent to being recorded, Nextcloud
 notifications in Activity, More in the rail (your Nextcloud's other apps), Contacts.
 
-1.9 (planned 2026-11-27): incoming video quality and sending simulcast in Talk calls (for big
-calls), accessibility (high contrast and motion, then screen readers and keyboard), and an MSIX
+1.9 (planned 2026-11-27, built the same day; release notes written, to be tested and released):
+incoming video quality and sending simulcast in Talk calls (for big calls), accessibility (high
+contrast and motion, then screen readers and keyboard), the settings pages in one layout, and an MSIX
 package for the Microsoft Store (free for individual developers since 2025-09; the Store signs
 MSIX itself, so Store installs need no certificate of ours; the Store build has no updater of its
 own). Needs from the user: a Partner Center account (ID check), the reserved name's Package
@@ -160,7 +161,12 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        window. Messages already reach every webview (trix://messages); the work is moving sending,
        editing and reactions out of App.tsx (`act`) into a hook both windows use, then ChatView and
        Composer as they are. Files by drag and drop can follow. Talk calls only for now
-16. [x] L. Find a time (requested 2026-11-23, Teams' scheduling assistant; done 2026-11-24, to be
+16. [ ] M. Desk phone and headset buttons (idea 2026-11-26, a Yealink MP45 arriving): answer, hang
+       up and mute from the device, its mute and ring lights in step with the call. Check first what
+       it shows over USB: most headsets and USB phones speak the standard HID telephony page (hook
+       switch, mute, ring and mute lights), which the Rust side can read and drive (hidapi) for
+       Talk and Matrix calls alike; no need to imitate Teams. An ESP inside it is the fallback
+17. [x] L. Find a time (requested 2026-11-23, Teams' scheduling assistant; done 2026-11-24, to be
        verified on a real Nextcloud): in New meeting (and
        Edit), everyone's free and busy times for the chosen day under People: a row per person, you
        included, the chosen time framed, click a free spot to move there; a dot on each person
@@ -170,7 +176,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        outside their working hours marked unavailable if they set them; busy blocks only, no
        titles. Only for people on the same Nextcloud; email guests show as unknown. Check first
        that the Nextcloud in use answers it (one request)
-17. [x] L. Files in the rail (Nextcloud, like OneDrive in Teams): folders (browsing exists for the
+18. [x] L. Files in the rail (Nextcloud, like OneDrive in Teams): folders (browsing exists for the
        📎 menu), recent files and search; upload by drag and drop; open, download, share a link or
        into a chat; documents open in Nextcloud Office (done 2026-11-24, to be verified on a real
        Nextcloud); delete (to Nextcloud's deleted files), rename and move (2026-11-24). Later:
@@ -187,29 +193,29 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
              highlighted, instead of the browser. Talk file messages know the path in your
              storage; a file id is found with a SEARCH on oc:fileid, a share link through your
              own shares (OCS files_sharing). Links to other servers keep opening in the browser
-18. [~] L. Accessibility for screen readers and keyboard (first pass 2026-11-27 for 1.9: F6, dialog focus, Enter/Space on role=button, announced new messages; icon buttons nearly all have a tooltip as name; arrow keys through messages done the same day; to do: list semantics, a VoiceOver/NVDA check): a label on every icon button (about 440
+19. [~] L. Accessibility for screen readers and keyboard (first pass 2026-11-27 for 1.9: F6, dialog focus, Enter/Space on role=button, announced new messages; icon buttons nearly all have a tooltip as name; arrow keys through messages done the same day; to do: list semantics, a VoiceOver/NVDA check): a label on every icon button (about 440
        buttons, a third have a tooltip now); the message list as a list, new messages announced;
        arrow keys through messages, F6 between panes; focus kept in dialogs and given back after;
        tested with VoiceOver (and NVDA on Windows if possible)
-19. [ ] L. Matrix 1:1 calls in their own window (signalling lives in the main window; needs a
+20. [ ] L. Matrix 1:1 calls in their own window (signalling lives in the main window; needs a
        hand-over, as Talk calls have)
-20. [ ] L. Tabs in chats: Matrix room widgets (a website, a shared notepad, a dashboard) as tabs that
+21. [ ] L. Tabs in chats: Matrix room widgets (a website, a shared notepad, a dashboard) as tabs that
        sync with Element, "Add website tab"; for Talk a linked note or a Nextcloud Deck board
-21. [ ] L. Mini games, not during calls; our own designs. Matrix: two players in a direct chat with
+22. [ ] L. Mini games, not during calls; our own designs. Matrix: two players in a direct chat with
        moves as our own (encrypted, invisible) event type, only the invite and result as normal
        messages; both need Trixcomm (a room widget would make it playable in Element Desktop/Web too).
        Talk: not for two players (every move would be a visible chat line). Single-player puzzles
        work for everyone. L for the first game with its frame, each next one smaller
-22. [ ] S per language. More languages: quick to translate, but each needs someone who speaks it to
+23. [ ] S per language. More languages: quick to translate, but each needs someone who speaks it to
        check the result
-23. [ ] M–L / XL. SIP calls (idea 2026-11-26): a SIP account as its own connector (calls only),
+24. [ ] M–L / XL. SIP calls (idea 2026-11-26): a SIP account as its own connector (calls only),
        so it works whether the Nextcloud has a phone app or not. SIP over WebSocket with the
        WebRTC call screen the app has (M–L; only phone systems that offer it: Asterisk, FreeSWITCH,
        some hosted ones), or a native SIP stack for any provider (XL: its own audio, echo
        cancellation and noise suppression). Contacts' numbers call through it. Not for emergency
        numbers (no reliable location)
-24. [ ] XL each. Zulip and Mattermost (own lists below)
-25. [ ] XL. Mobile (Tauri mobile or UniFFI)
+25. [ ] XL each. Zulip and Mattermost (own lists below)
+26. [ ] XL. Mobile (Tauri mobile or UniFFI)
 
 Dropped 2026-11-22 (not needed for now; back on the list if someone asks): export a chat,
 phishing list (OpenPhish), calendar on other CalDAV servers and on Exchange, email add-on (unread
@@ -219,6 +225,12 @@ Dropped 2026-11-25: a Talk call history (Talk keeps no call log to ask for; it w
 through the chats' call messages), a lock against running the app twice (only bites when the dev
 build and the installed app run side by side, which broke Matrix encryption once).
 
+To test (from 1.9): a Talk call with a Talk web user on the video server (the log says "camera in
+three sizes", and "video from …: small / medium / full / off" as tiles change size or go off
+screen; does their video stay sharp on the stage?); High contrast on macOS "Increase contrast" and
+a Windows contrast theme; Motion: Less; Extra large text with the layout holding up; F6, ↑ ↓
+through messages and dialogs with the keyboard; VoiceOver on a few screens; the MSIX package from
+CI (installs and starts on Windows; needs a push to main).
 To test (from 1.7 and 1.8): Find a time and documents in Nextcloud Office on a real
 Nextcloud; upload progress in Files (tested 2026-11-26: pinch zoom, quick edit, pre-join layout);
 the call's start time (Talk 17+) and the break hint after an hour; pictures on call tiles; the time format on System (24-hour on a Mac set to a European region); Talk call
@@ -526,13 +538,13 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
         20 cameras, lower in very big calls; HD at most with a background effect) or High 1080p,
         HD 720p, Standard 480p, Low 360p, in the audio & video settings; Talk calls change it
         live, Matrix calls at the next camera. Details of what Talk does: _notes/talk-calls.md
-  - [ ] S–M. Incoming video quality (Talk, ~1 day): ask the video server for the right layer
+  - [x] S–M. Incoming video quality (Talk, done 2026-11-27 for 1.9): ask the video server for the right layer
         per tile (`selectStream {substream, temporal}`: the speaker high, small tiles low) and
         no video from people not on screen (`selectStream {video: false}`: another gallery
         page, the minimised card); a setting Automatic / Always best / Data saver / Off (audio
         only). Choosing a layer works for publishers that send simulcast (Talk's web app does
         when the server has the "simulcast" feature, as ours has); turning video off for all
-  - [ ] M. Send simulcast ourselves (Talk, 1–2 days): three layers (full, ½, ¼ at 0.9 / 0.3 /
+  - [x] M. Send simulcast ourselves (Talk, done 2026-11-27 for 1.9): three layers (full, ½, ¼ at 0.9 / 0.3 /
         0.1 Mbit/s, as Talk's web app) so viewers in big grids get a small one and Janus can fall
         back for slow connections; RID sendEncodings in WebKit with Janus to be tested with a
         Talk web user

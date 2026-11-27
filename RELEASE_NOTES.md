@@ -3,44 +3,49 @@
 ## 1.9 (not released yet)
 
 ### New
-- **What a chat is about, under its name:** the chat's header shows its description (Talk) or
-  topic (Matrix) on one line under the name, as Talk and Element do; hover for all of it, click
-  for the chat's details. 1:1 chats keep showing the other person's status there.
-
+- **High contrast** (Settings → General → Contrast): a light and a dark theme with black or white
+  text, no faint grey, clear borders around messages, fields and menus, and a stronger accent.
+  *System* (the default) follows the computer: macOS "Increase contrast"; Windows contrast themes
+  keep selected and active things framed in the system's colours. The small grey text (times,
+  hints) is darker in the normal themes too, so it's easier to read.
+- **Bigger text, less motion, a visible focus:** an *Extra large* text size; *Motion: Less*
+  (Settings → General; *System* follows the computer's "reduce motion") for no animations; and a
+  clear frame around whatever has the keyboard focus.
+- **Keyboard and screen readers:** F6 and Shift+F6 go between the parts of the window (the rail,
+  the list, the conversation, the message box). In the conversation ↑ and ↓ go from message to
+  message (Home and End: the oldest and newest shown; Escape: back to the message box); a message
+  reached this way shows its actions, which Tab then reaches. Dialogs take the focus when they
+  open, keep Tab inside and give it back when they close, and screen readers announce them by
+  their title. Chat rows, photos in messages, a voice message's position (arrow keys: 5 seconds),
+  ticks in the file picker, editable room details and teams in Browse now work with Enter, Space
+  or the arrow keys; Delete removes the selected item in Activity. A new message in the chat
+  you're in is read out by screen readers (once, not the history).
+- **Settings, tidied up:** General, Notifications, Audio & video and Privacy now look alike:
+  grouped, each setting's name (with its explanation under it) on the left and its control on the
+  right, every dropdown the same width, switches for what's on or off.
 - **Others' video in the size that fits** (Talk calls with the video server): each person's video
   comes in the size of their tile (full, half or a quarter), and none for people not on screen
   (another page of a big call, the minimised call); with the window hidden, everyone small. Saves
   data and computer power in big calls. Smaller sizes need a sender that offers them (Talk's web
-  app does). Settings → Audio & video and the call's ⚙ menu: *Others' video* Automatic, Always the
-  best, Data saver or Off (sound only).
+  app does, and now Trixcomm too). Settings → Audio & video and the call's ⚙ menu: *Others' video*
+  Automatic, Always the best, Data saver or Off (sound only).
 - **Your camera in three sizes** (Talk calls with the video server): full, half and a quarter, as
-  Talk's web app sends it, so people with a small tile or a slow connection get a smaller one
-  (from Trixcomm too, with the item above). Settings → Audio & video can turn it off.
-- **High contrast** (Settings → General → Contrast): light and dark, with black or white text, no
-  faint grey, clear borders around messages, fields and menus, and a stronger accent. *System*
-  (the default) follows the computer: macOS "Increase contrast". Windows contrast themes keep
-  selected and active things framed. Also: an *Extra large* text size, a clear frame around what
-  has keyboard focus, *Motion: Less* (Settings → General; *System* follows the computer's "reduce
-  motion") for no animations, and the small grey text (times, hints) darker, so it's easy to read
-  in the normal themes too.
-- **Settings, tidied up:** General, Notifications, Audio & video and Privacy now look alike:
-  grouped, each setting's name (with its explanation under it) on the left and its control on the
-  right, every dropdown the same width, switches for what's on or off.
-- **Keyboard and screen readers:** F6 and Shift+F6 go between the parts of the window (the rail, the
-  list, the conversation, the message box). In the conversation ↑ and ↓ go from message to message
-  (Home and End: the oldest and newest shown, Escape: back to the message box); a message reached
-  this way shows its actions, which Tab then reaches. Dialogs take the focus when they open, keep Tab inside
-  and give it back when they close, and screen readers announce them by their title. Chat rows,
-  photos in messages, a voice message's position (arrow keys: 5 seconds), ticks in the file
-  picker, editable room details and teams in Browse now work with Enter, Space or the arrow keys;
-  Delete removes the selected item in Activity. A new message in the chat you're in is read out by
-  screen readers (once, not the history).
+  Talk's web app sends it, so people with a small tile or a slow connection get a smaller one.
+  Settings → Audio & video can turn it off.
+- **What a chat is about, under its name:** the chat's header shows its description (Talk) or
+  topic (Matrix) on one line under the name, as Talk and Element do; hover for all of it, click
+  for the chat's details. 1:1 chats keep showing the other person's status there.
 - **Microsoft Store (Windows), being set up:** every build now also makes a Store package (MSIX)
   of the same program. Copies from the Store are signed by Microsoft (no security warning when
   installing) and updated by the Store; Settings → About says so, and starting with Windows is
-  switched in Windows' Settings → Apps → Startup. A privacy policy (PRIVACY.md) for the listing.
+  switched in Windows' Settings → Apps → Startup. Until the listing is live, keep using the
+  installer from the release. A privacy policy (PRIVACY.md) for the listing.
 
 ### Fixed
+- More: apps with an icon of their own (ones your Nextcloud's admin added) showed a question
+  mark, as those icons are only there for signed-in users. The app now fetches them signed in,
+  as the web does; an icon that still can't be loaded shows the app's first letter. App icons on
+  Nextcloud notifications in Activity load the same way.
 - The messages jumped up and down a little when "… is typing" came and went: its line now keeps
   its place.
 - After a ringtone or meeting reminder sound, the audio stayed switched on until the app quit
