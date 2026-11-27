@@ -98,7 +98,8 @@ export function RoomPanel({ conv, onClose, onNotice }: Props) {
         </div>
       </div>
     ) : (
-      <div className={`field ${details.canEdit ? "editable" : ""}`} onClick={() => { if (details.canEdit) { setDraft(value ?? ""); setEditing(field); } }} title={details.canEdit ? t("room.clickToEdit") : undefined}>
+      <div className={`field ${details.canEdit ? "editable" : ""}`} onClick={() => { if (details.canEdit) { setDraft(value ?? ""); setEditing(field); } }} title={details.canEdit ? t("room.clickToEdit") : undefined}
+        {...(details.canEdit ? { role: "button", tabIndex: 0 } : {})}>
         {value || <span className="muted">{empty}</span>}
       </div>
     );

@@ -59,7 +59,7 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
           if (!cell && media.kind === "image" && img.naturalWidth) setWidth(Math.round(img.naturalWidth * Math.min(1, MAX_W / img.naturalWidth, MAX_H / img.naturalHeight)));
         }}
         onError={() => { missing.set(url!, Date.now()); setFailed(true); }}
-        onClick={() => actions.view(media)} onContextMenu={onContextMenu} />
+        onClick={() => actions.view(media)} onContextMenu={onContextMenu} role="button" tabIndex={0} />
     );
   }
   if (media.kind === "video" && src) {
@@ -164,7 +164,16 @@ function VoicePlayer({ src, voice, onContextMenu }: { src: string; voice: { dura
   return (
     <span className="voice-player" onContextMenu={onContextMenu}>
       <button className="voice-play" title={playing ? t("voice.pause") : t("voice.play")} onClick={toggle}>{playing ? "❚❚" : "▶"}</button>
-      <span className="voice-bars" onClick={seek} role="slider" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(at)}>
+      <span className="voice-bars" onClick={seek} role="slider" tabIndex={0} aria-label={t("voice.position")} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(at)}
+        onKeyDown={(e) => {
+          // Arrow keys: 5 seconds back or on.
+          const el = audio.current;
+          const step = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -5 : e.key === "ArrowRight" || e.key === "ArrowUp" ? 5 : 0;
+          if (!el || !step) return;
+          e.preventDefault();
+          el.currentTime = Math.min(duration, Math.max(0, el.currentTime + step));
+          setAt(el.currentTime);
+        }}>
         {bars.map((v, i) => <span key={i} className={i / bars.length < progress ? "played" : ""} style={{ height: `${Math.max(12, v * 100)}%` }} />)}
       </span>
       <span className="voice-time">{formatDuration((playing || at ? at : duration) * 1000)}</span>

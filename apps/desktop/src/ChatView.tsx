@@ -127,6 +127,18 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   // Thread replies live in the thread panel; the main timeline shows a summary on the root.
   const mainList = main(messages);
+  // For screen readers: a new message from someone else in this chat, read out once.
+  const [announce, setAnnounce] = useState("");
+  const announced = useRef<{ conv: string; id?: string }>({ conv: conv.id });
+  const latest = mainList[mainList.length - 1];
+  useEffect(() => {
+    const before = announced.current;
+    announced.current = { conv: conv.id, id: latest?.id };
+    // Not the chat's history when it opens, nor your own messages or room events.
+    if (before.conv !== conv.id || !before.id || !latest || latest.id === before.id) return;
+    if (latest.fromMe || latest.system || latest.event || latest.local) return;
+    setAnnounce(t("chatView.announce", { name: latest.sender, text: latest.deleted ? t("message.deleted") : latest.body.slice(0, 300) }));
+  }, [conv.id, latest?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each room event (system line) mapped to the run of consecutive events it belongs to.
   const runs = useMemo(() => {
     const out = new Map<string, Message[]>();
@@ -517,7 +529,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
         )}
         {!isInvite && tab === "chat" && <>
         {org.protocol === "matrix" && conv.encrypted && <IdentityBanner account={conv.orgId} conversation={conv.id} onNotice={onNotice} />}
-        <div className="messages" ref={scroller} onScroll={onScroll}>
+        <div className="sr-only" aria-live="polite">{announce}</div>
+        <div className="messages" ref={scroller} onScroll={onScroll} aria-label={t("chatView.messagesLabel", { name: conv.name })}>
           <div className="history-edge">
             {org.offline ? <span className="offline-line">{t("chatView.offline", { name: org.name })} <ReconnectButton accounts={[org.id]} /></span>
               : loadingOlder ? t("chatView.loadingOlder") : hasMore ? "" : t("chatView.beginning")}

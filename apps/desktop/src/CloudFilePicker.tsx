@@ -83,7 +83,7 @@ export function CloudFilePicker({ accounts, onPick, onClose, single }: Props) {
             <button key={f.path} role="option" aria-selected={on} className={`cloud-row ${on ? "selected" : ""}`}
               onClick={() => (f.dir ? setPath(f.path) : toggle(f))} onDoubleClick={() => !f.dir && share([f])}>
               {/* A folder opens on click; its box shares the whole folder. */}
-              {!single && <span role="checkbox" aria-checked={on} className={`cloud-check ${on ? "on" : ""}`} title={t("cloud.tick")}
+              {!single && <span role="checkbox" tabIndex={0} aria-checked={on} className={`cloud-check ${on ? "on" : ""}`} title={t("cloud.tick")}
                 onClick={(e) => { e.stopPropagation(); toggle(f); }} onDoubleClick={(e) => e.stopPropagation()}>{on ? "✓" : ""}</span>}
               <span className="cloud-icon">
                 {f.dir ? "📁" : f.fileId && /^(image|video)\//.test(f.mime ?? "")

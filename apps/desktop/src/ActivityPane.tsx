@@ -78,7 +78,8 @@ export function ActivityPane({ items, server, nextcloud, isUnread: unseen, selec
       <div className="list-scroll">
         {shown.length === 0 && <p className="empty">{t(filter === "nextcloud" ? "activity.emptyNextcloud" : "activity.empty")}</p>}
         {shown.map(({ chat: a, notice: n }) => a ? (
-          <button key={a.id} className={`activity ${a.id === selected ? "selected" : ""} ${unseen(a) ? "unseen" : ""}`} onClick={() => onOpen(a)}>
+          <button key={a.id} className={`activity ${a.id === selected ? "selected" : ""} ${unseen(a) ? "unseen" : ""}`} onClick={() => onOpen(a)}
+            onKeyDown={(e) => { if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); onRemove(a); } }}>
             <span className="avatar-wrap">
               <Avatar account={a.conversation.split("|")[0]!} media={a.senderAvatar ?? undefined} name={a.senderName} />
               <span className={`activity-kind k-${a.kind}`}>{badge(a)}</span>
@@ -101,7 +102,8 @@ export function ActivityPane({ items, server, nextcloud, isUnread: unseen, selec
           return (
           // A row with buttons of its own (Accept, Decline): a div, buttons can't hold buttons.
           <div key={n.key} role="button" tabIndex={0} className={`activity server-notice ${unseen(serverEntry(n)) ? "unseen" : ""} ${busy === n.key ? "busy" : ""} ${n.done ? "done" : ""}`}
-            title={n.link ? t("activity.openNotice") : undefined} onClick={() => openNotice(n)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) openNotice(n); }}>
+            title={n.link ? t("activity.openNotice") : undefined} onClick={() => openNotice(n)}
+            onKeyDown={(e) => { if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); act(n, () => dismissServerItem(n)); } }}>
             <NoticePicture n={n} />
             <span className="row-text">
               <span className="row-top">

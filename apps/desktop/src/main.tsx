@@ -4,6 +4,7 @@ import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
 import "./styles.css";
 import "./keys";
+import "./a11y";
 import { applySettings, loadSettings } from "./settings";
 import { ShareOverlay, isShareOverlay } from "./ShareOverlay";
 import { CallWindow, isCallWindow } from "./OwnCallWindow";

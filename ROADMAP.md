@@ -112,7 +112,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        way of calling: an iPhone through the Mac, Phone Link on Windows; done with Contacts); in a
        Talk call "Call a phone number" where the server has the SIP bridge with dial-out
        (sip-support-dialout, Talk 18+): the number is added and Talk dials it
-8. [ ] M. High contrast and motion (the visual half of accessibility): a light and a dark
+8. [x] M. High contrast and motion (done 2026-11-27 for 1.9) (the visual half of accessibility): a light and a dark
        high-contrast theme (strong borders, no faint grey text, no see-through surfaces), switched
        on by macOS "Increase contrast" (prefers-contrast) and Windows contrast themes
        (forced-colors, system colours); "reduce motion" respected (moving backgrounds, effects,
@@ -187,7 +187,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
              highlighted, instead of the browser. Talk file messages know the path in your
              storage; a file id is found with a SEARCH on oc:fileid, a share link through your
              own shares (OCS files_sharing). Links to other servers keep opening in the browser
-18. [ ] L. Accessibility for screen readers and keyboard: a label on every icon button (about 440
+18. [~] L. Accessibility for screen readers and keyboard (first pass 2026-11-27 for 1.9: F6, dialog focus, Enter/Space on role=button, announced new messages; icon buttons nearly all have a tooltip as name; to do: arrow keys through messages, list semantics, a VoiceOver/NVDA check): a label on every icon button (about 440
        buttons, a third have a tooltip now); the message list as a list, new messages announced;
        arrow keys through messages, F6 between panes; focus kept in dialogs and given back after;
        tested with VoiceOver (and NVDA on Windows if possible)

@@ -117,6 +117,9 @@
 :root[data-contrast="high"] :is(.row.selected, .activity.selected, .rail-item.active) { outline: 2px solid var(--text); outline-offset: -2px; }
 :root[data-contrast="high"] :is(input, textarea, select):focus { outline: 2px solid var(--accent) !important; outline-offset: -1px; }
 
+/* For screen readers only (announcements): not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Keyboard focus: a clear frame on what's focused (a mouse click doesn't show it). */
 :is(button, a, select, summary, [role="button"], [tabindex]:not([tabindex="-1"]), input[type="checkbox"], input[type="radio"]):focus-visible {
   outline: 2px solid var(--accent) !important;

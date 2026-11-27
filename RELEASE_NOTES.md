@@ -22,6 +22,13 @@
   selected and active things framed. Also: an *Extra large* text size, a clear frame around what
   has keyboard focus, no animations when the computer asks to reduce motion, and the small grey
   text (times, hints) darker, so it's easy to read in the normal themes too.
+- **Keyboard and screen readers:** F6 and Shift+F6 go between the parts of the window (the rail, the
+  list, the conversation, the message box). Dialogs take the focus when they open, keep Tab inside
+  and give it back when they close, and screen readers announce them by their title. Chat rows,
+  photos in messages, a voice message's position (arrow keys: 5 seconds), ticks in the file
+  picker, editable room details and teams in Browse now work with Enter, Space or the arrow keys;
+  Delete removes the selected item in Activity. A new message in the chat you're in is read out by
+  screen readers (once, not the history).
 - **Microsoft Store (Windows), being set up:** every build now also makes a Store package (MSIX)
   of the same program. Copies from the Store are signed by Microsoft (no security warning when
   installing) and updated by the Store; Settings → About says so, and starting with Windows is

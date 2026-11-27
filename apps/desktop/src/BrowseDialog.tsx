@@ -134,7 +134,7 @@ export function BrowseDialog({ orgId, initialSpace, onClose, onOpen }: Props) {
             </div>
           ))}
           {!loading && (tab !== "people" || space) && shownRooms.map((r) => (
-            <div key={r.id} className={`result ${r.isSpace ? "clickable" : ""}`} onClick={() => r.isSpace && setSpaces([...spaces, r])}>
+            <div key={r.id} className={`result ${r.isSpace ? "clickable" : ""}`} onClick={() => r.isSpace && setSpaces([...spaces, r])} {...(r.isSpace ? { role: "button", tabIndex: 0 } : {})}>
               <Avatar account={account} media={r.avatar ?? undefined} name={r.name} className={r.isSpace ? "space" : "kind-channel"} channel={!r.isSpace} />
               <span className="result-text">
                 <b>{r.name}{r.isSpace && <span className="tag">{t("browse.space")}</span>}{r.joinRule === "restricted" && <span className="tag">{t("browse.teamOnly")}</span>}</b>
