@@ -12,7 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import { backend, isLive } from "./backend";
 import { useCardInsets } from "./callCard";
 import { currentSettings, isMac, onSettingsChanged } from "./settings";
-import { applyCameraLevel, cameraConstraints, cameraLevel, openedAt, type CameraLevel } from "./videoQuality";
+import { applyCameraLevel, cameraConstraints, cameraLevel, incomingLayer, openedAt, type CameraLevel } from "./videoQuality";
 import { openMic } from "./voice";
 import { currentEffect, processCamera, rawCamera, switchEffect, type CameraEffect } from "./cameraEffects";
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
@@ -216,6 +216,10 @@ export class TalkCall {
   private wakeRoom?: () => void;
   /** When you stopped the recording: it shows as stopping until the recording server has left. */
   private stoppedAt = 0;
+  /** How wide each person's tile is on screen (device pixels; 0: not on screen), from the screen. */
+  private tileSizes?: Map<string, number>;
+  /** The video layer last asked of the video server, per person. */
+  private layers = new Map<string, string>();
 
   constructor(conversation: string, private update: (s: TalkCallState) => void) {
     const [account, token] = conversation.split("|") as [string, string];
@@ -746,6 +750,10 @@ export class TalkCall {
         this.sig.send(sid, { to: sid, type: "answer", roomType, sid: data.sid ?? "", payload: { type: "answer", sdp: answer.sdp, nick: this.nick } });
         for (const c of peer.pending[roomType] ?? []) await pc.addIceCandidate(c).catch(() => {});
         peer.pending[roomType] = [];
+        // Their video from the video server: the size for their tile, once it flows (again).
+        if (this.sig.mcu && roomType === "video") {
+          void connected(pc, 15000).then(() => { if (peer.pcs.video === pc) { this.layers.delete(sid); this.chooseLayers(); } });
+        }
         break;
       }
       case "answer":
@@ -824,6 +832,31 @@ export class TalkCall {
     }
     log(kind ? `recording asked for (${kind})` : "recording stopped");
     this.wakeRoom?.();
+  }
+
+  /**
+   * The call screen's tile sizes: each person's video from the video server in the size that fits
+   * (see incomingLayer), none for someone not on screen. Without the video server everyone's
+   * video comes straight from them, as they send it.
+   */
+  setTileSizes(sizes: Record<string, number>) {
+    this.tileSizes = new Map(Object.entries(sizes));
+    this.chooseLayers();
+  }
+
+  /** Asks the video server for each person's layer where it changed (also after the setting changes). */
+  chooseLayers() {
+    if (!this.sig?.mcu || !this.tileSizes || this.closed) return;
+    const choice = currentSettings().incomingVideo ?? "auto";
+    for (const peer of this.peers.values()) {
+      if (!peer.pcs.video) continue;
+      const layer = incomingLayer(choice, this.tileSizes.get(peer.sid) ?? 0);
+      const key = JSON.stringify(layer);
+      if (this.layers.get(peer.sid) === key) continue;
+      this.layers.set(peer.sid, key);
+      this.sig.send(peer.sid, { to: peer.sid, roomType: "video", type: "selectStream", payload: layer });
+      log(`video from ${peer.name}: ${layer.video ? ["small", "medium", "full"][layer.substream] : "off"}`);
+    }
   }
 
   private reactionId = 0;
@@ -1096,6 +1129,8 @@ export interface TalkCalls {
   reprepare: (video: boolean, micId?: string | null, cameraId?: string | null) => void;
   /** In the call: another microphone or camera. */
   switchDevice: (kind: "audioinput" | "videoinput", id: string | null) => void;
+  /** How wide each person's tile is (device pixels; 0: not on screen), for their video's size. */
+  setTileSizes: (sizes: Record<string, number>) => void;
   /** `why`: for the log; you hanging up when left out. */
   leave: (why?: string) => void;
   setMuted: (muted: boolean) => void;
@@ -1182,7 +1217,7 @@ export function useTalkCallEngine(onError: (message: string) => void): TalkCalls
   const current = useRef<TalkCall | null>(null);
   useEffect(() => () => void current.current?.leave("the call page closed"), []);
   // Camera quality chosen in the settings (also from the call's own settings window).
-  useEffect(() => onSettingsChanged(() => current.current?.adjustQuality()), []);
+  useEffect(() => onSettingsChanged(() => { current.current?.adjustQuality(); current.current?.chooseLayers(); }), []);
   useEffect(() => {
     if (call?.error) onError(call.error);
   }, [call?.error]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1200,6 +1235,7 @@ export function useTalkCallEngine(onError: (message: string) => void): TalkCalls
     cancel: () => current.current?.cancel(),
     reprepare: (video, micId, cameraId) => void current.current?.prepare(video, micId, cameraId),
     switchDevice: (kind, id) => void current.current?.switchDevice(kind, id),
+    setTileSizes: (sizes) => current.current?.setTileSizes(sizes),
     leave: (why) => void current.current?.leave(why),
     setMuted: (m) => current.current?.setMuted(m),
     setCamera: (on) => current.current?.setCamera(on),

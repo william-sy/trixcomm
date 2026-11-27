@@ -18,6 +18,25 @@ const ORDER: CameraLevel[] = ["low", "standard", "hd", "high"];
 
 export const CAMERA_QUALITIES: CameraQuality[] = ["auto", "high", "hd", "standard", "low"];
 
+/**
+ * Other people's video in Talk calls through the video server: Automatic (the size that fits
+ * their tile, none for someone not on screen), always the best, Data saver (the smallest), or off
+ * (sound only).
+ */
+export type IncomingVideo = "auto" | "best" | "saver" | "off";
+export const INCOMING_VIDEO: IncomingVideo[] = ["auto", "best", "saver", "off"];
+
+/**
+ * The layer to ask the video server for: a tile `width` device pixels wide (0: not on screen).
+ * Senders that offer several sizes (simulcast) send full, half and a quarter (substream 2, 1, 0);
+ * temporal 2 is every frame. Others send what they send; "video: false" stops theirs too.
+ */
+export function incomingLayer(choice: IncomingVideo, width: number): { video: false } | { video: true; substream: number; temporal: number } {
+  if (choice === "off" || width <= 0) return { video: false };
+  const substream = choice === "best" ? 2 : choice === "saver" ? 0 : width >= 960 ? 2 : width >= 400 ? 1 : 0;
+  return { video: true, substream, temporal: choice === "saver" ? 1 : 2 };
+}
+
 /** The quality to send now: the chosen one, or Automatic's pick for the call as it is. */
 export function cameraLevel(call: { videos: number; audios: number; speaking: boolean; effect: boolean } = { videos: 0, audios: 0, speaking: false, effect: false }): CameraLevel {
   const chosen = currentSettings().cameraQuality;

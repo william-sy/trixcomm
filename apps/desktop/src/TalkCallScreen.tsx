@@ -14,7 +14,7 @@ import { currentSettings, onSettingsChanged, updateSettings } from "./settings";
 import { callLog, registerPlayer, type TalkCalls, type TalkPeerView } from "./talkCalls";
 import type { Conversation } from "./types";
 import { formatDuration } from "./voice";
-import { CAMERA_QUALITIES, type CameraQuality } from "./videoQuality";
+import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { currentNoise, NOISE_LEVELS, rawMic, type NoiseSuppression } from "./noiseSuppression";
 import { ZoomView } from "./ZoomView";
 
@@ -112,6 +112,17 @@ function QualitySelect() {
   );
 }
 
+/** Other people's video (the same setting as in Settings); the call follows at once. */
+function IncomingSelect() {
+  const [choice, setChoice] = useState(currentSettings().incomingVideo ?? "auto");
+  useEffect(() => onSettingsChanged((s) => setChoice(s.incomingVideo ?? "auto")), []);
+  return (
+    <select value={choice} title={t("av.incomingHint")} onChange={(e) => updateSettings({ incomingVideo: e.target.value as IncomingVideo })}>
+      {INCOMING_VIDEO.map((v) => <option key={v} value={v}>{t(`av.incoming.${v}`)}</option>)}
+    </select>
+  );
+}
+
 /** Noise suppression (the same setting as in Settings); the call changes it at once. */
 function NoiseSelect({ onPick }: { onPick: (level: NoiseSuppression) => void }) {
   const [level, setLevel] = useState(currentNoise());
@@ -140,6 +151,7 @@ function DeviceButton({ calls }: { calls: TalkCalls }) {
           <b>{t("av.speaker")}</b><SpeakerPicker />
           {camera && <><b>{t("av.camera")}</b><DeviceSelect kind="videoinput" devices={devices} value={inUse(camera)} onPick={(id) => calls.switchDevice("videoinput", id)} /></>}
           {camera && <><b>{t("av.quality")}</b><QualitySelect /></>}
+          <b>{t("av.incoming")}</b><IncomingSelect />
         </div>
       )}
     </span>
@@ -172,17 +184,30 @@ function RecordButton({ calls }: { calls: TalkCalls }) {
 }
 
 /** One person: their camera, or picture and name; a ring while they speak. */
-function Tile({ account, name, media, stream, videoOn, audioOn, speaking, self, small, pinned, onPin, onHide, hand }: {
+function Tile({ account, name, media, stream, videoOn, audioOn, speaking, self, small, pinned, onPin, onHide, hand, onSize }: {
   account: string; name: string; media?: string; stream?: MediaStream; videoOn: boolean; audioOn: boolean; speaking: boolean; self?: boolean; small?: boolean;
   /** Your own tile: hide it (only for you). */
   onHide?: () => void;
   pinned?: boolean; onPin?: () => void; hand?: boolean;
+  /** Its width in device pixels as it changes (null: gone), for the size of their video. */
+  onSize?: (tile: object, width: number | null) => void;
 }) {
   const hasVideo = videoOn && !!stream?.getVideoTracks().some((tr) => tr.readyState === "live" && tr.enabled !== false);
   // Keyed by the camera track: a background effect swaps it within the same stream.
   const videoKey = stream?.getVideoTracks()[0]?.id;
+  const box = useRef<HTMLDivElement>(null);
+  const sizeTo = useRef(onSize);
+  sizeTo.current = onSize;
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !sizeTo.current) return;
+    const tile = {};
+    const observer = new ResizeObserver(() => sizeTo.current?.(tile, Math.round(el.clientWidth * window.devicePixelRatio)));
+    observer.observe(el);
+    return () => { observer.disconnect(); sizeTo.current?.(tile, null); };
+  }, []);
   return (
-    <div className={`talk-tile ${speaking ? "speaking" : ""} ${small ? "small" : ""} ${pinned ? "pinned" : ""}`} onDoubleClick={onPin}>
+    <div ref={box} className={`talk-tile ${speaking ? "speaking" : ""} ${small ? "small" : ""} ${pinned ? "pinned" : ""}`} onDoubleClick={onPin}>
       {onPin && <button className="talk-pin" title={pinned ? t("talkcall.unpin") : t("talkcall.pin")} onClick={onPin}><PinIcon size={16} /></button>}
       {onHide && <button className="talk-pin" title={t("talkcall.hideSelf")} onClick={onHide}>✕</button>}
       {hasVideo ? <Video key={videoKey} stream={stream} muted mirror={self} className="talk-tile-video" /> : (
@@ -194,6 +219,42 @@ function Tile({ account, name, media, stream, videoOn, audioOn, speaking, self, 
       <span className="talk-tile-name">{!audioOn && <MicOffIcon size={14} />}{self ? t("talkcall.you") : name}</span>
     </div>
   );
+}
+
+/**
+ * Tile sizes for the video server: each tile reports its width; a moment later the call gets the
+ * widest per person (0: not on screen), so their video comes in the size that fits. With the
+ * window hidden, everyone small.
+ */
+function useTileSizes(calls: TalkCalls) {
+  const tiles = useRef(new Map<object, { sid: string; width: number }>());
+  const timer = useRef(0);
+  const callsRef = useRef(calls);
+  callsRef.current = calls;
+  const flush = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const call = callsRef.current.call;
+      if (call?.phase !== "connected") return;
+      const hidden = document.visibilityState === "hidden";
+      const sizes: Record<string, number> = Object.fromEntries(call.peers.map((p) => [p.sid, 0]));
+      for (const { sid, width } of tiles.current.values()) {
+        if (sid in sizes) sizes[sid] = Math.max(sizes[sid]!, hidden ? Math.min(width, 1) : width);
+      }
+      callsRef.current.setTileSizes(sizes);
+    }, 400);
+  };
+  useEffect(() => {
+    document.addEventListener("visibilitychange", flush);
+    return () => { document.removeEventListener("visibilitychange", flush); window.clearTimeout(timer.current); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Someone joining or leaving: their entry (0 until their tile shows).
+  useEffect(flush, [calls.call?.phase, calls.call?.peers.map((p) => p.sid).join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (sid: string) => (tile: object, width: number | null) => {
+    if (width === null) tiles.current.delete(tile);
+    else tiles.current.set(tile, { sid, width });
+    flush();
+  };
 }
 
 type Layout = "auto" | "gallery" | "large" | "speaker";
@@ -248,6 +309,7 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
   onPopIn?: () => void;
 }) {
   const call = calls.call;
+  const sizeOf = useTileSizes(calls);
   const [now, setNow] = useState(Date.now());
   const [layout, setLayoutState] = useState<Layout>(() => remembered(LAYOUT, "auto"));
   const [shareView, setShareViewState] = useState<ShareView>(() => remembered(SHARE_VIEW, "side"));
@@ -311,7 +373,7 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
   const pin = (sid: string) => setPinned(pinned === sid ? null : sid);
   const tile = (p: TalkPeerView, small?: boolean) => (
     <Tile key={p.sid} account={call.account} name={p.name} media={p.userId && `user:${p.userId}`} stream={p.stream} videoOn={p.videoOn} audioOn={p.audioOn} speaking={p.speaking} small={small}
-      pinned={pinned === p.sid} onPin={() => pin(p.sid)} hand={!!p.handRaised} />
+      pinned={pinned === p.sid} onPin={() => pin(p.sid)} hand={!!p.handRaised} onSize={sizeOf(p.sid)} />
   );
   const selfTile = (small?: boolean) => <Tile key="self" account={call.account} self small={small} hand={call.handRaised} onHide={() => setHideSelf(true)} {...self} />;
   // Hidden only from your own screen; while minimised you still see yourself when no one else is on.

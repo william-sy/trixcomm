@@ -7,6 +7,12 @@
   topic (Matrix) on one line under the name, as Talk and Element do; hover for all of it, click
   for the chat's details. 1:1 chats keep showing the other person's status there.
 
+- **Others' video in the size that fits** (Talk calls with the video server): each person's video
+  comes in the size of their tile (full, half or a quarter), and none for people not on screen
+  (another page of a big call, the minimised call); with the window hidden, everyone small. Saves
+  data and computer power in big calls. Smaller sizes need a sender that offers them (Talk's web
+  app does). Settings → Audio & video and the call's ⚙ menu: *Others' video* Automatic, Always the
+  best, Data saver or Off (sound only).
 - **Microsoft Store (Windows), being set up:** every build now also makes a Store package (MSIX)
   of the same program. Copies from the Store are signed by Microsoft (no security warning when
   installing) and updated by the Store; Settings → About says so, and starting with Windows is

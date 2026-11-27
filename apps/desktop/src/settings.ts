@@ -1,4 +1,4 @@
-import type { CameraQuality } from "./videoQuality";
+import type { CameraQuality, IncomingVideo } from "./videoQuality";
 import type { NoiseSuppression } from "./noiseSuppression";
 import type { Ringtone } from "./ringtone";
 import { setClock, setLanguage, type Clock, type Key } from "./i18n";
@@ -71,6 +71,8 @@ export interface Settings {
   cameraEffect: string;
   /** How sharp the camera is sent in calls; "auto" as Talk's web app does it (videoQuality.ts). */
   cameraQuality: CameraQuality;
+  /** Other people's video in Talk calls (through the video server). */
+  incomingVideo: IncomingVideo;
   /** Background noise taken out of your microphone in calls (noiseSuppression.ts). */
   noiseSuppression: NoiseSuppression;
   /** Their names, to find the same device again if its id changes. */
@@ -131,6 +133,7 @@ const defaults: Settings = {
   cameraId: null,
   cameraEffect: "none",
   cameraQuality: "auto",
+  incomingVideo: "auto",
   noiseSuppression: "off",
   deviceLabels: {},
   enterSends: true,

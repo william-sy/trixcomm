@@ -5,7 +5,7 @@ import type { Settings } from "./settings";
 import { startMeter } from "./voice";
 import { BackgroundPicker } from "./BackgroundPicker";
 import { processCamera, switchEffect } from "./cameraEffects";
-import { CAMERA_QUALITIES, type CameraQuality } from "./videoQuality";
+import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
 
 type Section = { settings: Settings; set: (patch: Partial<Settings>) => void };
@@ -117,6 +117,13 @@ export function AudioVideoSettings({ settings, set }: Section) {
         </label>
         <p className="hint">{t(settings.cameraQuality === "auto" ? "av.qualityAutoHint" : "av.qualityHint")}</p>
         <CameraTest deviceId={resolve("videoinput", settings.cameraId)} effect={settings.cameraEffect} onStarted={() => unnamed && void refresh(false)} />
+        <label className="av-quality">
+          <span>{t("av.incoming")}</span>
+          <select value={settings.incomingVideo ?? "auto"} onChange={(e) => set({ incomingVideo: e.target.value as IncomingVideo })}>
+            {INCOMING_VIDEO.map((v) => <option key={v} value={v}>{t(`av.incoming.${v}`)}</option>)}
+          </select>
+        </label>
+        <p className="hint">{t("av.incomingHint")}</p>
       </section>
       <section>
         <h2>{t("bg.title")}</h2>
