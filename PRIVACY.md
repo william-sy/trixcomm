@@ -1,0 +1,41 @@
+# Privacy
+
+Trixcomm is a desktop app for the chat and call servers you already use (Matrix, Nextcloud
+Talk, ntfy). It has no servers of its own: there is no Trixcomm account, no analytics, no
+tracking and no advertising. The makers of Trixcomm receive nothing from the app.
+
+## Where your data goes
+
+- **Your own servers.** Messages, files, calls, contacts, calendars and notifications go to the
+  servers you sign in to (your Matrix homeserver, your Nextcloud, your ntfy server), and come
+  from them. What happens there is up to those servers and their privacy policies. Translation
+  goes through your own Nextcloud too.
+- **Calls.** Sound and video go to the other people in the call, through your server's call
+  service or directly between the computers.
+- **Link previews.** For a link in a message, the app fetches that web page itself, from your
+  computer, to show its title and picture. The website sees that request (without cookies, and
+  only for public addresses). Turn this off in Settings → Privacy.
+- **Updates.** A copy downloaded from GitHub asks GitHub every six hours whether there's a newer
+  version (turn this off in Settings → About). A copy from the Microsoft Store is updated by the
+  Store.
+- **ntfy add-on (off unless you turn it on).** Notifications, and if you choose so their text,
+  also go to the ntfy server and topic you set.
+
+## On your computer
+
+- Your sign-ins are kept in the system's keychain (macOS Keychain, Windows Credential Manager,
+  the Secret Service on Linux).
+- The chat list, drafts and the search index are stored encrypted, with a key in that keychain.
+- A log file with technical details (such as server addresses and errors) helps solve problems.
+  It stays on your computer; you only share it if you choose to.
+
+## Microphone and camera
+
+Used only in calls, for voice messages and for the tests in Settings → Audio & video. Noise
+suppression and camera backgrounds run on your computer; nothing is sent elsewhere for them.
+
+## Questions
+
+Open an issue at https://github.com/william-sy/trixcomm/issues.
+
+_Last updated: 2026-11-27_

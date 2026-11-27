@@ -26,6 +26,16 @@ export interface UpdateState {
 }
 
 let state: UpdateState = { checking: false, upToDate: false, dismissed: false, blocked: false };
+
+/** A copy from the Microsoft Store: the Store updates it, so the app doesn't look for updates. */
+let store = false;
+const storeKnown = isLive ? backend.storeInstall().then((s) => { store = s; }, () => {}) : Promise.resolve();
+export const fromStore = () => store;
+export const useFromStore = () => {
+  const [s, setS] = useState(store);
+  useEffect(() => void storeKnown.then(() => setS(store)), []);
+  return s;
+};
 const listeners = new Set<(s: UpdateState) => void>();
 const set = (patch: Partial<UpdateState>) => { state = { ...state, ...patch }; listeners.forEach((l) => l(state)); };
 
@@ -68,7 +78,7 @@ export function useAutoUpdateCheck() {
   useEffect(() => {
     if (!isLive) return;
     const off = listen<number>("trix://update-progress", (e) => set({ installing: e.payload }));
-    const tick = () => { if (currentSettings().autoUpdate) void checkForUpdate(); };
+    const tick = () => { if (currentSettings().autoUpdate && !store) void checkForUpdate(); };
     const first = window.setTimeout(tick, FIRST);
     const timer = window.setInterval(tick, EVERY);
     return () => { window.clearTimeout(first); window.clearInterval(timer); void off.then((f) => f()); };

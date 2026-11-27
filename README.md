@@ -101,6 +101,9 @@ Download the installer for your system from the
 releases are in the [build workflow](https://github.com/william-sy/trixcomm/actions) (open a run;
 each installer downloads as a zip, kept for 30 days).
 They aren't signed yet, so your system asks once whether you trust the app.
+On Windows the Microsoft Store will have Trixcomm too (being set up): copies from the Store are
+signed by Microsoft and updated by the Store. See [PRIVACY.md](PRIVACY.md) for what the app sends
+where.
 
 From 1.6 on, Trixcomm updates itself: when a new version is out it says so under the title bar,
 and *Restart to update* installs it (never during a call). Settings → About has *Check for

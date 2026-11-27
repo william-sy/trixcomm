@@ -2268,12 +2268,16 @@ fn update_tray(app: &AppHandle) {
 #[tauri::command]
 fn autostart(app: AppHandle) -> bool {
     use tauri_plugin_autostart::ManagerExt;
-    app.autolaunch().is_enabled().unwrap_or(false)
+    // A Store copy starts with Windows through its package (Windows' Settings → Apps → Startup).
+    !updates::from_store() && app.autolaunch().is_enabled().unwrap_or(false)
 }
 
 #[tauri::command]
 fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<()> {
     use tauri_plugin_autostart::ManagerExt;
+    if updates::from_store() {
+        return Err("store".into());
+    }
     let launcher = app.autolaunch();
     if enabled { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())
 }
@@ -2717,6 +2721,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             updates::check_update,
+            updates::store_install,
             updates::install_update,
             accounts,
             login_methods,

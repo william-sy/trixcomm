@@ -1,6 +1,7 @@
 //! Updates: new versions come from GitHub Releases (`latest.json` next to the installers, made
 //! by the release workflow), checked against the update key in tauri.conf.json before they're
-//! installed. Only in release builds: a development build isn't an installed app to replace.
+//! installed. Only in release builds: a development build isn't an installed app to replace. A
+//! copy from the Microsoft Store is updated by the Store (its package can't replace itself).
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -14,9 +15,34 @@ pub struct UpdateInfo {
     pub notes: Option<String>,
 }
 
+/// Installed from the Microsoft Store (an MSIX package): the Store updates it, and starting it
+/// with Windows is switched in Windows' Settings (Apps → Startup).
+#[cfg(windows)]
+pub fn from_store() -> bool {
+    use windows_sys::Win32::Foundation::APPMODEL_ERROR_NO_PACKAGE;
+    use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+    let mut len = 0u32;
+    // SAFETY: asks for the name's length only (no buffer), which says whether there's a package.
+    unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) != APPMODEL_ERROR_NO_PACKAGE }
+}
+
+#[cfg(not(windows))]
+pub fn from_store() -> bool {
+    false
+}
+
+/// For the UI: a Store copy shows "updated by the Microsoft Store" instead of the update buttons.
+#[tauri::command]
+pub fn store_install() -> bool {
+    from_store()
+}
+
 async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     if cfg!(debug_assertions) {
         return Err("updates only work in an installed app, not in a development build".into());
+    }
+    if from_store() {
+        return Err("this copy comes from the Microsoft Store, which updates it".into());
     }
     app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())
 }

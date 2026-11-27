@@ -7,6 +7,11 @@
   topic (Matrix) on one line under the name, as Talk and Element do; hover for all of it, click
   for the chat's details. 1:1 chats keep showing the other person's status there.
 
+- **Microsoft Store (Windows), being set up:** every build now also makes a Store package (MSIX)
+  of the same program. Copies from the Store are signed by Microsoft (no security warning when
+  installing) and updated by the Store; Settings → About says so, and starting with Windows is
+  switched in Windows' Settings → Apps → Startup. A privacy policy (PRIVACY.md) for the listing.
+
 ### Fixed
 - The messages jumped up and down a little when "… is typing" came and went: its line now keeps
   its place.

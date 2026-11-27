@@ -619,6 +619,8 @@ export const backend = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** A newer version on GitHub Releases, or null (fails in development builds). */
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  /** Installed from the Microsoft Store: the Store updates it (Windows). */
+  storeInstall: () => invoke<boolean>("store_install"),
   /** Downloads and installs it, then restarts; progress as "trix://update-progress" (0–100). */
   installUpdate: () => invoke<void>("install_update"),
   openCall: (key: string, title: string) => invoke<void>("open_call", { key, title }),

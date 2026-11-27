@@ -82,6 +82,29 @@ jobs:
             npm run tauri build -- ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
           fi
 
+      # The Microsoft Store package (MSIX) around the same program: the Store signs it. The identity
+      # from Partner Center is in repository variables (without them a test identity still checks
+      # the package). A workflow artifact for uploading to Partner Center, not on the release page:
+      # an unsigned MSIX doesn't install by itself.
+      - name: Microsoft Store package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+        run: apps/desktop/scripts/msix.ps1
+
+      - name: Upload store-Windows-msix
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-Windows-msix
+          path: ${{ matrix.bundle }}/msix/*.msix
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
       # One download per installer, so nobody gets the app twice (the .dmg already holds the .app;
       # Windows and Linux each have two kinds of installer). Kept 30 days.
       - name: Upload trixcomm-macOS-dmg
@@ -179,9 +202,11 @@ jobs:
           cp notes.md body.md
           printf '\n---\nNot signed yet: see [Installing](https://github.com/%s#installing) for the one-time step on macOS and Windows.\n' "$GITHUB_REPOSITORY" >> body.md
 
+      # The installers and update files (trixcomm-*), not the Store package.
       - uses: actions/download-artifact@v8
         with:
           path: installers
+          pattern: trixcomm-*
           merge-multiple: true
 
       # All files side by side (the signatures came from several folders); the macOS update

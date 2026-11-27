@@ -12,7 +12,7 @@ import { OrgAvatar } from "./OrgSwitcher";
 import { AudioVideoSettings } from "./AudioVideoSettings";
 import { EmojiSettings } from "./EmojiSettings";
 import { playRingtone, RINGTONES, type Ringtone } from "./ringtone";
-import { checkForUpdate, installUpdate, updateText, useUpdates } from "./updates";
+import { checkForUpdate, installUpdate, updateText, useFromStore, useUpdates } from "./updates";
 import type { Org } from "./types";
 import { ReconnectButton } from "./Offline";
 
@@ -183,8 +183,11 @@ function General({ settings, set }: Section) {
 function Autostart() {
   const [on, setOn] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const store = useFromStore();
   useEffect(() => { if (isLive) backend.autostart().then(setOn).catch(() => setOn(false)); }, []);
   const toggle = (value: boolean) => backend.setAutostart(value).then(() => { setOn(value); setError(null); }).catch((e) => setError(String(e)));
+  // A copy from the Microsoft Store starts with Windows through its package, switched in Windows.
+  if (store) return <p className="hint">{t("settings.app.autostartStore")}</p>;
   return (
     <>
       <label className="toggle-row">
@@ -672,11 +675,14 @@ function About({ settings, set }: Section) {
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => { if (isLive) void getVersion().then(setVersion).catch(() => {}); }, []);
   const update = useUpdates();
+  const store = useFromStore();
   return (
     <>
       <section>
         <h2>Trixcomm</h2>
         <p>{t("about.version", { version: version ?? "—" })}</p>
+        {store ? <p className="hint">{t("update.fromStore")}</p> : (
+        <>
         <div className="about-update">
           {update.available ? (
             <>
@@ -696,6 +702,8 @@ function About({ settings, set }: Section) {
           <span>{t("update.auto")}</span>
         </label>
         <p className="hint">{t("update.autoHint")}</p>
+        </>
+        )}
       </section>
       <section>
         <h2>{t("about.supported")}</h2>
