@@ -10,6 +10,8 @@ export type ThemeChoice = "system" | "light" | "dark";
 export type FontSize = "small" | "normal" | "large" | "xlarge";
 /** High contrast: from the computer's setting (macOS "Increase contrast"), or always on or off. */
 export type Contrast = "system" | "normal" | "high";
+/** Less motion: from the computer's setting, or always (no animations or transitions). */
+export type Motion = "system" | "reduced";
 
 export type NotifyLevel = "all" | "mentions" | "off";
 
@@ -36,6 +38,7 @@ export const macSounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "H
 export interface Settings {
   theme: ThemeChoice;
   contrast: Contrast;
+  motion: Motion;
   /** null = the theme's default accent. */
   accent: string | null;
   fontSize: FontSize;
@@ -116,6 +119,7 @@ const KEY = "ms_trix.settings";
 const defaults: Settings = {
   theme: "system",
   contrast: "system",
+  motion: "system",
   accent: null,
   fontSize: "normal",
   language: "system",
@@ -230,6 +234,9 @@ export function applySettings(s: Settings) {
   };
   own();
   moreContrast.onchange = (s.contrast ?? "system") === "system" ? own : null;
+  // "System" is the stylesheet's prefers-reduced-motion; "reduced" turns it on regardless.
+  if (s.motion === "reduced") root.setAttribute("data-motion", "reduced");
+  else root.removeAttribute("data-motion");
   root.style.setProperty("--font-size", fontSizes[s.fontSize]);
   root.setAttribute("data-density", s.density);
   root.style.setProperty("--jumbo-size", { small: "28px", medium: "40px", large: "64px" }[s.emojiSize]);

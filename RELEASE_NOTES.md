@@ -20,10 +20,16 @@
   faint grey, clear borders around messages, fields and menus, and a stronger accent. *System*
   (the default) follows the computer: macOS "Increase contrast". Windows contrast themes keep
   selected and active things framed. Also: an *Extra large* text size, a clear frame around what
-  has keyboard focus, no animations when the computer asks to reduce motion, and the small grey
-  text (times, hints) darker, so it's easy to read in the normal themes too.
+  has keyboard focus, *Motion: Less* (Settings → General; *System* follows the computer's "reduce
+  motion") for no animations, and the small grey text (times, hints) darker, so it's easy to read
+  in the normal themes too.
+- **Settings, tidied up:** General, Notifications, Audio & video and Privacy now look alike:
+  grouped, each setting's name (with its explanation under it) on the left and its control on the
+  right, every dropdown the same width, switches for what's on or off.
 - **Keyboard and screen readers:** F6 and Shift+F6 go between the parts of the window (the rail, the
-  list, the conversation, the message box). Dialogs take the focus when they open, keep Tab inside
+  list, the conversation, the message box). In the conversation ↑ and ↓ go from message to message
+  (Home and End: the oldest and newest shown, Escape: back to the message box); a message reached
+  this way shows its actions, which Tab then reaches. Dialogs take the focus when they open, keep Tab inside
   and give it back when they close, and screen readers announce them by their title. Chat rows,
   photos in messages, a voice message's position (arrow keys: 5 seconds), ticks in the file
   picker, editable room details and teams in Browse now work with Enter, Space or the arrow keys;

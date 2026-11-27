@@ -4,7 +4,8 @@ import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
 import { backend, isLive, type DeviceInfo } from "./backend";
 import { dateLocale, languages, t, t as tr, type Clock } from "./i18n";
-import { accents, customColors, isMac, macSounds, type Contrast, type FontSize, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
+import { accents, customColors, isMac, macSounds, type Contrast, type FontSize, type Motion, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
+import { Group, Row, Toggle } from "./SettingsRows";
 import { comboLabel, comboOf, defaults, keyLabel, shortcuts, type ShortcutId } from "./shortcuts";
 import { VERIFIED_EVENT } from "./VerificationDialog";
 import { useOrgs } from "./store";
@@ -78,107 +79,84 @@ function Segmented<T extends string>({ value, options, label, onPick }: { value:
 function General({ settings, set }: Section) {
   return (
     <>
-      <section>
-        <h2>{t("settings.theme")}</h2>
-        <Segmented value={settings.theme} options={["system", "light", "dark"] as ThemeChoice[]} label={(v) => tr(`settings.theme.${v}`)} onPick={(theme) => set({ theme })} />
-      </section>
+      <Group title={t("settings.group.look")}>
+        <Row label={t("settings.theme")}>
+          <Segmented value={settings.theme} options={["system", "light", "dark"] as ThemeChoice[]} label={(v) => tr(`settings.theme.${v}`)} onPick={(theme) => set({ theme })} />
+        </Row>
+        <Row label={t("settings.contrast")} hint={t("settings.contrastHint")}>
+          <Segmented value={settings.contrast ?? "system"} options={["system", "normal", "high"] as Contrast[]} label={(v) => t(`settings.contrast.${v}`)} onPick={(contrast) => set({ contrast })} />
+        </Row>
+        <Row label={t("settings.motion")} hint={t("settings.motionHint")}>
+          <Segmented value={settings.motion ?? "system"} options={["system", "reduced"] as Motion[]} label={(v) => t(`settings.motion.${v}`)} onPick={(motion) => set({ motion })} />
+        </Row>
+        <Row label={t("settings.textSize")}>
+          <Segmented value={settings.fontSize} options={["small", "normal", "large", "xlarge"] as FontSize[]} label={(v) => t(`settings.size.${v}`)} onPick={(fontSize) => set({ fontSize })} />
+        </Row>
+        <Row label={t("settings.accent")} wide>
+          <div className="swatches">
+            <button className={`swatch default ${settings.accent === null ? "on" : ""}`} title={t("settings.accentDefault")} onClick={() => set({ accent: null })}>A</button>
+            {accents.map((a) => (
+              <button key={a.color} className={`swatch ${settings.accent === a.color ? "on" : ""}`} title={t(a.name)} style={{ background: a.color }} onClick={() => set({ accent: a.color })} />
+            ))}
+            <label className="swatch custom" title={t("settings.accentCustom")}>
+              <input type="color" value={settings.accent ?? "#5b5fc7"} onChange={(e) => set({ accent: e.target.value })} />
+            </label>
+          </div>
+        </Row>
+        <Row label={t("settings.colors")} wide>
+          <div className="color-grid">
+            {customColors.map((name) => (
+              <label key={name} className="color-pick">
+                <input type="color" value={settings.colors[name] ?? (getComputedStyle(document.documentElement).getPropertyValue(name).trim().slice(0, 7) || "#ffffff")}
+                  onChange={(e) => set({ colors: { ...settings.colors, [name]: e.target.value } })} />
+                <span>{t(`settings.color.${name.slice(2)}` as Parameters<typeof t>[0])}</span>
+              </label>
+            ))}
+          </div>
+          {Object.keys(settings.colors).length > 0 && <button className="btn small" onClick={() => set({ colors: {} })}>{t("settings.colorsReset")}</button>}
+        </Row>
+      </Group>
 
-      <section>
-        <h2>{t("settings.contrast")}</h2>
-        <Segmented value={settings.contrast ?? "system"} options={["system", "normal", "high"] as Contrast[]} label={(v) => t(`settings.contrast.${v}`)} onPick={(contrast) => set({ contrast })} />
-        <p className="hint">{t("settings.contrastHint")}</p>
-      </section>
+      <Group title={t("settings.group.region")}>
+        <Row label={t("settings.language")}>
+          <select className="language" value={settings.language} onChange={(e) => set({ language: e.target.value })}>
+            <option value="system">{t("settings.languageSystem")}</option>
+            {languages.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+          </select>
+        </Row>
+        <Row label={t("settings.clock")}>
+          <Segmented value={settings.clock} options={["system", "24", "12"] as Clock[]} label={(v) => t(`settings.clock.${v}`)} onPick={(clock) => set({ clock })} />
+        </Row>
+      </Group>
 
-      <section>
-        <h2>{t("settings.accent")}</h2>
-        <div className="swatches">
-          <button className={`swatch default ${settings.accent === null ? "on" : ""}`} title={t("settings.accentDefault")} onClick={() => set({ accent: null })}>A</button>
-          {accents.map((a) => (
-            <button key={a.color} className={`swatch ${settings.accent === a.color ? "on" : ""}`} title={t(a.name)} style={{ background: a.color }} onClick={() => set({ accent: a.color })} />
-          ))}
-          <label className="swatch custom" title={t("settings.accentCustom")}>
-            <input type="color" value={settings.accent ?? "#5b5fc7"} onChange={(e) => set({ accent: e.target.value })} />
-          </label>
-        </div>
-      </section>
-
-      <section>
-        <h2>{t("settings.textSize")}</h2>
-        <Segmented value={settings.fontSize} options={["small", "normal", "large", "xlarge"] as FontSize[]} label={(v) => t(`settings.size.${v}`)} onPick={(fontSize) => set({ fontSize })} />
-      </section>
-
-      <section>
-        <h2>{t("settings.language")}</h2>
-        <select className="language" value={settings.language} onChange={(e) => set({ language: e.target.value })}>
-          <option value="system">{t("settings.languageSystem")}</option>
-          {languages.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
-        </select>
-      </section>
-
-      <section>
-        <h2>{t("settings.clock")}</h2>
-        <Segmented value={settings.clock} options={["system", "24", "12"] as Clock[]} label={(v) => t(`settings.clock.${v}`)} onPick={(clock) => set({ clock })} />
-      </section>
-
-      <section>
-        <h2>{t("settings.app")}</h2>
+      <Group title={t("settings.app")}>
         <Autostart />
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.closeToTray} onChange={(e) => set({ closeToTray: e.target.checked })} />
-          <span>{t("settings.app.closeToTray")}</span>
-        </label>
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.spellCheck} onChange={(e) => set({ spellCheck: e.target.checked })} />
-          <span>{t("settings.app.spellCheck")}</span>
-        </label>
-      </section>
+        <Toggle label={t("settings.app.closeToTray")} checked={settings.closeToTray} onChange={(closeToTray) => set({ closeToTray })} />
+        <Toggle label={t("settings.app.spellCheck")} checked={settings.spellCheck} onChange={(spellCheck) => set({ spellCheck })} />
+      </Group>
 
-      <section>
-        <h2>{t("settings.messages")}</h2>
-        <div className="field-row">
-          <span>{t("settings.sendWith")}</span>
+      <Group title={t("settings.messages")}>
+        <Row label={t("settings.sendWith")} hint={settings.enterSends ? t("settings.sendWith.enterHint") : t("settings.sendWith.modHint", { key: isMac ? "⌘" : "Ctrl" })}>
           <Segmented value={settings.enterSends ? "enter" : "mod"} options={["enter", "mod"] as const}
             label={(v) => (v === "enter" ? t("settings.sendWith.enter") : isMac ? "⌘ + Enter" : "Ctrl + Enter")} onPick={(v) => set({ enterSends: v === "enter" })} />
-        </div>
-        <p className="hint">{settings.enterSends ? t("settings.sendWith.enterHint") : t("settings.sendWith.modHint", { key: isMac ? "⌘" : "Ctrl" })}</p>
-        <div className="field-row">
-          <span>{t("settings.emojiSize")}</span>
+        </Row>
+        <Row label={t("settings.emojiSize")}>
           <Segmented value={settings.emojiSize} options={["small", "medium", "large"] as const} label={(v) => t(`settings.size.${v === "medium" ? "normal" : v}`)} onPick={(emojiSize) => set({ emojiSize })} />
-        </div>
-        <div className="field-row">
-          <span>{t("settings.density")}</span>
+        </Row>
+        <Row label={t("settings.density")}>
           <Segmented value={settings.density} options={["comfortable", "compact"] as const} label={(v) => t(`settings.density.${v}`)} onPick={(density) => set({ density })} />
-        </div>
-      </section>
+        </Row>
+      </Group>
 
-      <section>
-        <h2>{t("settings.colors")}</h2>
-        <div className="color-grid">
-          {customColors.map((name) => (
-            <label key={name} className="color-pick">
-              <input type="color" value={settings.colors[name] ?? (getComputedStyle(document.documentElement).getPropertyValue(name).trim().slice(0, 7) || "#ffffff")}
-                onChange={(e) => set({ colors: { ...settings.colors, [name]: e.target.value } })} />
-              <span>{t(`settings.color.${name.slice(2)}` as Parameters<typeof t>[0])}</span>
-            </label>
-          ))}
-        </div>
-        {Object.keys(settings.colors).length > 0 && <button className="btn small" onClick={() => set({ colors: {} })}>{t("settings.colorsReset")}</button>}
-      </section>
-
-      <section>
-        <h2>{t("settings.presence")}</h2>
-        <label className="field-row">
-          <span>{t("settings.presence.awayAfter")}</span>
+      <Group title={t("settings.presence")}>
+        <Row label={t("settings.presence.awayAfter")}>
           <select value={settings.awayAfter} onChange={(e) => set({ awayAfter: Number(e.target.value) })}>
             {[5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{t("settings.presence.minutes", { count: m })}</option>)}
             <option value={0}>{t("settings.presence.never")}</option>
           </select>
-        </label>
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.meetingStatus} onChange={(e) => set({ meetingStatus: e.target.checked })} />
-          <span>{t("settings.presence.meetings")}</span>
-        </label>
-      </section>
+        </Row>
+        <Toggle label={t("settings.presence.meetings")} checked={settings.meetingStatus} onChange={(meetingStatus) => set({ meetingStatus })} />
+      </Group>
 
       <p className="hint">{t("settings.hint")}</p>
     </>
@@ -193,16 +171,8 @@ function Autostart() {
   useEffect(() => { if (isLive) backend.autostart().then(setOn).catch(() => setOn(false)); }, []);
   const toggle = (value: boolean) => backend.setAutostart(value).then(() => { setOn(value); setError(null); }).catch((e) => setError(String(e)));
   // A copy from the Microsoft Store starts with Windows through its package, switched in Windows.
-  if (store) return <p className="hint">{t("settings.app.autostartStore")}</p>;
-  return (
-    <>
-      <label className="toggle-row">
-        <input type="checkbox" disabled={on === null} checked={!!on} onChange={(e) => toggle(e.target.checked)} />
-        <span>{t("settings.app.autostart")}</span>
-      </label>
-      {error && <p className="error">{error}</p>}
-    </>
-  );
+  if (store) return <Row label={t("settings.app.autostart")} hint={t("settings.app.autostartStore")} />;
+  return <Toggle label={t("settings.app.autostart")} hint={error ?? undefined} checked={!!on} disabled={on === null} onChange={toggle} />;
 }
 
 // ---- Accounts ----
@@ -447,58 +417,48 @@ function Notifications({ settings, set }: Section) {
 
   return (
     <>
-      <section>
-        <h2>{t("settings.notify.chats")}</h2>
-        <Segmented value={notify.chats} options={levels} label={(v) => t(`settings.notify.level.${v}`)} onPick={(chats) => setNotify({ chats })} />
-      </section>
-      <section>
-        <h2>{t("settings.notify.channels")}</h2>
-        <Segmented value={notify.channels} options={levels} label={(v) => t(`settings.notify.level.${v}`)} onPick={(channels) => setNotify({ channels })} />
-      </section>
-      <section>
-        <label className="toggle-row">
-          <input type="checkbox" checked={notify.calls} onChange={(e) => setNotify({ calls: e.target.checked })} />
-          <span>{t("settings.notify.calls")}</span>
-        </label>
-        {notify.calls && (
-          <>
-            <label className="toggle-row">
-              <input type="checkbox" checked={notify.silentCalls} onChange={(e) => setNotify({ silentCalls: e.target.checked })} />
-              <span>{t("settings.notify.silentCalls")}</span>
-            </label>
-            <p className="hint">{t("settings.notify.silentCallsHint")}</p>
-          </>
-        )}
-      </section>
-      <section>
-        <h2>{t("settings.notify.meetings")}</h2>
-        <div className="sound-row">
-          <span>{t("settings.notify.meetingsWhen")}</span>
+      <Group title={t("settings.notify.group")}>
+        <Row label={t("settings.notify.chats")}>
+          <Segmented value={notify.chats} options={levels} label={(v) => t(`settings.notify.level.${v}`)} onPick={(chats) => setNotify({ chats })} />
+        </Row>
+        <Row label={t("settings.notify.channels")}>
+          <Segmented value={notify.channels} options={levels} label={(v) => t(`settings.notify.level.${v}`)} onPick={(channels) => setNotify({ channels })} />
+        </Row>
+        <Toggle label={t("settings.notify.calls")} checked={notify.calls} onChange={(calls) => setNotify({ calls })} />
+        {notify.calls && <Toggle label={t("settings.notify.silentCalls")} hint={t("settings.notify.silentCallsHint")} checked={notify.silentCalls} onChange={(silentCalls) => setNotify({ silentCalls })} />}
+      </Group>
+
+      <Group title={t("settings.notify.meetings")}>
+        <Row label={t("settings.notify.meetingsWhen")}>
           <select value={settings.reminderMinutes} onChange={(e) => set({ reminderMinutes: Number(e.target.value) })}>
             {REMINDER_MINUTES.map((m) => <option key={m} value={m}>{m ? t("settings.notify.minutesBefore", { count: m }) : t("settings.notify.noReminder")}</option>)}
           </select>
-        </div>
-        {settings.reminderMinutes > 0 && <Segmented value={settings.meetingReminder} options={["window", "app"] as Settings["meetingReminder"][]} label={(v) => t(`settings.notify.meetings.${v}`)} onPick={(meetingReminder) => set({ meetingReminder })} />}
-        {settings.reminderMinutes > 0 && <p className="hint">{t("settings.notify.meetingsHint")}</p>}
-      </section>
-      <section>
-        <h2>{t("settings.notify.keywords")}</h2>
-        <p className="hint">{t("settings.notify.keywordsHint")}</p>
-        <div className="keywords">
-          {notify.keywords.map((k) => (
-            <span key={k} className="chip">{k}<button title={t("common.remove")} onClick={() => setNotify({ keywords: notify.keywords.filter((x) => x !== k) })}>✕</button></span>
-          ))}
-          <input value={keyword} placeholder={t("settings.notify.addKeyword")} onChange={(e) => setKeyword(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addKeyword(); }} onBlur={addKeyword} />
-        </div>
-      </section>
-      <section>
-        <h2>{t("settings.sound.title")}</h2>
+        </Row>
+        {settings.reminderMinutes > 0 && (
+          <Row label={t("settings.notify.meetingsHow")} hint={t("settings.notify.meetingsHint")}>
+            <Segmented value={settings.meetingReminder} options={["window", "app"] as Settings["meetingReminder"][]} label={(v) => t(`settings.notify.meetings.${v}`)} onPick={(meetingReminder) => set({ meetingReminder })} />
+          </Row>
+        )}
+      </Group>
+
+      <Group title={t("settings.notify.keywords")}>
+        <Row hint={t("settings.notify.keywordsHint")} wide>
+          <div className="keywords">
+            {notify.keywords.map((k) => (
+              <span key={k} className="chip">{k}<button title={t("common.remove")} onClick={() => setNotify({ keywords: notify.keywords.filter((x) => x !== k) })}>✕</button></span>
+            ))}
+            <input value={keyword} placeholder={t("settings.notify.addKeyword")} onChange={(e) => setKeyword(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addKeyword(); }} onBlur={addKeyword} />
+          </div>
+        </Row>
+      </Group>
+
+      <Group title={t("settings.sound.title")}>
         {(["message", "mention", "call"] as (keyof Sounds)[]).map((kind) => (
           <SoundRow key={kind} kind={kind} value={settings.sounds[kind]} onPick={(v) => set({ sounds: { ...settings.sounds, [kind]: v } })} />
         ))}
         <RingtoneRow field="ringtone" settings={settings} set={set} />
         <RingtoneRow field="reminderSound" settings={settings} set={set} />
-      </section>
+      </Group>
       <NtfySection settings={settings} set={set} />
       <p className="hint">{t("settings.notify.perChat")}</p>
     </>
@@ -518,39 +478,33 @@ function NtfySection({ settings, set }: Section) {
   useEffect(() => { if (isLive) void backend.hasNtfyToken().then(setHasToken).catch(() => {}); }, []);
   const saveToken = (value: string | null) => backend.setNtfyToken(value).then(() => { setToken(""); setHasToken(!!value); }, (e) => setStatus(String(e)));
   return (
-    <section className="ntfy">
-      <h2>{t("settings.ntfy.title")}</h2>
-      <label className="toggle-row">
-        <input type="checkbox" checked={ntfy.enabled} onChange={(e) => update({ enabled: e.target.checked, topic: ntfy.topic || randomTopic() })} />
-        <span>{t("settings.ntfy.enable")}</span>
-      </label>
-      <p className="hint">{t("settings.ntfy.hint")}</p>
+    <Group title={t("settings.ntfy.title")} className="ntfy">
+      <Toggle label={t("settings.ntfy.enable")} hint={t("settings.ntfy.hint")} checked={ntfy.enabled} onChange={(enabled) => update({ enabled, topic: ntfy.topic || randomTopic() })} />
       {ntfy.enabled && (
         <>
-          <label className="field-row"><span>{t("settings.ntfy.server")}</span>
-            <input value={ntfy.server} placeholder="https://ntfy.sh" onChange={(e) => update({ server: e.target.value.trim() })} /></label>
-          <label className="field-row"><span>{t("settings.ntfy.topic")}</span>
+          <Row label={t("settings.ntfy.server")}>
+            <input value={ntfy.server} placeholder="https://ntfy.sh" onChange={(e) => update({ server: e.target.value.trim() })} />
+          </Row>
+          <Row label={t("settings.ntfy.topic")} hint={t("settings.ntfy.topicHint")}>
             <input value={ntfy.topic} onChange={(e) => update({ topic: e.target.value.replace(/[^A-Za-z0-9_-]/g, "") })} />
-            <button type="button" className="btn small" onClick={() => update({ topic: randomTopic() })}>{t("settings.ntfy.newTopic")}</button></label>
-          <p className="hint">{t("settings.ntfy.topicHint")}</p>
-          <label className="field-row"><span>{t("settings.ntfy.token")}</span>
+            <button type="button" className="btn small" onClick={() => update({ topic: randomTopic() })}>{t("settings.ntfy.newTopic")}</button>
+          </Row>
+          <Row label={t("settings.ntfy.token")}>
             <input type="password" value={token} placeholder={hasToken ? t("settings.ntfy.tokenSaved") : t("settings.ntfy.tokenNone")} onChange={(e) => setToken(e.target.value)} />
             <button type="button" className="btn small" disabled={!token.trim()} onClick={() => void saveToken(token)}>{t("common.save")}</button>
-            {hasToken && <button type="button" className="btn small" onClick={() => void saveToken(null)}>{t("common.remove")}</button>}</label>
-          <Segmented value={ntfy.when} options={["away", "always"] as const} label={(v) => t(`settings.ntfy.when.${v}`)} onPick={(when) => update({ when })} />
-          <label className="toggle-row">
-            <input type="checkbox" checked={ntfy.includeText} onChange={(e) => update({ includeText: e.target.checked })} />
-            <span>{t("settings.ntfy.includeText")}</span>
-          </label>
-          <p className="hint">{t("settings.ntfy.includeTextHint")}</p>
-          <div className="ntfy-test">
+            {hasToken && <button type="button" className="btn small" onClick={() => void saveToken(null)}>{t("common.remove")}</button>}
+          </Row>
+          <Row label={t("settings.ntfy.whenLabel")}>
+            <Segmented value={ntfy.when} options={["away", "always"] as const} label={(v) => t(`settings.ntfy.when.${v}`)} onPick={(when) => update({ when })} />
+          </Row>
+          <Toggle label={t("settings.ntfy.includeText")} hint={t("settings.ntfy.includeTextHint")} checked={ntfy.includeText} onChange={(includeText) => update({ includeText })} />
+          <Row label={status ?? undefined}>
             <button type="button" className="btn small" disabled={!isLive || !ntfy.topic}
               onClick={() => { setStatus(null); backend.testNtfy().then(() => setStatus(t("settings.ntfy.testSent")), (e) => setStatus(String(e))); }}>{t("settings.ntfy.test")}</button>
-            {status && <span className="muted">{status}</span>}
-          </div>
+          </Row>
         </>
       )}
-    </section>
+    </Group>
   );
 }
 
@@ -581,28 +535,23 @@ function RingtoneRow({ field, settings, set }: Section & { field: "ringtone" | "
     } catch (e) { setError(String(e)); }
   };
   return (
-    <>
-      <div className="sound-row">
-        <span>{t(field === "ringtone" ? "settings.ringtone" : "settings.reminderSound")}</span>
-        <select value={settings[field]} onChange={(e) => pick(e.target.value as Ringtone)}>
-          {RINGTONES.filter((r) => field === "reminderSound" || r !== "chime").map((r) => <option key={r} value={r}>{t(`settings.ringtone.${r}`)}</option>)}
-          {settings.ringtoneName && <option value="custom">{t("settings.ringtone.custom", { name: settings.ringtoneName })}</option>}
-        </select>
-        <button className="btn small" onClick={() => (stop ? stop() : preview())}>{stop ? t("settings.ringtone.stop") : t("settings.ringtone.play")}</button>
-        <label className={`btn small ${isLive ? "" : "disabled"}`}>
-          {t("settings.ringtone.choose")}
-          <input type="file" accept="audio/*" hidden disabled={!isLive} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
-        </label>
-      </div>
-      {(error || field === "reminderSound") && <p className="hint">{error ?? t("settings.ringtone.hint")}</p>}
-    </>
+    <Row label={t(field === "ringtone" ? "settings.ringtone" : "settings.reminderSound")} hint={error ?? (field === "reminderSound" ? t("settings.ringtone.hint") : undefined)}>
+      <select value={settings[field]} onChange={(e) => pick(e.target.value as Ringtone)}>
+        {RINGTONES.filter((r) => field === "reminderSound" || r !== "chime").map((r) => <option key={r} value={r}>{t(`settings.ringtone.${r}`)}</option>)}
+        {settings.ringtoneName && <option value="custom">{t("settings.ringtone.custom", { name: settings.ringtoneName })}</option>}
+      </select>
+      <button className="btn small" onClick={() => (stop ? stop() : preview())}>{stop ? t("settings.ringtone.stop") : t("settings.ringtone.play")}</button>
+      <label className={`btn small file-btn ${isLive ? "" : "disabled"}`}>
+        {t("settings.ringtone.choose")}
+        <input type="file" accept="audio/*" hidden disabled={!isLive} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+      </label>
+    </Row>
   );
 }
 
 function SoundRow({ kind, value, onPick }: { kind: keyof Sounds; value: string; onPick: (v: string) => void }) {
   return (
-    <div className="sound-row">
-      <span>{t(`settings.sound.${kind}`)}</span>
+    <Row label={t(`settings.sound.${kind}`)}>
       <select value={value} onChange={(e) => onPick(e.target.value)}>
         <option value="default">{t("settings.sound.default")}</option>
         <option value="none">{t("settings.sound.none")}</option>
@@ -610,7 +559,7 @@ function SoundRow({ kind, value, onPick }: { kind: keyof Sounds; value: string; 
       </select>
       {/* The host reads the sound from its prefs, which the parent has just pushed. */}
       <button className="btn small" disabled={!isLive} onClick={() => backend.testNotification(kind, t("settings.sound.testTitle"), t(`settings.sound.${kind}`)).catch(() => {})}>{t("settings.sound.test")}</button>
-    </div>
+    </Row>
   );
 }
 
@@ -736,28 +685,10 @@ function About({ settings, set }: Section) {
 
 function Privacy({ settings, set }: Section) {
   return (
-    <>
-      <section>
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.shareReceipts} onChange={(e) => set({ shareReceipts: e.target.checked })} />
-          <span>{t("settings.privacy.receipts")}</span>
-        </label>
-        <p className="hint">{t("settings.privacy.receiptsHint")}</p>
-      </section>
-      <section>
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.shareTyping} onChange={(e) => set({ shareTyping: e.target.checked })} />
-          <span>{t("settings.privacy.typing")}</span>
-        </label>
-        <p className="hint">{t("settings.privacy.typingHint")}</p>
-      </section>
-      <section>
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.linkPreviews} onChange={(e) => set({ linkPreviews: e.target.checked })} />
-          <span>{t("settings.privacy.linkPreviews")}</span>
-        </label>
-        <p className="hint">{t("settings.privacy.linkPreviewsHint")}</p>
-      </section>
-    </>
+    <Group title={t("settings.tab.privacy")}>
+      <Toggle label={t("settings.privacy.receipts")} hint={t("settings.privacy.receiptsHint")} checked={settings.shareReceipts} onChange={(shareReceipts) => set({ shareReceipts })} />
+      <Toggle label={t("settings.privacy.typing")} hint={t("settings.privacy.typingHint")} checked={settings.shareTyping} onChange={(shareTyping) => set({ shareTyping })} />
+      <Toggle label={t("settings.privacy.linkPreviews")} hint={t("settings.privacy.linkPreviewsHint")} checked={settings.linkPreviews} onChange={(linkPreviews) => set({ linkPreviews })} />
+    </Group>
   );
 }

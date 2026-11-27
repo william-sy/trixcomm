@@ -4,6 +4,7 @@ import { t } from "./i18n";
 import type { Settings } from "./settings";
 import { startMeter } from "./voice";
 import { BackgroundPicker } from "./BackgroundPicker";
+import { Group, Row, Toggle } from "./SettingsRows";
 import { processCamera, switchEffect } from "./cameraEffects";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
@@ -86,55 +87,48 @@ export function AudioVideoSettings({ settings, set }: Section) {
   return (
     <>
       {unnamed && (
-        <p className="hint">{t("av.namesHidden")} <button className="link" onClick={() => void refresh(true, true)}>{t("av.showNames")}</button></p>
+        <p className="hint av-names">{t("av.namesHidden")} <button className="link" onClick={() => void refresh(true, true)}>{t("av.showNames")}</button></p>
       )}
-      <section>
-        <h2>{t("av.microphone")}</h2>
-        {picker("audioinput", settings.micId, pick("audioinput", "micId"))}
-        <MicTest deviceId={resolve("audioinput", settings.micId)} onStarted={() => unnamed && void refresh(false)} />
-        <label className="av-quality">
-          <span>{t("av.noise")}</span>
+      <Group title={t("av.microphone")}>
+        <Row label={t("av.device")}>{picker("audioinput", settings.micId, pick("audioinput", "micId"))}</Row>
+        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} onStarted={() => unnamed && void refresh(false)} /></Row>
+        <Row label={t("av.noise")} hint={t("av.noiseHint")}>
           <select value={settings.noiseSuppression} onChange={(e) => set({ noiseSuppression: e.target.value as NoiseSuppression })}>
             {NOISE_LEVELS.map((l) => <option key={l} value={l}>{t(`av.noise.${l}`)}</option>)}
           </select>
-        </label>
-        <p className="hint">{t("av.noiseHint")}</p>
-        <NoiseTest deviceId={resolve("audioinput", settings.micId)} level={settings.noiseSuppression} speakerId={canPickSpeaker ? settings.speakerId : null} />
-      </section>
-      <section>
-        <h2>{t("av.speaker")}</h2>
-        {canPickSpeaker ? picker("audiooutput", settings.speakerId, pick("audiooutput", "speakerId")) : <SpeakerPicker />}
-        <SpeakerTest deviceId={canPickSpeaker ? settings.speakerId : null} />
-      </section>
-      <section>
-        <h2>{t("av.camera")}</h2>
-        {picker("videoinput", settings.cameraId, pick("videoinput", "cameraId"))}
-        <label className="av-quality">
-          <span>{t("av.quality")}</span>
+        </Row>
+        <Row label={t("av.noiseTestLabel")}>
+          <NoiseTest deviceId={resolve("audioinput", settings.micId)} level={settings.noiseSuppression} speakerId={canPickSpeaker ? settings.speakerId : null} />
+        </Row>
+      </Group>
+      <Group title={t("av.speaker")}>
+        <Row label={t("av.device")}>{canPickSpeaker ? picker("audiooutput", settings.speakerId, pick("audiooutput", "speakerId")) : <SpeakerPicker />}</Row>
+        <Row label={t("av.testSpeakerLabel")}><SpeakerTest deviceId={canPickSpeaker ? settings.speakerId : null} /></Row>
+      </Group>
+      <Group title={t("av.camera")}>
+        <Row label={t("av.device")}>{picker("videoinput", settings.cameraId, pick("videoinput", "cameraId"))}</Row>
+        <Row label={t("av.testCameraLabel")}>
+          <CameraTest deviceId={resolve("videoinput", settings.cameraId)} effect={settings.cameraEffect} onStarted={() => unnamed && void refresh(false)} />
+        </Row>
+        <Row label={t("av.quality")} hint={t(settings.cameraQuality === "auto" ? "av.qualityAutoHint" : "av.qualityHint")}>
           <select value={settings.cameraQuality} onChange={(e) => set({ cameraQuality: e.target.value as CameraQuality })}>
             {CAMERA_QUALITIES.map((q) => <option key={q} value={q}>{t(`av.quality.${q}`)}</option>)}
           </select>
-        </label>
-        <p className="hint">{t(settings.cameraQuality === "auto" ? "av.qualityAutoHint" : "av.qualityHint")}</p>
-        <CameraTest deviceId={resolve("videoinput", settings.cameraId)} effect={settings.cameraEffect} onStarted={() => unnamed && void refresh(false)} />
-        <label className="av-quality">
-          <span>{t("av.incoming")}</span>
+        </Row>
+        <Toggle label={t("av.simulcast")} hint={t("av.simulcastHint")} checked={settings.sendSimulcast !== false} onChange={(sendSimulcast) => set({ sendSimulcast })} />
+      </Group>
+      <Group title={t("av.othersGroup")}>
+        <Row label={t("av.incoming")} hint={t("av.incomingHint")}>
           <select value={settings.incomingVideo ?? "auto"} onChange={(e) => set({ incomingVideo: e.target.value as IncomingVideo })}>
             {INCOMING_VIDEO.map((v) => <option key={v} value={v}>{t(`av.incoming.${v}`)}</option>)}
           </select>
-        </label>
-        <p className="hint">{t("av.incomingHint")}</p>
-        <label className="toggle-row">
-          <input type="checkbox" checked={settings.sendSimulcast !== false} onChange={(e) => set({ sendSimulcast: e.target.checked })} />
-          <span>{t("av.simulcast")}</span>
-        </label>
-        <p className="hint">{t("av.simulcastHint")}</p>
-      </section>
-      <section>
-        <h2>{t("bg.title")}</h2>
-        <BackgroundPicker value={settings.cameraEffect} onPick={(cameraEffect) => set({ cameraEffect })} />
-        <p className="hint">{t("bg.settingsHint")}</p>
-      </section>
+        </Row>
+      </Group>
+      <Group title={t("bg.title")}>
+        <Row hint={t("bg.settingsHint")} wide>
+          <BackgroundPicker value={settings.cameraEffect} onPick={(cameraEffect) => set({ cameraEffect })} />
+        </Row>
+      </Group>
       {error && <p className="error">{error}</p>}
       <p className="hint">{t("av.hint")}</p>
     </>

@@ -187,7 +187,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
              highlighted, instead of the browser. Talk file messages know the path in your
              storage; a file id is found with a SEARCH on oc:fileid, a share link through your
              own shares (OCS files_sharing). Links to other servers keep opening in the browser
-18. [~] L. Accessibility for screen readers and keyboard (first pass 2026-11-27 for 1.9: F6, dialog focus, Enter/Space on role=button, announced new messages; icon buttons nearly all have a tooltip as name; to do: arrow keys through messages, list semantics, a VoiceOver/NVDA check): a label on every icon button (about 440
+18. [~] L. Accessibility for screen readers and keyboard (first pass 2026-11-27 for 1.9: F6, dialog focus, Enter/Space on role=button, announced new messages; icon buttons nearly all have a tooltip as name; arrow keys through messages done the same day; to do: list semantics, a VoiceOver/NVDA check): a label on every icon button (about 440
        buttons, a third have a tooltip now); the message list as a list, new messages announced;
        arrow keys through messages, F6 between panes; focus kept in dialogs and given back after;
        tested with VoiceOver (and NVDA on Windows if possible)

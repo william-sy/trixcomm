@@ -99,6 +99,9 @@ function regions(): HTMLElement[] {
 
 function enter(region: HTMLElement) {
   if (region.matches("textarea, input")) return region.focus();
+  // The conversation: its newest message (↑ and ↓ go on from there).
+  const newest = region.matches(".messages") ? [...region.querySelectorAll<HTMLElement>(".msg")].pop() : undefined;
+  if (newest) { newest.focus(); newest.scrollIntoView({ block: "nearest" }); return; }
   // The selected chat in a list, else the first thing to use, else the part itself.
   const target = region.querySelector<HTMLElement>(".selected[tabindex], .active") ?? focusables(region)[0];
   if (target) return target.focus();

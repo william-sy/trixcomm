@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { Avatar } from "./Avatar";
 import { backend, formatTime, isLive, type ScheduledMessage, type SearchHit, type UploadProgress } from "./backend";
 import { Highlight } from "./TitleBar";
@@ -530,7 +530,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
         {!isInvite && tab === "chat" && <>
         {org.protocol === "matrix" && conv.encrypted && <IdentityBanner account={conv.orgId} conversation={conv.id} onNotice={onNotice} />}
         <div className="sr-only" aria-live="polite">{announce}</div>
-        <div className="messages" ref={scroller} onScroll={onScroll} aria-label={t("chatView.messagesLabel", { name: conv.name })}>
+        <div className="messages" ref={scroller} onScroll={onScroll} onKeyDown={throughMessages} aria-label={t("chatView.messagesLabel", { name: conv.name })}>
           <div className="history-edge">
             {org.offline ? <span className="offline-line">{t("chatView.offline", { name: org.name })} <ReconnectButton accounts={[org.id]} /></span>
               : loadingOlder ? t("chatView.loadingOlder") : hasMore ? "" : t("chatView.beginning")}
@@ -630,7 +630,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             <span className="spacer" />
             <button className="icon-btn" title={t("chatView.closeThread")} onClick={() => setThreadId(null)}>✕</button>
           </header>
-          <div className="messages" ref={threadScroller}>
+          <div className="messages" ref={threadScroller} onKeyDown={throughMessages}>
             {threadRoot ? <MessageItem m={threadRoot} account={conv.orgId} conversation={conv.id} grouped={false} media={mediaUi.actions} {...messageActions(threadRoot)} /> : <p className="empty">{t("chatView.threadRootMissing")}</p>}
             <div className="thread-divider">{t("chatView.threadReplies", { count: replies.get(threadId)?.length ?? 0 })}</div>
             {(replies.get(threadId) ?? []).map((m, i, all) => (
@@ -661,6 +661,31 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
 const main = (messages: Message[]) => messages.filter((m) => !m.threadRoot);
 
 const notifyLevel = (c: Conversation) => (c.muted ? "mute" : c.mentionsOnly ? "mentions" : "all");
+
+/**
+ * The keyboard in a list of messages: ↑ and ↓ go from message to message (going up loads older
+ * ones as scrolling does), Home and End to the oldest and newest shown, Escape back to the message
+ * box. A focused message shows its actions, which Tab then reaches.
+ */
+function throughMessages(e: ReactKeyboardEvent<HTMLDivElement>) {
+  if (!["ArrowUp", "ArrowDown", "Home", "End", "Escape"].includes(e.key)) return;
+  const target = e.target as HTMLElement;
+  // Editing a message, or a menu of its own: the keys are theirs.
+  if (target.closest("input, textarea, select, [contenteditable], .menu, .emoji-picker")) return;
+  const pane = e.currentTarget.closest(".chat-view, .thread-pane");
+  if (e.key === "Escape") {
+    const box = pane?.querySelector<HTMLTextAreaElement>(".composer textarea");
+    if (box) { e.preventDefault(); box.focus(); }
+    return;
+  }
+  const list = [...e.currentTarget.querySelectorAll<HTMLElement>(".msg")];
+  if (!list.length) return;
+  const at = list.findIndex((el) => el.contains(target));
+  const next = e.key === "Home" ? 0 : e.key === "End" || at < 0 ? list.length - 1 : Math.min(list.length - 1, Math.max(0, at + (e.key === "ArrowUp" ? -1 : 1)));
+  e.preventDefault();
+  list[next]!.focus();
+  list[next]!.scrollIntoView({ block: "nearest" });
+}
 
 const typingLabel = (names: string[]) =>
   names.length === 1 ? t("chatView.typing1", { a: names[0]! })
@@ -872,7 +897,7 @@ function MessageItem({ m, editNow, account, conversation, grouped, lastInRun = t
 
   return (
     <div className={`msg-row ${m.fromMe ? "mine" : ""}`}>
-    <div data-msg={m.id} className={`msg ${m.fromMe ? "mine" : ""} ${grouped ? "grouped" : ""} ${current ? "current-hit" : ""}`} onContextMenu={onContextMenu}>
+    <div data-msg={m.id} className={`msg ${m.fromMe ? "mine" : ""} ${grouped ? "grouped" : ""} ${current ? "current-hit" : ""}`} onContextMenu={onContextMenu} tabIndex={-1} role="article">
       {!m.fromMe && (
         <span className="msg-avatar">
           {grouped ? m.ts && <span className="hover-time">{shortTime(m.ts)}</span> : (
