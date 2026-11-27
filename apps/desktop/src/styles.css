@@ -221,6 +221,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 /* Nextcloud's app icons are light glyphs made for its coloured header. */
 .more-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--accent); }
 .more-icon img { width: 20px; height: 20px; }
+.more-letter { color: #fff; font-weight: 600; font-size: 16px; }
 .more-name { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .more-note { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--text-muted); }
 .org-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 6px; text-align: left; }

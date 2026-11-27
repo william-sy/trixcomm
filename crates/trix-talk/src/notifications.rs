@@ -5,11 +5,16 @@
 use serde_json::Value;
 use trix_core::{RichPart, ServerAction, ServerApp, ServerNotification};
 
-/// The server's app menu (core/navigation/apps with absolute addresses), in its order.
-pub fn apps(data: &Value) -> Vec<ServerApp> {
+/// The server's app menu (core/navigation/apps with absolute addresses), in its order. Icons on the
+/// server itself become "icon:<path>" media, fetched signed in (not all of them are public).
+pub fn apps(data: &Value, server: &str) -> Vec<ServerApp> {
     let mut list: Vec<(i64, ServerApp)> = data.as_array().into_iter().flatten().filter_map(|a| {
         let href = text(&a["href"]).filter(|h| h.starts_with("https://") || h.starts_with("http://"))?;
-        Some((a["order"].as_i64().unwrap_or(i64::MAX), ServerApp { id: text(&a["id"])?, name: text(&a["name"])?, href, icon: text(&a["icon"]) }))
+        let icon = text(&a["icon"]).map(|u| match u.strip_prefix(server) {
+            Some(path) if path.starts_with('/') => format!("icon:{path}"),
+            _ => u,
+        });
+        Some((a["order"].as_i64().unwrap_or(i64::MAX), ServerApp { id: text(&a["id"])?, name: text(&a["name"])?, href, icon }))
     }).collect();
     list.sort_by_key(|(order, _)| *order);
     list.into_iter().map(|(_, app)| app).collect()
@@ -20,6 +25,12 @@ pub const PATH: &str = "/ocs/v2.php/apps/notifications/api/v2/notifications";
 /// The list as the server (at `server`) sends it, newest first.
 pub fn parse(data: &Value, server: &str) -> Vec<ServerNotification> {
     let mut list: Vec<ServerNotification> = data.as_array().into_iter().flatten().filter_map(one).collect();
+    // App icons on the server itself: fetched signed in, as the app menu's.
+    for n in &mut list {
+        if let Some(path) = n.icon.as_deref().and_then(|u| u.strip_prefix(server)).filter(|p| p.starts_with('/')) {
+            n.icon = Some(format!("icon:{path}"));
+        }
+    }
     // A file named by its id alone: its /f/ link, which the app can find in your files (Show in Files).
     for part in list.iter_mut().flat_map(|n| n.subject.iter_mut().chain(n.message.iter_mut())) {
         if part.kind.as_deref() == Some("file") && part.link.is_none() && part.path.is_none() {
@@ -157,8 +168,9 @@ mod tests {
             { "id": "photos", "order": 3, "href": "https://cloud.example/apps/photos/", "icon": "https://cloud.example/apps/photos/img/app.svg", "name": "Photos", "type": "link" },
             { "id": "files", "order": 1, "href": "https://cloud.example/apps/files/", "icon": "https://cloud.example/apps/files/img/app.svg", "name": "Files", "type": "link" },
             { "id": "odd", "order": 2, "href": "/apps/odd/", "name": "Not absolute" }
-        ]));
+        ]), "https://cloud.example");
         assert_eq!(list.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["files", "photos"]);
+        assert_eq!(list[1].icon.as_deref(), Some("icon:/apps/photos/img/app.svg"));
     }
 
     fn days(y: i64, m: u32, d: u32) -> i64 {

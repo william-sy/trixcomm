@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Avatar } from "./Avatar";
-import { formatTime, type ActivityItem } from "./backend";
+import { formatTime, mediaUrl, type ActivityItem } from "./backend";
 import { t } from "./i18n";
 import { showInFiles } from "./filesNav";
 import { useOpenLink } from "./LinkPreview";
@@ -139,7 +139,8 @@ const Rich = ({ parts }: { parts: RichPart[] }) => <>{parts.map((p, i) => (p.kin
 /** The person it's about (their picture), with the app's icon on it; or just the app's icon. */
 function NoticePicture({ n }: { n: ServerItem }) {
   const person = n.subject.find((p) => p.kind === "user" && p.id);
-  const icon = n.icon && <img src={n.icon} alt="" draggable={false} />;
+  const src = n.icon?.startsWith("icon:") ? mediaUrl(n.account, n.icon) : n.icon;
+  const icon = src && <img src={src} alt="" draggable={false} />;
   return (
     <span className="avatar-wrap">
       {person ? <Avatar account={n.account} media={`user:${person.id}`} name={person.text} /> : <span className="notice-icon">{icon}</span>}

@@ -1296,7 +1296,15 @@ impl ProtocolAdapter for TalkAdapter {
 
     async fn fetch_media(&self, media: &str, thumbnail: Option<(u32, u32)>) -> Result<Vec<u8>> {
         let size = thumbnail.map(|(w, _)| w.max(64)).unwrap_or(256);
-        let req = if let Some(rest) = media.strip_prefix("room:") {
+        let req = if let Some(path) = media.strip_prefix("icon:") {
+            // An icon of this server (its app menu), fetched signed in: custom apps' and external
+            // sites' icons aren't public.
+            let icon = (path.contains("/img/") || path.contains("/icons/") || path.contains("/svg/")) && path.starts_with('/') && !path.starts_with("//") && !path.contains("..");
+            if !icon {
+                return Err(err("not an icon"));
+            }
+            self.request(Method::GET, path)
+        } else if let Some(rest) = media.strip_prefix("room:") {
             let token = rest.split(':').next().unwrap_or_default();
             self.request(Method::GET, &format!("/ocs/v2.php/apps/spreed/api/v1/room/{token}/avatar"))
         } else if let Some(user) = media.strip_prefix("user:") {
@@ -1678,7 +1686,7 @@ impl ProtocolAdapter for TalkAdapter {
     async fn server_apps(&self) -> Result<Vec<ServerApp>> {
         let req = self.request(Method::GET, "/ocs/v2.php/core/navigation/apps").query(&[("absolute", "true")]);
         let data = self.ocs(req).await?.map(|(d, _)| d).unwrap_or(Value::Null);
-        Ok(notifications::apps(&data))
+        Ok(notifications::apps(&data, &self.session.server))
     }
 
     async fn server_notifications(&self, etag: Option<&str>) -> Result<Option<(Vec<ServerNotification>, Option<String>)>> {

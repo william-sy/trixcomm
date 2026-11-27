@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { backend } from "./backend";
+import { backend, mediaUrl } from "./backend";
 import { t } from "./i18n";
 import { MoreIcon } from "./Icons";
 import type { Org, ServerApp } from "./types";
@@ -25,6 +25,8 @@ const appsOf = (account: string) => {
 export function MoreApps({ orgs }: { orgs: Org[] }) {
   const [open, setOpen] = useState(false);
   const [apps, setApps] = useState<Record<string, ServerApp[] | string>>({});
+  // Icons that didn't load: the app's first letter instead.
+  const [broken, setBroken] = useState<Set<string>>(new Set());
   const ref = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -82,12 +84,20 @@ export function MoreApps({ orgs }: { orgs: Org[] }) {
                   : typeof list === "string" ? <p className="more-note">{t("more.failed", { error: list })}</p>
                   : (
                     <div className="more-grid">
-                      {list.filter((app) => !IN_APP.has(app.id)).map((app) => (
+                      {list.filter((app) => !IN_APP.has(app.id)).map((app) => {
+                        const key = `${org.id} ${app.id}`;
+                        // The server's own icons come signed in (custom apps' aren't public).
+                        const src = app.icon && !broken.has(key) ? (app.icon.startsWith("icon:") ? mediaUrl(org.id, app.icon) : app.icon) : undefined;
+                        return (
                         <button key={app.id} className="more-app" role="menuitem" title={app.href} onClick={() => launch(app)}>
-                          <span className="more-icon">{app.icon && <img src={app.icon} alt="" draggable={false} />}</span>
+                          <span className="more-icon">
+                            {src ? <img src={src} alt="" draggable={false} onError={() => setBroken((b) => new Set(b).add(key))} />
+                              : <span className="more-letter">{app.name.charAt(0).toUpperCase()}</span>}
+                          </span>
                           <span className="more-name">{app.name}</span>
                         </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
               </section>
