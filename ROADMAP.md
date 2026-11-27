@@ -80,6 +80,14 @@ a move from Teams), backgrounds under the pre-join preview, Talk call recording 
 server with the recording server) and joining calls that ask consent to being recorded, Nextcloud
 notifications in Activity, More in the rail (your Nextcloud's other apps), Contacts.
 
+1.9 (planned 2026-11-27): incoming video quality and sending simulcast in Talk calls (for big
+calls), accessibility (high contrast and motion, then screen readers and keyboard), and an MSIX
+package for the Microsoft Store (free for individual developers since 2025-09; the Store signs
+MSIX itself, so Store installs need no certificate of ours; the Store build has no updater of its
+own). Needs from the user: a Partner Center account (ID check), the reserved name's Package
+Identity Name and Publisher, a privacy policy link. Also in 1.9: the chat topic under its name, the
+typing line that keeps its place, ringtone audio that pauses.
+
 To do, from low to high effort (ordered 2026-11-22; the 1.6 plan and the later ideas together,
 plus the open items further down). S: a few hours, M: a day or two, L: several days, XL: weeks.
 1.6 ("easy to get and keep, and usable by everyone") takes from the top.
