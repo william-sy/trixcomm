@@ -1,15 +1,15 @@
 # The Microsoft Store package: the built program (target/release) with the manifest and tile
 # icons, packed by the Windows SDK's MakeAppx into target/release/bundle/msix. Not signed: the
-# Store signs what it publishes. The identity comes from Partner Center (MSIX_IDENTITY_NAME,
-# MSIX_PUBLISHER, MSIX_PUBLISHER_NAME); without it a test identity is used, which checks the
-# package but can't be submitted.
+# Store signs what it publishes. The identity is the one Partner Center reserved for Trixcomm
+# (Product identity; public, it's in every Store package); MSIX_IDENTITY_NAME, MSIX_PUBLISHER and
+# MSIX_PUBLISHER_NAME override it.
 $ErrorActionPreference = "Stop"
 $desktop = Resolve-Path "$PSScriptRoot/.."
 $root = Resolve-Path "$desktop/../.."
 $version = (Get-Content "$desktop/package.json" -Raw | ConvertFrom-Json).version
 
-$name = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { "Trixcomm.Test" }
-$publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=Trixcomm Test" }
+$name = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { "Selectedwithtrust.com.Trixcomm" }
+$publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=8924BDE0-EC6F-4EE4-9318-9E616F43F95D" }
 $publisherName = if ($env:MSIX_PUBLISHER_NAME) { $env:MSIX_PUBLISHER_NAME } else { "Trixcomm" }
 $escape = { param($s) [System.Security.SecurityElement]::Escape($s) }
 

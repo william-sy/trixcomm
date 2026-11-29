@@ -83,8 +83,7 @@ jobs:
           fi
 
       # The Microsoft Store package (MSIX) around the same program: the Store signs it. The identity
-      # from Partner Center is in repository variables (without them a test identity still checks
-      # the package). A workflow artifact for uploading to Partner Center, not on the release page:
+      # from Partner Center is in msix.ps1 (repository variables override it). A workflow artifact for uploading to Partner Center, not on the release page:
       # an unsigned MSIX doesn't install by itself.
       - name: Microsoft Store package
         if: runner.os == 'Windows'
