@@ -17,6 +17,7 @@ import { formatDuration } from "./voice";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { currentNoise, NOISE_LEVELS, rawMic, type NoiseSuppression } from "./noiseSuppression";
 import { ZoomView } from "./ZoomView";
+import { numberFor, phone, usePhoneEvents } from "./phone";
 
 type Player = HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
 
@@ -600,7 +601,7 @@ function PreJoin({ calls, name, onPopOut }: { calls: TalkCalls; name: string; on
  * Someone started a Talk call: a ringing pop-up (in group chats too; muted conversations stay
  * quiet), and the Dock icon bounces. Talk has no "decline"; dismissing just stops the ringing here.
  */
-export function TalkRing({ convs, talkOrgs, busy, onJoin }: { convs: Conversation[]; talkOrgs: Set<string>; busy: string | null; onJoin: (key: string) => void }) {
+export function TalkRing({ convs, talkOrgs, busy, onJoin }: { convs: Conversation[]; talkOrgs: Set<string>; busy: string | null; onJoin: (key: string, phone?: boolean) => void }) {
   const known = useRef<Map<string, boolean> | null>(null);
   const [ringing, setRinging] = useState<string | null>(null);
   useEffect(() => {
@@ -625,6 +626,24 @@ export function TalkRing({ convs, talkOrgs, busy, onJoin }: { convs: Conversatio
   useEffect(() => { if (busy && busy === ringing) setRinging(null); }, [busy, ringing]);
   const conv = convs.find((c) => c.id === ringing);
   useRingtone(!!conv, true);
+  // The desk phone rings too; picked up there, the call is joined (and the phone stays in it).
+  const pickedUp = useRef(false);
+  useEffect(() => {
+    if (!conv) return;
+    pickedUp.current = false;
+    phone.call("incoming", conv.name, numberFor(conv.orgId, conv.dmUser, conv.id));
+    return () => { if (!pickedUp.current) phone.call("ended"); };
+  }, [conv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePhoneEvents((e) => {
+    if (!conv) return;
+    if (e.kind === "answer") {
+      pickedUp.current = true;
+      setRinging(null);
+      onJoin(conv.id, true);
+    } else if (e.kind === "hangup") {
+      setRinging(null);
+    }
+  });
   if (!conv) return null;
   return (
     <div className="call-ring" role="alertdialog" aria-label={t("talkcall.incoming", { name: conv.name })}>

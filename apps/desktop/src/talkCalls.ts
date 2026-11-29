@@ -1194,12 +1194,14 @@ export interface CallWindowParams {
   silent?: boolean;
   /** Starts in the app, rather than in a window of its own. */
   docked: boolean;
+  /** Picked up or called on the desk phone: joins straight away, without the camera. */
+  phone?: boolean;
 }
 
 /** What the rest of the app sees of a Talk call: the call itself runs in a webview of its own. */
 export interface TalkCallHost {
   call: { conversation: string; phase: TalkCallState["phase"] } | null;
-  start: (conversation: string, video: boolean, silent?: boolean) => void;
+  start: (conversation: string, video: boolean, silent?: boolean, phone?: boolean) => void;
   /** Brings the call to the front (restored, when minimised). */
   show: () => void;
 }
@@ -1219,10 +1221,10 @@ export function useTalkCallHost(describe: (conversation: string) => Omit<CallWin
   useCardInsets(isLive && !!inCall, (insets) => void backend.callCardInsets(insets).catch(() => {}));
   return {
     call: inCall ? { conversation: inCall, phase: "connected" } : null,
-    start: (conversation, video, silent) => {
+    start: (conversation, video, silent, phone) => {
       if (inCall) return void backend.focusCallWindow();
       setInCall(conversation);
-      const params: CallWindowParams = { conversation, ...describe(conversation), video, silent, docked: !callsInOwnWindow() };
+      const params: CallWindowParams = { conversation, ...describe(conversation), video, silent, docked: !callsInOwnWindow(), phone };
       void backend.openCallWindow(JSON.stringify(params), params.name, params.docked).catch((e) => { setInCall(null); onError(String(e)); });
     },
     show: () => void backend.focusCallWindow(),

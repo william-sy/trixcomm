@@ -83,7 +83,7 @@ function audio(): AudioContext {
   return shared;
 }
 
-function note(ctx: AudioContext, out: AudioNode, voice: Voice, semitones: number, at: number, length: number) {
+function note(ctx: BaseAudioContext, out: AudioNode, voice: Voice, semitones: number, at: number, length: number) {
   const f = freq(semitones);
   // Square: a 90s phone's beeper, held for the note and cut off (not a fading strike).
   if (voice === "square") {
@@ -180,4 +180,52 @@ export function playRingtone(times = Infinity, which: Ringtone = currentSettings
 
   melody(TUNES[which] ?? TUNES.tide);
   return stop;
+}
+
+/** The phone's own sample format: PCM WAV, 16 kHz, 16-bit, mono. */
+const PHONE_RATE = 16000;
+
+/**
+ * A ringtone as a sound file for a desk phone (the Yealink MP45 plays PCM WAV, 16 kHz, 16-bit,
+ * mono): one round of the tune, which the phone repeats; your own file at most 30 s of it.
+ */
+export async function ringtoneWav(which: Ringtone = currentSettings().ringtone): Promise<Uint8Array> {
+  let rendered: AudioBuffer;
+  if (which === "custom" && isLive) {
+    const decoded = await new OfflineAudioContext(1, 1, PHONE_RATE).decodeAudioData(await backend.ringtone());
+    const seconds = Math.min(decoded.duration, 30);
+    const ctx = new OfflineAudioContext(1, Math.ceil(seconds * PHONE_RATE), PHONE_RATE);
+    const src = ctx.createBufferSource();
+    src.buffer = decoded;
+    src.connect(ctx.destination);
+    src.start();
+    rendered = await ctx.startRendering();
+  } else {
+    const tune = TUNES[which as keyof typeof TUNES] ?? TUNES.tide;
+    const ctx = new OfflineAudioContext(1, Math.ceil(tune.every * PHONE_RATE), PHONE_RATE);
+    const out = ctx.createGain();
+    // Louder than in the app: the phone's ring volume sets how loud it is.
+    out.gain.value = which === "classic" ? 0.35 : 0.45;
+    out.connect(ctx.destination);
+    for (const [at, semitones, length] of tune.notes) note(ctx, out, tune.voice, semitones, at, length);
+    rendered = await ctx.startRendering();
+  }
+  const samples = rendered.getChannelData(0);
+  const wav = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at: number, s: string) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  wav.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true); // PCM
+  wav.setUint16(22, 1, true); // mono
+  wav.setUint32(24, PHONE_RATE, true);
+  wav.setUint32(28, PHONE_RATE * 2, true);
+  wav.setUint16(32, 2, true);
+  wav.setUint16(34, 16, true);
+  text(36, "data");
+  wav.setUint32(40, samples.length * 2, true);
+  samples.forEach((v, i) => wav.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true));
+  return new Uint8Array(wav.buffer);
 }

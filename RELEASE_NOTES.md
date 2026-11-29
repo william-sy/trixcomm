@@ -23,6 +23,16 @@
 - **Settings, tidied up:** General, Notifications, Audio & video and Privacy now look alike:
   grouped, each setting's name (with its explanation under it) on the left and its control on the
   right, every dropdown the same width, switches for what's on or off.
+- **A desk phone for calls** (Settings → *External devices*): the Yealink MP45. *Scan* finds it,
+  *Use for calls* and it's picked up whenever it's plugged in. Matrix and Talk calls ring on it with
+  the caller's name; pick up with the handset or the Speaker key, hang up, Mute stays in step both
+  ways, and keys during a call go into it as tones. Call someone from the phone itself: your
+  contacts with a phone number and your 1:1 chats are on it (with their pictures; chats get a
+  number of their own, *1… on Nextcloud Talk and *2… on Matrix), and a number
+  that isn't is looked up in an account's address book (a default account, or prefixes per
+  account). Its screen brightness and timeouts, ringtone (Trixcomm's own, or one of the phone's)
+  and ring volume, and the Teams key (brings Trixcomm to the front) are set from Trixcomm, which
+  also installs its own screens on the phone. Quit Microsoft Teams and Yealink USB Connect first.
 - **Chat wallpaper** (Settings → General): a pattern (dots, squares, waves, chat bubbles) or your
   own picture behind the messages of the open chat. Your picture fills the space or repeats, under
   a layer of the theme's colour (*Fade*) so the messages stay readable, in light and dark alike.

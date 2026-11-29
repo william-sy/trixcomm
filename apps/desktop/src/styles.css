@@ -830,6 +830,10 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .login-card.settings .set-row .set-control input:not([type="checkbox"]):not([type="color"]):not([type="file"]) { width: 230px; max-width: 100%; height: 32px; }
 .login-card.settings .set-row.wide { flex-direction: column; align-items: stretch; gap: 8px; }
 .set-row.wide .set-control { justify-content: flex-start; max-width: none; }
+/* External devices: dialling prefixes, a short prefix and its account per line. */
+.phone-prefixes { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
+.phone-prefix { display: flex; align-items: center; gap: 8px; }
+.login-card.settings .set-row .set-control .phone-prefix input { width: 72px; }
 .login-card.settings label.set-row.toggle { cursor: pointer; }
 /* On/off as a switch. */
 .login-card.settings input.switch { appearance: none; -webkit-appearance: none; flex: none; width: 38px; height: 22px; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-hover); position: relative; cursor: pointer; transition: background 0.15s, border-color 0.15s; }

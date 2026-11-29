@@ -12,6 +12,7 @@ import { useOrgs } from "./store";
 import { OrgAvatar } from "./OrgSwitcher";
 import { AudioVideoSettings } from "./AudioVideoSettings";
 import { EmojiSettings } from "./EmojiSettings";
+import { ExternalDevices } from "./ExternalDevices";
 import { playRingtone, RINGTONES, type Ringtone } from "./ringtone";
 import { checkForUpdate, installUpdate, updateText, useFromStore, useUpdates } from "./updates";
 import type { Org } from "./types";
@@ -25,8 +26,8 @@ interface Props {
   onClose: () => void;
 }
 
-export type SettingsTab = "general" | "accounts" | "notifications" | "audio" | "emoji" | "privacy" | "shortcuts" | "about";
-const tabs: SettingsTab[] = ["general", "accounts", "notifications", "audio", "emoji", "privacy", "shortcuts", "about"];
+export type SettingsTab = "general" | "accounts" | "notifications" | "audio" | "devices" | "emoji" | "privacy" | "shortcuts" | "about";
+const tabs: SettingsTab[] = ["general", "accounts", "notifications", "audio", "devices", "emoji", "privacy", "shortcuts", "about"];
 
 export function SettingsDialog({ initialTab = "general", settings, onChange, onClose }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -55,6 +56,7 @@ export function SettingsDialog({ initialTab = "general", settings, onChange, onC
           {tab === "accounts" && <Accounts settings={settings} set={set} />}
           {tab === "notifications" && <Notifications settings={settings} set={set} />}
           {tab === "audio" && <AudioVideoSettings settings={settings} set={set} />}
+          {tab === "devices" && <ExternalDevices settings={settings} set={set} />}
           {tab === "emoji" && <EmojiSettings />}
           {tab === "privacy" && <Privacy settings={settings} set={set} />}
           {tab === "shortcuts" && <Shortcuts settings={settings} set={set} />}

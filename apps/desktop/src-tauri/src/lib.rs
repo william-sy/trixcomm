@@ -1,6 +1,7 @@
 mod audio_out;
 mod links;
 mod ntfy;
+mod phone;
 mod scheduled;
 mod spell;
 mod accounts;
@@ -2945,6 +2946,15 @@ pub fn run() {
             delete_message,
             save_media,
             open_media,
+            phone::phone_configure,
+            phone::phone_status,
+            phone::phone_scan,
+            phone::phone_call,
+            phone::phone_mute,
+            phone::phone_contacts,
+            phone::phone_ringtone,
+            phone::phone_install_ui,
+            phone::phone_ui_mode,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Trixcomm")

@@ -39,7 +39,13 @@
     "android": {
       "debugApplicationIdSuffix": ".debug"
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "../../../trixcomm-mp45/callui-dist/callui": "mp45-callui/callui",
+      "../../../trixcomm-mp45/callui-dist/run.sh": "mp45-callui/run.sh",
+      "../../../trixcomm-mp45/callui-dist/logo.png": "mp45-callui/logo.png",
+      "../../../trixcomm-mp45/callui-dist/icons/*.png": "mp45-callui/icons/"
+    }
   },
   "plugins": {
     "updater": {

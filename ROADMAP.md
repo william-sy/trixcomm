@@ -163,7 +163,9 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        window. Messages already reach every webview (trix://messages); the work is moving sending,
        editing and reactions out of App.tsx (`act`) into a hook both windows use, then ChatView and
        Composer as they are. Files by drag and drop can follow. Talk calls only for now
-16. [ ] M. Desk phone and headset buttons (idea 2026-11-26, a Yealink MP45 arriving): answer, hang
+16. [~] M. Desk phone and headset buttons (idea 2026-11-26, a Yealink MP45 arriving; the MP45 done
+       2026-11-29 with the yealink-mp45 crate, Settings → External devices; to be tested on the
+       desk; other headsets still open): answer, hang
        up and mute from the device, its mute and ring lights in step with the call. Check first what
        it shows over USB: most headsets and USB phones speak the standard HID telephony page (hook
        switch, mute, ring and mute lights), which the Rust side can read and drive (hidapi) for

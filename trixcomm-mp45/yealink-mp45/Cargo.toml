@@ -1,0 +1,19 @@
+[package]
+name = "yealink-mp45"
+version = "0.1.0"
+edition = "2021"
+description = "Drive a Yealink MP45 USB phone from your own software instead of Microsoft Teams"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+hidapi = "2.6"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_Security",
+    "Win32_Devices_HumanInterfaceDevice",
+] }

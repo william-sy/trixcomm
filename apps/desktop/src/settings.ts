@@ -32,6 +32,33 @@ export interface Sounds {
   call: string;
 }
 
+/** A USB desk phone for calls (Settings → External devices): the Yealink MP45. */
+export interface PhoneSettings {
+  /** Used for calls when it's plugged in. */
+  enabled: boolean;
+  /** Its screen: brightness in use and dimmed (%), and seconds without use before it dims / goes off (0 = never). */
+  level: number;
+  dimLevel: number;
+  dimAfter: number;
+  offAfter: number;
+  /** "trixcomm" (the app's ringtone, put on the phone) or one of the phone's own ("Ring1.wav" …). */
+  ringtone: string;
+  /** 0–15. */
+  ringVolume: number;
+  /** The Teams key: Trixcomm to the front and/or the phone's own Contacts. */
+  teamsKey: "both" | "pc" | "contacts";
+  /** Your contacts and 1:1 chats in the phone's Contacts. */
+  contacts: boolean;
+  /** Talk group conversations too (calling one joins its call). */
+  rooms: boolean;
+  /** Only this account's people (and rooms) on the phone; null: every account. */
+  bookAccount: string | null;
+  /** A number called on the phone that isn't in its Contacts: looked up in this account (null: the first Nextcloud). */
+  dialAccount: string | null;
+  /** …or in this one, when the number starts with its prefix (taken off). */
+  dialPrefixes: { prefix: string; account: string }[];
+}
+
 export const isMac = navigator.userAgent.includes("Mac");
 /** Sounds that ship with macOS (/System/Library/Sounds). */
 export const macSounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"];
@@ -110,6 +137,7 @@ export interface Settings {
   wallpaperFit: "fill" | "tile";
   /** How much of the theme's colour lies over your picture, 0–90 (%), so messages stay readable. */
   wallpaperFade: number;
+  phone: PhoneSettings;
 }
 
 export const accents: { name: Key; color: string }[] = [
@@ -169,6 +197,7 @@ const defaults: Settings = {
   wallpaperPicture: null,
   wallpaperFit: "fill",
   wallpaperFade: 40,
+  phone: { enabled: false, level: 30, dimLevel: 5, dimAfter: 30, offAfter: 60, ringtone: "trixcomm", ringVolume: 8, teamsKey: "both", contacts: true, rooms: false, bookAccount: null, dialAccount: null, dialPrefixes: [] },
 };
 
 let current: Settings = defaults;
@@ -178,7 +207,7 @@ export const currentSettings = () => current;
 export function loadSettings(): Settings {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { ...defaults, ...stored, notify: { ...defaults.notify, ...stored.notify }, sounds: { ...defaults.sounds, ...stored.sounds }, shortcuts: { ...stored.shortcuts }, orgColors: { ...stored.orgColors }, deviceLabels: { ...stored.deviceLabels }, colors: { ...stored.colors }, ntfy: { ...defaults.ntfy, ...stored.ntfy } };
+    return { ...defaults, ...stored, notify: { ...defaults.notify, ...stored.notify }, sounds: { ...defaults.sounds, ...stored.sounds }, shortcuts: { ...stored.shortcuts }, orgColors: { ...stored.orgColors }, deviceLabels: { ...stored.deviceLabels }, colors: { ...stored.colors }, ntfy: { ...defaults.ntfy, ...stored.ntfy }, phone: { ...defaults.phone, ...stored.phone } };
   } catch {
     return defaults;
   }

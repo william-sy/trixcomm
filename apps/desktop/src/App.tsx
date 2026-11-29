@@ -38,6 +38,7 @@ import { JoinRoomDialog } from "./JoinRoomDialog";
 import { CallsContext, useMatrixCalls } from "./calls";
 import { CallScreen } from "./CallScreen";
 import { TalkRing } from "./TalkCallScreen";
+import { phone, resolveDial, syncPhoneBook, usePhoneEvents, usePhoneForMatrixCalls, usePhoneSetup, usePhoneStatus } from "./phone";
 import { lastCameraOn, TalkCallsContext, useTalkCallHost } from "./talkCalls";
 import { CallsPane } from "./CallsPane";
 import { CalendarPane, type CalendarRequest } from "./CalendarPane";
@@ -144,6 +145,47 @@ export function App() {
   useAutoUpdateCheck();
   const inCall = !!calls.call || !!(talkCalls.call && talkCalls.call.phase !== "ended");
   useEffect(() => setUpdateBlocked(inCall), [inCall]);
+  // The desk phone (Settings → External devices): its settings, Matrix calls on it (a Talk call's
+  // own window does its call), its phone book, and numbers called on it.
+  usePhoneSetup(settings.phone, settings.ringtone);
+  usePhoneForMatrixCalls(calls, state.convs);
+  const phoneStatus = usePhoneStatus();
+  const phoneBookKey = settings.phone.enabled && settings.phone.contacts && phoneStatus?.connected
+    ? JSON.stringify([state.orgs.map((o) => o.id), settings.phone.rooms, settings.phone.bookAccount,
+      state.convs.filter((c) => settings.phone.rooms || c.kind === "direct").map((c) => [c.id, c.name, c.avatar, c.favourite])])
+    : null;
+  useEffect(() => {
+    if (!phoneBookKey) return;
+    // Not on every change in the chat list: once it has settled for a bit.
+    const timer = window.setTimeout(() => void syncPhoneBook(convsRef.current, state.orgs).catch((e) => console.warn("phone book", e)), 5000);
+    return () => window.clearTimeout(timer);
+  }, [phoneBookKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePhoneEvents((e) => {
+    if (e.kind !== "dial") return;
+    void (async () => {
+      const who = await resolveDial(e.number, state.orgs).catch(() => null);
+      const org = who && state.orgs.find((o) => o.id === who.account);
+      if (!who || !org) {
+        phone.call("ended");
+        return setNotice(t("phone.unknownNumber", { number: e.number }));
+      }
+      phone.call("outgoing", who.name);
+      try {
+        const known = who.conversation ? convsRef.current.find((c) => c.id === who.conversation)
+          : convsRef.current.find((c) => c.orgId === who.account && c.kind === "direct" && c.dmUser === who.user);
+        const id = known?.id ?? (who.user ? (await backend.createChat(who.account, [who.user], null)).open : null);
+        if (!id) throw new Error(t("phone.cantCall", { name: who.name }));
+        setView("chat");
+        if (known) act({ type: "select", id });
+        else setPendingOpen(id);
+        if (org.protocol === "matrix" && who.user) calls.start(id, who.account, who.user, false);
+        else talkCalls.start(id, false, false, true);
+      } catch (err) {
+        phone.call("ended");
+        setNotice(String(err));
+      }
+    })();
+  });
   // Which Nextcloud accounts have Notes, and which a calendar (not every Nextcloud has them).
   const talkIds = isLive ? state.orgs.filter((o) => o.protocol === "talk").map((o) => o.id) : [];
   const notesAccounts = useAccountsWith(talkIds, (id) => backend.notes(id).then(() => true));
@@ -950,7 +992,7 @@ export function App() {
       {isLive && (
         <TalkRing convs={state.convs} talkOrgs={new Set(state.orgs.filter((o) => o.protocol === "talk").map((o) => o.id))}
           busy={talkCalls.call && talkCalls.call.phase !== "ended" ? talkCalls.call.conversation : null}
-          onJoin={(id) => { setView("chat"); act({ type: "select", id }); talkCalls.start(id, lastCameraOn()); }} />
+          onJoin={(id, fromPhone) => { setView("chat"); act({ type: "select", id }); talkCalls.start(id, fromPhone ? false : lastCameraOn(), false, fromPhone); }} />
       )}
     </TalkCallsContext.Provider>
     </CallsContext.Provider>

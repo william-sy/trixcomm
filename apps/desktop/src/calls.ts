@@ -236,6 +236,12 @@ class Call {
     void this.send("sdp_stream_metadata_changed", { [METADATA]: this.metadata() });
   }
 
+  /** A key pressed on a desk phone during the call, as a DTMF tone. */
+  sendDtmf(key: string) {
+    const sender = this.pc?.getSenders().find((x) => x.track?.kind === "audio");
+    try { sender?.dtmf?.insertDTMF(key, 120, 70); } catch { /* no DTMF on this connection */ }
+  }
+
   async setCamera(on: boolean) {
     const local = this.state.local;
     const track = local?.getVideoTracks()[0];
@@ -340,6 +346,7 @@ export interface Calls {
   setNoise: (level: NoiseSuppression) => void;
   setMinimized: (minimized: boolean) => void;
   setHold: (on: boolean) => void;
+  sendDtmf: (key: string) => void;
   dismiss: () => void;
 }
 
@@ -456,6 +463,7 @@ export function useMatrixCalls(onError: (message: string) => void, onRing: (conv
     setNoise: (level) => void current.current?.setNoise(level).catch((e) => handlers.current.onError(String(e))),
     setMinimized: (minimized) => current.current?.set({ minimized }),
     setHold: (on) => current.current?.setHold(on),
+    sendDtmf: (key) => current.current?.sendDtmf(key),
     dismiss: () => { current.current = null; setCall(null); },
   };
 }

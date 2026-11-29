@@ -9,6 +9,7 @@ import { friendlyError, t } from "./i18n";
 import { callLog as log, setCallsInOwnWindow, useTalkCallEngine, type CallWindowParams } from "./talkCalls";
 import { TalkCallScreen } from "./TalkCallScreen";
 import type { Conversation } from "./types";
+import { usePhoneForTalkCall } from "./phone";
 
 // A Talk call in a webview of its own (started by useTalkCallHost): the main entry point renders
 // this instead of the app when the webview was opened as #talk-call=<params>. The host docks it
@@ -35,6 +36,16 @@ export function CallWindow() {
   const call = calls.call;
   const callsRef = useRef(calls);
   callsRef.current = calls;
+  // The desk phone shows the call, and its handset and Mute key work in it.
+  usePhoneForTalkCall(calls, p?.name ?? "");
+  // Picked up or called on the phone: joined as soon as the microphone is ready (unless joining
+  // needs your consent to recording first).
+  const autoJoined = useRef(false);
+  useEffect(() => {
+    if (!p?.phone || autoJoined.current || call?.phase !== "prejoin" || !call.local || call.starting || (call.consent && !call.consented)) return;
+    autoJoined.current = true;
+    calls.join();
+  }, [call?.phase, call?.local, call?.starting, call?.consented]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const offs = [
