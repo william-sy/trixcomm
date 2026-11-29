@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.9 (not released yet)
+## 1.9.0 (2026-11-29)
 
 ### New
 - **High contrast** (Settings → General → Contrast): a light and a dark theme with black or white
