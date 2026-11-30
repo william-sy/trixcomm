@@ -341,11 +341,14 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .e2ee { color: var(--ok); display: inline-flex; }
 .messages { flex: 1; overflow-y: auto; padding: 16px 72px 16px 24px; display: flex; flex-direction: column; }
 /* Chat wallpaper (Settings → General): behind the open chat's messages, staying put while they
-   scroll; under a layer of the theme's colour (Fade) so the messages stay readable. */
+   scroll; under a layer of the theme's colour (Fade) so the messages stay readable. Laid out against
+   the window, not the message list: a bar coming or going (pinned messages, a longer message being
+   typed) changes the list's height but doesn't move the picture. */
 :root[data-wallpaper] .chat-view > .messages {
   background-color: var(--bg-main);
   background-image: linear-gradient(color-mix(in srgb, var(--bg-main) var(--wallpaper-fade, 0%), transparent), color-mix(in srgb, var(--bg-main) var(--wallpaper-fade, 0%), transparent)), var(--wallpaper);
   background-position: center;
+  background-attachment: fixed;
 }
 :root[data-wallpaper="tile"] .chat-view > .messages { background-repeat: no-repeat, repeat; background-size: auto, auto; }
 :root[data-wallpaper="fill"] .chat-view > .messages { background-repeat: no-repeat, no-repeat; background-size: auto, cover; }
