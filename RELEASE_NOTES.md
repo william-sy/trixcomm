@@ -1,5 +1,24 @@
 # Release notes
 
+## 1.9.1 (2026-11-30)
+
+### New
+- **Microphone boost** (Settings → Audio & video, and in a call's settings menu): makes a soft
+  microphone louder in calls, from 50% to 800%, without distorting. Handy for a desk phone's
+  handset or a quiet headset. *Test microphone* now shows the level others get, after noise
+  suppression and the boost.
+
+### Fixed
+- **Desk phone with two calls:** a second call that comes in while you're in one rings in the app,
+  and declining it no longer ends the first call on the phone. Hanging up on the phone ends only
+  the call it shows (then a waiting call rings on it), and Mute and keys reach only that call.
+- **Matrix calls without a TURN server:** when the homeserver offers no relay, calls now use STUN
+  (as Element does), so two people behind home routers can still reach each other.
+- **Two columns of faces** beside a shared screen no longer overlap when the strip is made wider.
+- **A wide camera in a narrow tile** is shown whole instead of cutting off the sides (and a face
+  that isn't in the middle).
+- Talk: asking for someone who isn't sending video yet is no longer logged as an error.
+
 ## 1.9.0 (2026-11-29)
 
 ### New
