@@ -1761,9 +1761,15 @@ impl ProtocolAdapter for MatrixAdapter {
         match self.client.send(Request::new()).await {
             Ok(r) if !r.uris.is_empty() => Ok(Some(TurnServers { uris: r.uris, username: r.username, password: r.password })),
             Ok(_) => Ok(None),
-            // Servers without TURN answer 404; calls then try direct connections only.
+            // Servers without TURN answer 404, or an empty object (Synapse without turn_uris, which
+            // the SDK can't read: "missing field username"); calls then fall back to STUN.
             Err(e) => {
-                tracing::info!("no TURN servers: {e}");
+                let e = e.to_string();
+                if e.contains("missing field") {
+                    tracing::info!("the homeserver offers no TURN server");
+                } else {
+                    tracing::info!("no TURN servers: {e}");
+                }
                 Ok(None)
             }
         }

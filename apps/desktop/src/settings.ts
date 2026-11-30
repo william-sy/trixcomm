@@ -111,6 +111,8 @@ export interface Settings {
   sendSimulcast: boolean;
   /** Background noise taken out of your microphone in calls (noiseSuppression.ts). */
   noiseSuppression: NoiseSuppression;
+  /** Microphone boost in calls, percent (100 = unchanged; noiseSuppression.ts). */
+  micGain: number;
   /** Their names, to find the same device again if its id changes. */
   deviceLabels: Record<string, string>;
   /** Enter sends (Shift+Enter = new line); off: Enter = new line, ⌘/Ctrl+Enter sends. */
@@ -183,6 +185,7 @@ const defaults: Settings = {
   incomingVideo: "auto",
   sendSimulcast: true,
   noiseSuppression: "off",
+  micGain: 100,
   deviceLabels: {},
   enterSends: true,
   density: "comfortable",

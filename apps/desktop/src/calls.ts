@@ -42,6 +42,10 @@ const PARTY = Math.random().toString(36).slice(2, 10);
 const VERSION = "1";
 const LIFETIME = 60_000;
 const METADATA = "org.matrix.msc3077.sdp_stream_metadata";
+/** STUN for calls when the homeserver hands out no TURN relay. */
+const FALLBACK_STUN: RTCIceServer[] = [{ urls: "stun:turn.matrix.org" }];
+/** In the app's log, so a call that doesn't connect can be traced. */
+const log = (msg: string) => { console.info("[matrix-call]", msg); void backend.logUi(`matrix call: ${msg}`).catch(() => {}); };
 
 type Json = Record<string, unknown>;
 
@@ -83,8 +87,12 @@ class Call {
 
   async connect() {
     const turn = await backend.turnServers(this.state.account).catch(() => null);
-    const pc = new RTCPeerConnection({ iceServers: turn ? [{ urls: turn.uris, username: turn.username, credential: turn.password }] : [] });
+    // Without the homeserver's TURN relay at least a STUN server (as Element falls back to), so
+    // two people behind home routers still find each other; with none only the local network works.
+    const pc = new RTCPeerConnection({ iceServers: turn ? [{ urls: turn.uris, username: turn.username, credential: turn.password }] : FALLBACK_STUN });
     this.pc = pc;
+    log(turn ? `relay: the homeserver's TURN (${turn.uris.length} addresses)` : "relay: none from the homeserver, STUN only");
+    pc.oniceconnectionstatechange = () => log(`connection: ${pc.iceConnectionState}`);
     pc.onicecandidate = (e) => {
       // Batched like Element; an empty candidate marks the end.
       this.outbox.push(e.candidate ? e.candidate.toJSON() : { candidate: "", sdpMid: "0", sdpMLineIndex: 0 });

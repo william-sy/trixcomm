@@ -37,7 +37,7 @@ export function CallWindow() {
   const callsRef = useRef(calls);
   callsRef.current = calls;
   // The desk phone shows the call, and its handset and Mute key work in it.
-  usePhoneForTalkCall(calls, p?.name ?? "");
+  usePhoneForTalkCall(calls, p?.name ?? "", p?.conversation ?? "");
   // Picked up or called on the phone: joined as soon as the microphone is ready (unless joining
   // needs your consent to recording first).
   const autoJoined = useRef(false);

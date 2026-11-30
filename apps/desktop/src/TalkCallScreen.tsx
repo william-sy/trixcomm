@@ -15,9 +15,9 @@ import { callLog, registerPlayer, type TalkCalls, type TalkPeerView } from "./ta
 import type { Conversation } from "./types";
 import { formatDuration } from "./voice";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
-import { currentNoise, NOISE_LEVELS, rawMic, type NoiseSuppression } from "./noiseSuppression";
+import { currentNoise, MIC_GAIN, NOISE_LEVELS, rawMic, type NoiseSuppression } from "./noiseSuppression";
 import { ZoomView } from "./ZoomView";
-import { numberFor, phone, usePhoneEvents } from "./phone";
+import { numberFor, phone, phoneKey, usePhoneEvents } from "./phone";
 
 type Player = HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
 
@@ -51,7 +51,35 @@ function usePlayer(ref: React.RefObject<Player | null>, stream: MediaStream | un
 function Video({ stream, muted = false, mirror, className }: { stream?: MediaStream; muted?: boolean; mirror?: boolean; className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   usePlayer(ref, stream, muted);
-  return <video ref={ref} className={`${className ?? ""} ${mirror ? "mirror" : ""}`} autoPlay playsInline muted={muted} />;
+  const whole = useWholeWhenNarrow(ref);
+  return <video ref={ref} className={`${className ?? ""} ${mirror ? "mirror" : ""} ${whole ? "whole" : ""}`} autoPlay playsInline muted={muted} />;
+}
+
+/** Cropping to fill the tile stops when it would cut away more than this share of the picture. */
+const MAX_CROP = 0.35;
+
+/**
+ * Whether a video should be shown whole (letterboxed) instead of filling its tile: a wide camera
+ * in a tall, narrow tile would lose the sides, and with them a face that isn't in the middle.
+ */
+function useWholeWhenNarrow(ref: React.RefObject<HTMLVideoElement | null>) {
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      const { videoWidth: vw, videoHeight: vh, clientWidth: w, clientHeight: h } = el;
+      if (!vw || !vh || !w || !h) return;
+      const video = vw / vh, tile = w / h;
+      setWhole(1 - Math.min(video, tile) / Math.max(video, tile) > MAX_CROP);
+    };
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    el.addEventListener("resize", check);
+    el.addEventListener("loadedmetadata", check);
+    return () => { observer.disconnect(); el.removeEventListener("resize", check); el.removeEventListener("loadedmetadata", check); };
+  }, [ref]);
+  return whole;
 }
 
 /**
@@ -75,6 +103,7 @@ export function SpeakerButton({ onNoise }: { onNoise?: (level: NoiseSuppression)
         <div className="menu speaker-menu" onMouseLeave={() => setOpen(false)}>
           <b>{t("av.speaker")}</b><SpeakerPicker />
           {onNoise && <><b>{t("av.noise")}</b><NoiseSelect onPick={onNoise} /></>}
+          {onNoise && <><b>{t("av.boost")}</b><MicBoost onChange={() => onNoise(currentNoise())} /></>}
         </div>
       )}
     </span>
@@ -135,6 +164,30 @@ function NoiseSelect({ onPick }: { onPick: (level: NoiseSuppression) => void }) 
   );
 }
 
+/**
+ * Microphone boost (the same setting as in Settings), applied at once. `onChange`: the call
+ * starts (or ends) the audio engine when the boost alone needs it.
+ */
+export function MicBoost({ onChange }: { onChange?: () => void }) {
+  const [value, setValue] = useState(currentSettings().micGain ?? 100);
+  useEffect(() => onSettingsChanged((s) => setValue(s.micGain ?? 100)), []);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const pick = (micGain: number) => {
+    setValue(micGain);
+    updateSettings({ micGain });
+    window.clearTimeout(timer.current);
+    if (onChange) timer.current = window.setTimeout(onChange, 300);
+  };
+  return (
+    <span className="mic-boost" title={t("av.boostHint")}>
+      <input type="range" min={MIC_GAIN.min} max={MIC_GAIN.max} step={MIC_GAIN.step} value={value} aria-label={t("av.boost")}
+        onChange={(e) => pick(Number(e.target.value))} onDoubleClick={() => pick(100)} />
+      <span className="mic-boost-value">{value}%</span>
+    </span>
+  );
+}
+
 /** In a Talk call: microphone, speaker, camera and its quality, switched without leaving. */
 function DeviceButton({ calls }: { calls: TalkCalls }) {
   const [open, setOpen] = useState(false);
@@ -149,6 +202,7 @@ function DeviceButton({ calls }: { calls: TalkCalls }) {
         <div className="menu speaker-menu" onMouseLeave={() => setOpen(false)}>
           {mic && <><b>{t("av.microphone")}</b><DeviceSelect kind="audioinput" devices={devices} value={inUse(mic)} onPick={(id) => calls.switchDevice("audioinput", id)} /></>}
           {mic && <><b>{t("av.noise")}</b><NoiseSelect onPick={calls.setNoise} /></>}
+          {mic && <><b>{t("av.boost")}</b><MicBoost onChange={() => calls.setNoise(currentNoise())} /></>}
           <b>{t("av.speaker")}</b><SpeakerPicker />
           {camera && <><b>{t("av.camera")}</b><DeviceSelect kind="videoinput" devices={devices} value={inUse(camera)} onPick={(id) => calls.switchDevice("videoinput", id)} /></>}
           {camera && <><b>{t("av.quality")}</b><QualitySelect /></>}
@@ -579,6 +633,7 @@ function PreJoin({ calls, name, onPopOut }: { calls: TalkCalls; name: string; on
           {/* The device in use (saved in Settings, or the system's) until another is picked. */}
           <label>{t("av.microphone")}<DeviceSelect kind="audioinput" devices={devices} value={micId ?? inUse(call.local?.getAudioTracks()[0])} onPick={(id) => { setMicId(id); calls.reprepare(hasCamera, id, cameraId); }} /></label>
           <label>{t("av.noise")}<NoiseSelect onPick={calls.setNoise} /></label>
+          <label>{t("av.boost")}<MicBoost onChange={() => calls.setNoise(currentNoise())} /></label>
           <label>{t("av.speaker")}<SpeakerPicker /></label>
           <label>{t("av.camera")}<DeviceSelect kind="videoinput" devices={devices} value={cameraId ?? inUse(call.local?.getVideoTracks()[0])} onPick={(id) => { setCameraId(id); calls.reprepare(true, micId, id); }} /></label>
           {hasCamera && <label>{t("av.quality")}<QualitySelect /></label>}
@@ -631,11 +686,13 @@ export function TalkRing({ convs, talkOrgs, busy, onJoin }: { convs: Conversatio
   useEffect(() => {
     if (!conv) return;
     pickedUp.current = false;
-    phone.call("incoming", conv.name, numberFor(conv.orgId, conv.dmUser, conv.id));
-    return () => { if (!pickedUp.current) phone.call("ended"); };
+    // The same key as the call's window, which carries on with it when picked up on the phone.
+    const key = phoneKey.talk(conv.id);
+    phone.call(key, "incoming", conv.name, numberFor(conv.orgId, conv.dmUser, conv.id));
+    return () => { if (!pickedUp.current) phone.call(key, "ended"); };
   }, [conv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   usePhoneEvents((e) => {
-    if (!conv) return;
+    if (!conv || e.kind === "dial" || e.call !== phoneKey.talk(conv.id)) return;
     if (e.kind === "answer") {
       pickedUp.current = true;
       setRinging(null);

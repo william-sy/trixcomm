@@ -86,14 +86,15 @@ pub struct PhotoRef {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum PhoneEvent {
-    /// Picked up a ringing call (handset, Speaker key or the screen's button).
-    Answer,
+    /// Picked up a ringing call (handset, Speaker key or the screen's button). `call`: the key
+    /// the app gave that call in `phone_call`, so only that call reacts (several can be going).
+    Answer { call: Option<String> },
     /// Hung up, or declined a ringing call.
-    Hangup,
+    Hangup { call: Option<String> },
     /// The Mute key: the phone shows `muted` now.
-    Mute { muted: bool },
+    Mute { call: Option<String>, muted: bool },
     /// A key pressed during a call (DTMF).
-    Key { key: String },
+    Key { call: Option<String>, key: String },
     /// A number called on the phone. The phone shows "Calling…": answer with `phone_call`
     /// "outgoing" (with the name), "active" or "ended".
     Dial { number: String },
@@ -106,8 +107,8 @@ enum Cmd {
     Settings(PhoneSettings),
     Contacts(Vec<PhoneContact>),
     Ringtone(Vec<u8>),
-    Call { state: String, name: String, number: String },
-    Mute(bool),
+    Call { key: String, state: String, name: String, number: String },
+    Mute { key: String, muted: bool },
     /// Slow work over the management channel, answered on the sender.
     Job(Job, Sender<Result<String, String>>),
 }
@@ -187,15 +188,17 @@ pub async fn phone_scan(app: AppHandle) -> Result<bool, String> {
 }
 
 /// A call's state for the phone: "incoming" (rings, with the name and number), "outgoing",
-/// "active" or "ended".
+/// "active" or "ended". `key` tells the calls apart (a Matrix call, a Talk conversation, "dial"
+/// for the number called on the phone): the phone shows one of them, a call in progress before
+/// one that rings, and its events name the call they're for.
 #[tauri::command]
-pub fn phone_call(app: AppHandle, state: String, name: Option<String>, number: Option<String>) {
-    send(&app, Cmd::Call { state, name: name.unwrap_or_default(), number: number.unwrap_or_default() });
+pub fn phone_call(app: AppHandle, key: String, state: String, name: Option<String>, number: Option<String>) {
+    send(&app, Cmd::Call { key, state, name: name.unwrap_or_default(), number: number.unwrap_or_default() });
 }
 
 #[tauri::command]
-pub fn phone_mute(app: AppHandle, muted: bool) {
-    send(&app, Cmd::Mute(muted));
+pub fn phone_mute(app: AppHandle, key: String, muted: bool) {
+    send(&app, Cmd::Mute { key, muted });
 }
 
 /// The phone book for the phone; only what changed goes onto it.
@@ -276,6 +279,12 @@ enum Phase {
 
 /// How long the app gets to take up a call placed on the phone.
 const DIAL_ANSWER: Duration = Duration::from_secs(10);
+/// How long a call picked up on the phone may wait for the app to say it's in it.
+const ANSWER_TAKEN: Duration = Duration::from_secs(30);
+/// Updates for a call hung up on the phone are ignored this long (the app is ending it).
+const HUNG_UP: Duration = Duration::from_secs(10);
+/// The key of the call placed on the phone, until the app's own call takes over.
+const DIAL_KEY: &str = "dial";
 /// A number and the handset going off-hook belong together when this close.
 const DIAL_PAIR: Duration = Duration::from_secs(3);
 const LOOK_EVERY: Duration = Duration::from_secs(3);
@@ -289,6 +298,35 @@ struct Worker {
     ringtone: Option<Vec<u8>>,
     /// What's on the phone already (kept in the app's data folder), so only changes are uploaded.
     synced: Arc<Mutex<Synced>>,
+    /// The app's calls, oldest first.
+    calls: Vec<CallEntry>,
+    /// Calls hung up on the phone, and when.
+    hung_up: Vec<(String, Instant)>,
+}
+
+/// A call the app has told about. `state`: "incoming", "outgoing", "active", or "answered"
+/// (picked up on the phone; the app hasn't confirmed yet, see [`ANSWER_TAKEN`]).
+#[derive(Clone, Debug)]
+struct CallEntry {
+    key: String,
+    state: String,
+    name: String,
+    number: String,
+    since: Instant,
+}
+
+impl CallEntry {
+    /// Under way (not just ringing).
+    fn live(&self) -> bool {
+        self.state != "incoming"
+    }
+}
+
+#[cfg(test)]
+impl CallEntry {
+    fn new(key: &str, state: &str) -> Self {
+        Self { key: key.into(), state: state.into(), name: String::new(), number: String::new(), since: Instant::now() }
+    }
 }
 
 struct Conn {
@@ -298,6 +336,9 @@ struct Conn {
     events: mp45::EventListener,
     mgmt: Sender<Box<dyn FnOnce(&Rc8) + Send>>,
     phase: Phase,
+    /// The call on the phone's screen, and the state it was shown in.
+    shown: Option<String>,
+    shown_state: String,
     dialed: Option<(String, Instant)>,
     off_hook: Option<Instant>,
 }
@@ -305,7 +346,7 @@ struct Conn {
 impl Worker {
     fn new(app: AppHandle, status: Arc<Mutex<PhoneStatus>>) -> Self {
         let synced = Arc::new(Mutex::new(Synced::load(&app)));
-        Self { app, status, enabled: false, settings: None, contacts: None, ringtone: None, synced }
+        Self { app, status, enabled: false, settings: None, contacts: None, ringtone: None, synced, calls: Vec::new(), hung_up: Vec::new() }
     }
 
     fn set(&self, change: impl FnOnce(&mut PhoneStatus)) {
@@ -375,8 +416,8 @@ impl Worker {
             Cmd::Scan(reply) => {
                 let _ = reply.send(Mp45::new().is_ok_and(|p| p.is_connected()));
             }
-            Cmd::Call { state, .. } => log::info!("MP45 call {state}: no phone connected"),
-            Cmd::Mute(_) => {}
+            Cmd::Call { key, state, name, number } => self.track(key, state, name, number),
+            Cmd::Mute { .. } => {}
         }
     }
 
@@ -402,7 +443,7 @@ impl Worker {
                 }
             })
             .map_err(mp45::Error::Io)?;
-        let conn = Conn { _phone: phone, tel, ui, events, mgmt, phase: Phase::Idle, dialed: None, off_hook: None };
+        let conn = Conn { _phone: phone, tel, ui, events, mgmt, phase: Phase::Idle, shown: None, shown_state: String::new(), dialed: None, off_hook: None };
         // It has no clock battery: the time on every connect. Then what it should show and do.
         let app = self.app.clone();
         let status = self.status.clone();
@@ -426,6 +467,8 @@ impl Worker {
 
     /// Handles the phone until it's gone; true when the app is closing.
     fn connected(&mut self, mut conn: Conn, rx: &Receiver<Cmd>) -> bool {
+        // Plugged in during a call: it shows it.
+        self.reconcile(&mut conn);
         loop {
             match conn.events.recv_timeout(Duration::from_millis(40)) {
                 Ok(Some(ev)) => self.on_event(&mut conn, ev),
@@ -448,9 +491,17 @@ impl Worker {
             if let Phase::Outgoing { until: Some(t) } = conn.phase {
                 if Instant::now() > t {
                     log::info!("MP45: the app didn't take up the call placed on the phone");
-                    end_call(&mut conn);
-                    emit(&self.app, PhoneEvent::Hangup);
+                    self.calls.retain(|c| c.key != DIAL_KEY);
+                    emit(&self.app, PhoneEvent::Hangup { call: Some(DIAL_KEY.into()) });
+                    self.reconcile(&mut conn);
                 }
+            }
+            // Picked up on the phone, and the app never joined.
+            let before = self.calls.len();
+            self.calls.retain(|c| c.state != "answered" || c.since.elapsed() < ANSWER_TAKEN);
+            if self.calls.len() != before {
+                log::info!("MP45: the app didn't take up the call answered on the phone");
+                self.reconcile(&mut conn);
             }
             if conn.dialed.as_ref().is_some_and(|(_, at)| at.elapsed() > DIAL_PAIR) {
                 conn.dialed = None;
@@ -458,19 +509,25 @@ impl Worker {
         }
     }
 
-    fn on_event(&self, conn: &mut Conn, ev: Event) {
+    fn on_event(&mut self, conn: &mut Conn, ev: Event) {
         // Not the keys pressed in a call: they can be a PIN.
         if !matches!(ev, Event::Report(_) | Event::Volume(_) | Event::Key(_)) {
             log::info!("MP45 event {ev:?} ({:?})", conn.phase);
         }
         let report = |r: mp45::Result<()>| if let Err(e) = r { log::warn!("MP45: {e}") };
+        let call = conn.shown.clone();
         match ev {
             Event::HookChanged(true) => match conn.phase {
                 Phase::Incoming => {
                     report(conn.tel.answer());
                     report(conn.ui.set_call_state(CallState::Active));
                     conn.phase = Phase::Active;
-                    emit(&self.app, PhoneEvent::Answer);
+                    if let Some(c) = self.calls.iter_mut().find(|c| Some(&c.key) == call.as_ref()) {
+                        c.state = "answered".into();
+                        c.since = Instant::now();
+                        conn.shown_state = c.state.clone();
+                    }
+                    emit(&self.app, PhoneEvent::Answer { call });
                 }
                 Phase::Idle => {
                     conn.off_hook = Some(Instant::now());
@@ -481,8 +538,15 @@ impl Worker {
             Event::HookChanged(false) => {
                 conn.off_hook = None;
                 if conn.phase != Phase::Idle {
+                    // Only the call on the screen ends; another one shows next (or rings).
+                    conn.shown = None;
                     end_call(conn);
-                    emit(&self.app, PhoneEvent::Hangup);
+                    if let Some(key) = &call {
+                        self.calls.retain(|c| &c.key != key);
+                        self.hung_up.push((key.clone(), Instant::now()));
+                    }
+                    emit(&self.app, PhoneEvent::Hangup { call });
+                    self.reconcile(conn);
                 }
             }
             Event::NumberDialed(number) if conn.phase == Phase::Idle => {
@@ -491,9 +555,9 @@ impl Worker {
             }
             Event::MuteButton if conn.phase == Phase::Active => {
                 report(conn.tel.toggle_mute());
-                emit(&self.app, PhoneEvent::Mute { muted: conn.tel.is_muted() });
+                emit(&self.app, PhoneEvent::Mute { call, muted: conn.tel.is_muted() });
             }
-            Event::Key(c) if conn.phase == Phase::Active => emit(&self.app, PhoneEvent::Key { key: c.to_string() }),
+            Event::Key(c) if conn.phase == Phase::Active => emit(&self.app, PhoneEvent::Key { call, key: c.to_string() }),
             // Trixcomm to the front (unless the key only opens the phone's own Contacts).
             Event::TeamsButton(true) => crate::show_main(&self.app),
             _ => {}
@@ -502,7 +566,7 @@ impl Worker {
 
     /// A number called on the phone: acknowledged at once (the phone shows "Calling…"), and the
     /// app asked to place it.
-    fn dial(&self, conn: &mut Conn) {
+    fn dial(&mut self, conn: &mut Conn) {
         let recent = |t: &Option<Instant>| t.is_some_and(|t| t.elapsed() < DIAL_PAIR);
         if conn.phase != Phase::Idle || !recent(&conn.off_hook) || !recent(&conn.dialed.as_ref().map(|d| d.1)) {
             return;
@@ -513,7 +577,49 @@ impl Worker {
             log::warn!("MP45: {e}");
         }
         conn.phase = Phase::Outgoing { until: Some(Instant::now() + DIAL_ANSWER) };
+        self.calls.retain(|c| c.key != DIAL_KEY);
+        self.calls.push(CallEntry { key: DIAL_KEY.into(), state: "dialing".into(), name: String::new(), number: number.clone(), since: Instant::now() });
+        conn.shown = Some(DIAL_KEY.into());
+        conn.shown_state = "dialing".into();
         emit(&self.app, PhoneEvent::Dial { number });
+    }
+
+    /// The app says how a call is going (its calls are kept while no phone is connected too).
+    fn track(&mut self, key: String, state: String, name: String, number: String) {
+        log::info!("MP45 call {key} {state}");
+        self.hung_up.retain(|(_, at)| at.elapsed() < HUNG_UP);
+        if self.hung_up.iter().any(|(k, _)| *k == key) && state != "ended" {
+            return;
+        }
+        // The number called on the phone was hung up before the app's call for it came: that
+        // call is hung up too.
+        let new = !self.calls.iter().any(|c| c.key == key);
+        if new && state == "outgoing" {
+            if let Some(i) = self.hung_up.iter().position(|(k, at)| k == DIAL_KEY && at.elapsed() < DIAL_PAIR) {
+                self.hung_up[i].0 = key.clone();
+                emit(&self.app, PhoneEvent::Hangup { call: Some(key) });
+                return;
+            }
+        }
+        track(&mut self.calls, key, state, name, number);
+    }
+
+    /// The phone shows the call that matters (see [`pick`]); idle when there's none.
+    fn reconcile(&self, conn: &mut Conn) {
+        let Some(t) = pick(&self.calls, conn.shown.as_deref()).cloned() else {
+            conn.shown = None;
+            end_call(conn);
+            return;
+        };
+        // The app's call for the number called on the phone is the same call.
+        let adopted = conn.shown.as_deref() == Some(DIAL_KEY) && t.key != DIAL_KEY && matches!(conn.phase, Phase::Outgoing { .. });
+        let switched = !adopted && conn.shown.as_deref() != Some(t.key.as_str());
+        if !switched && !adopted && conn.shown_state == t.state {
+            return;
+        }
+        conn.shown = Some(t.key.clone());
+        conn.shown_state = t.state.clone();
+        show(conn, &t, switched);
     }
 
     fn on_cmd(&mut self, conn: &mut Conn, cmd: Cmd) {
@@ -544,50 +650,15 @@ impl Worker {
                 let app = self.app.clone();
                 let _ = conn.mgmt.send(Box::new(move |rc8| { let _ = reply.send(work(rc8, &app)); }));
             }
-            Cmd::Mute(muted) => {
-                if conn.phase == Phase::Active {
+            Cmd::Mute { key, muted } => {
+                if conn.phase == Phase::Active && conn.shown.as_deref() == Some(key.as_str()) {
                     report(conn.tel.set_muted(muted));
                 }
             }
-            Cmd::Call { state, name, number } => match (log_call(&state, conn.phase), conn.phase) {
-                ("incoming", Phase::Idle) => {
-                    report(conn.ui.incoming_call(&name, &number));
-                    report(conn.tel.ring());
-                    conn.phase = Phase::Incoming;
-                }
-                // A call started in the app: the phone's own screens show "Calling…" only for a
-                // number dialled on the phone (it is dialling then); from idle they ignore it. So
-                // straight to the call screen, as tested on the phone.
-                ("outgoing", Phase::Idle) => {
-                    report(conn.tel.answer());
-                    report(conn.ui.set_call_state(CallState::Active));
-                    if !name.is_empty() {
-                        report(conn.ui.set_text(Field::PartyName, &name));
-                    }
-                    conn.phase = Phase::Active;
-                }
-                // The app took up the call placed on the phone: its name instead of the number.
-                ("outgoing", Phase::Outgoing { .. }) => {
-                    if !name.is_empty() {
-                        report(conn.ui.set_text(Field::PartyName, &name));
-                    }
-                    conn.phase = Phase::Outgoing { until: None };
-                }
-                ("active", Phase::Active) => {}
-                ("active", phase) => {
-                    // Calling out, the line is open already.
-                    if !matches!(phase, Phase::Outgoing { .. }) {
-                        report(conn.tel.answer());
-                    }
-                    report(conn.ui.set_call_state(CallState::Active));
-                    if phase == Phase::Idle && !name.is_empty() {
-                        report(conn.ui.set_text(Field::PartyName, &name));
-                    }
-                    conn.phase = Phase::Active;
-                }
-                ("ended", phase) if phase != Phase::Idle => end_call(conn),
-                _ => {}
-            },
+            Cmd::Call { key, state, name, number } => {
+                self.track(key, state, name, number);
+                self.reconcile(conn);
+            }
         }
     }
 
@@ -646,9 +717,96 @@ impl Worker {
 }
 
 /// Each call state from the app in the log, with what the phone was doing (to trace a call).
-fn log_call(state: &str, phase: Phase) -> &str {
-    log::info!("MP45 call {state} ({phase:?})");
-    state
+/// A call's new state, in the list of calls.
+fn track(calls: &mut Vec<CallEntry>, key: String, state: String, name: String, number: String) {
+    if state == "ended" {
+        calls.retain(|c| c.key != key);
+        return;
+    }
+    if !matches!(state.as_str(), "incoming" | "outgoing" | "active") {
+        return;
+    }
+    let now = Instant::now();
+    if let Some(c) = calls.iter_mut().find(|c| c.key == key) {
+        c.state = state;
+        c.since = now;
+        if !name.is_empty() {
+            c.name = name;
+        }
+        if !number.is_empty() {
+            c.number = number;
+        }
+        return;
+    }
+    // The app's own call for the number called on the phone takes over from it.
+    if state != "incoming" {
+        calls.retain(|c| c.key != DIAL_KEY);
+    }
+    calls.push(CallEntry { key, state, name, number, since: now });
+}
+
+/// The call the phone shows: the one on its screen while that's still under way, else another
+/// call under way, else one that rings.
+fn pick<'a>(calls: &'a [CallEntry], shown: Option<&str>) -> Option<&'a CallEntry> {
+    let shown = shown.and_then(|k| calls.iter().find(|c| c.key == k));
+    shown.filter(|c| c.live())
+        .or_else(|| calls.iter().find(|c| c.live()))
+        .or(shown)
+        .or_else(|| calls.first())
+}
+
+/// Puts a call on the phone's screen. `switched`: it showed another call before.
+fn show(conn: &mut Conn, call: &CallEntry, switched: bool) {
+    log::info!("MP45 shows {} {} ({:?})", call.key, call.state, conn.phase);
+    let report = |r: mp45::Result<()>| if let Err(e) = r { log::warn!("MP45: {e}") };
+    let name = |conn: &mut Conn| {
+        if !call.name.is_empty() {
+            report(conn.ui.set_text(Field::PartyName, &call.name));
+        }
+    };
+    let ring = |conn: &mut Conn| {
+        report(conn.ui.incoming_call(&call.name, &call.number));
+        report(conn.tel.ring());
+        conn.phase = Phase::Incoming;
+    };
+    match (call.state.as_str(), conn.phase) {
+        ("incoming", Phase::Idle) => ring(conn),
+        ("incoming", Phase::Incoming) => {
+            if switched {
+                report(conn.ui.incoming_call(&call.name, &call.number));
+            }
+        }
+        // The call it showed is over; this one rings.
+        ("incoming", _) => {
+            end_call(conn);
+            ring(conn);
+        }
+        // A call started in the app: the phone's own screens show "Calling…" only for a number
+        // dialled on the phone (it is dialling then); from idle they ignore it. So straight to
+        // the call screen, as tested on the phone. Likewise for a call answered in the app.
+        ("outgoing" | "active", Phase::Idle | Phase::Incoming) => {
+            report(conn.tel.answer());
+            report(conn.ui.set_call_state(CallState::Active));
+            name(conn);
+            conn.phase = Phase::Active;
+        }
+        // The app took up the call placed on the phone: its name instead of the number.
+        ("outgoing", Phase::Outgoing { .. }) => {
+            name(conn);
+            conn.phase = Phase::Outgoing { until: None };
+        }
+        // Calling out, the line is open already.
+        ("active", Phase::Outgoing { .. }) => {
+            report(conn.ui.set_call_state(CallState::Active));
+            conn.phase = Phase::Active;
+        }
+        ("outgoing" | "active", Phase::Active) => {
+            if switched {
+                name(conn);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Back to idle: the line free, "Ended" for a moment, then the clock.
@@ -782,6 +940,45 @@ fn friendly(e: &mp45::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn call(calls: &mut Vec<CallEntry>, key: &str, state: &str) {
+        track(calls, key.into(), state.into(), String::new(), String::new());
+    }
+
+    #[test]
+    fn a_call_in_progress_stays_on_the_phone() {
+        let mut calls = Vec::new();
+        call(&mut calls, "matrix:a", "active");
+        call(&mut calls, "talk:b", "incoming");
+        assert_eq!(pick(&calls, Some("matrix:a")).unwrap().key, "matrix:a");
+        // The second call declined in the app: the first one is still shown.
+        call(&mut calls, "talk:b", "ended");
+        assert_eq!(pick(&calls, Some("matrix:a")).unwrap().key, "matrix:a");
+        // The first one over while the second rings: that rings now.
+        call(&mut calls, "talk:b", "incoming");
+        call(&mut calls, "matrix:a", "ended");
+        assert_eq!(pick(&calls, Some("matrix:a")).unwrap().key, "talk:b");
+        call(&mut calls, "talk:b", "ended");
+        assert!(pick(&calls, None).is_none());
+    }
+
+    #[test]
+    fn a_ringing_call_gives_way_to_one_under_way() {
+        let mut calls = Vec::new();
+        call(&mut calls, "talk:b", "incoming");
+        call(&mut calls, "matrix:a", "outgoing");
+        assert_eq!(pick(&calls, Some("talk:b")).unwrap().key, "matrix:a");
+    }
+
+    #[test]
+    fn the_apps_call_takes_over_from_the_number_dialled() {
+        let mut calls = vec![CallEntry::new(DIAL_KEY, "dialing")];
+        call(&mut calls, DIAL_KEY, "outgoing");
+        call(&mut calls, "talk:b", "incoming");
+        assert_eq!(calls.len(), 2);
+        call(&mut calls, "matrix:a", "outgoing");
+        assert_eq!(calls.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["talk:b", "matrix:a"]);
+    }
 
     #[test]
     fn checksum_is_stable() {

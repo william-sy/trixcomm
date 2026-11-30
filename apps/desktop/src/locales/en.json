@@ -79,6 +79,8 @@
   "av.level": "Input level",
   "av.microphone": "Microphone",
   "av.noise": "Noise suppression",
+  "av.boost": "Microphone boost",
+  "av.boostHint": "Makes a soft microphone louder in calls (a desk phone's handset, a headset). 100% = unchanged; double-click for 100%. The noise test below plays it back with the boost.",
   "av.noise.off": "Off",
   "av.noise.standard": "Standard",
   "av.noise.high": "High",

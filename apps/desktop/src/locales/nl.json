@@ -79,6 +79,8 @@
   "av.level": "Ingangsniveau",
   "av.microphone": "Microfoon",
   "av.noise": "Ruisonderdrukking",
+  "av.boost": "Microfoon versterken",
+  "av.boostHint": "Maakt een zachte microfoon harder in gesprekken (de hoorn van een bureautelefoon, een headset). 100% = onveranderd; dubbelklik voor 100%. De ruistest hieronder speelt het af met de versterking.",
   "av.noise.off": "Uit",
   "av.noise.standard": "Standaard",
   "av.noise.high": "Hoog",

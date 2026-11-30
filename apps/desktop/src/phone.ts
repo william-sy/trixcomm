@@ -4,7 +4,8 @@
 //
 // Who does what: the app window handles Matrix calls, a ringing Talk call (TalkRing) and numbers
 // called on the phone; a Talk call in progress lives in its own webview, which handles itself
-// (usePhoneForTalkCall). Only one of them has a call at a time.
+// (usePhoneForTalkCall). Each call has a key (phoneKey): the host shows one call at a time (one in
+// progress before one that rings) and its events name the call they're for.
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -27,12 +28,21 @@ export interface PhoneStatus {
   contacts: number | null;
 }
 
+/** `call`: the key of the call on the phone ("dial" for the number called on it). */
 export type PhoneEvent =
-  | { kind: "answer" }
-  | { kind: "hangup" }
-  | { kind: "mute"; muted: boolean }
-  | { kind: "key"; key: string }
+  | { kind: "answer"; call: string | null }
+  | { kind: "hangup"; call: string | null }
+  | { kind: "mute"; call: string | null; muted: boolean }
+  | { kind: "key"; call: string | null; key: string }
   | { kind: "dial"; number: string };
+
+/** The phone's key for a call: a Matrix call by its id, a Talk call by its conversation. */
+export const phoneKey = {
+  matrix: (callId: string) => `matrix:${callId}`,
+  talk: (conversation: string) => `talk:${conversation}`,
+  /** The number called on the phone, until the app's call for it takes over. */
+  dial: "dial",
+};
 
 type CallUpdate = "incoming" | "outgoing" | "active" | "ended";
 
@@ -53,8 +63,8 @@ export const phone = {
   status: () => invoke<PhoneStatus>("phone_status"),
   /** Is an MP45 plugged in (switched on in Trixcomm or not)? */
   scan: () => invoke<boolean>("phone_scan"),
-  call: (state: CallUpdate, name?: string, number?: string) => { if (on()) void invoke("phone_call", { state, name: name ?? null, number: number ?? null }).catch(() => {}); },
-  mute: (muted: boolean) => { if (on()) void invoke("phone_mute", { muted }).catch(() => {}); },
+  call: (key: string, state: CallUpdate, name?: string, number?: string) => { if (on()) void invoke("phone_call", { key, state, name: name ?? null, number: number ?? null }).catch(() => {}); },
+  mute: (key: string, muted: boolean) => { if (on()) void invoke("phone_mute", { key, muted }).catch(() => {}); },
   installUi: () => invoke<void>("phone_install_ui"),
   uiMode: (stock: boolean) => invoke<void>("phone_ui_mode", { stock }),
 };
@@ -265,24 +275,29 @@ export async function resolveDial(number: string, orgs: Org[]): Promise<DialTarg
 
 /** Matrix calls (app window) on the phone: ringing, calling, in a call, mute; and back. */
 export function usePhoneForMatrixCalls(calls: Calls, convs: Conversation[]) {
-  const shown = useRef(false);
   const c = calls.call;
   const state: CallUpdate = !c || c.phase === "ended" ? "ended"
     : c.phase === "ringing" ? (c.direction === "in" ? "incoming" : "outgoing")
       : c.phase === "connected" || c.direction === "in" ? "active" : "outgoing";
+  // The call that ended is gone from `calls`: its key is kept.
+  const last = useRef<string | null>(null);
   useEffect(() => {
-    // A call the phone never showed doesn't concern it when it ends.
-    if (state === "ended" && !shown.current) return;
-    shown.current = state !== "ended";
-    const conv = convs.find((x) => x.id === c?.conversation);
-    phone.call(state, conv?.name ?? c?.peer, c ? numberFor(c.account, c.peer) : undefined);
+    if (c && c.phase !== "ended") {
+      if (last.current && last.current !== phoneKey.matrix(c.id)) phone.call(last.current, "ended");
+      last.current = phoneKey.matrix(c.id);
+      const conv = convs.find((x) => x.id === c.conversation);
+      phone.call(last.current, state, conv?.name ?? c.peer, numberFor(c.account, c.peer));
+    } else if (last.current) {
+      phone.call(last.current, "ended");
+      last.current = null;
+    }
   }, [c?.id, state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (c && c.phase !== "ended") phone.mute(c.muted);
+    if (c && c.phase !== "ended") phone.mute(phoneKey.matrix(c.id), c.muted);
   }, [c?.muted]); // eslint-disable-line react-hooks/exhaustive-deps
   usePhoneEvents((e) => {
     const call = calls.call;
-    if (!call || call.phase === "ended") return;
+    if (!call || call.phase === "ended" || e.kind === "dial" || e.call !== phoneKey.matrix(call.id)) return;
     if (e.kind === "answer" && call.phase === "ringing" && call.direction === "in") calls.accept(false);
     else if (e.kind === "hangup") calls.hangup();
     else if (e.kind === "mute") calls.setMuted(e.muted);
@@ -291,26 +306,25 @@ export function usePhoneForMatrixCalls(calls: Calls, convs: Conversation[]) {
 }
 
 /** A Talk call (in its own webview) on the phone: in the call once joined, alone or not. */
-export function usePhoneForTalkCall(calls: TalkCalls, name: string) {
+export function usePhoneForTalkCall(calls: TalkCalls, name: string, conversation: string) {
   const c = calls.call;
   const state: CallUpdate | null = !c ? null
     : c.phase === "ended" ? "ended"
       : c.phase === "prejoin" ? null
         : c.phase === "connected" ? "active" : "outgoing";
-  const shown = useRef(false);
+  const key = phoneKey.talk(conversation);
   useEffect(() => {
-    if (!state || (state === "ended" && !shown.current)) return;
-    shown.current = state !== "ended";
-    phone.call(state, name);
+    if (state) phone.call(key, state, name);
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (c && c.phase !== "ended" && c.phase !== "prejoin") phone.mute(c.muted);
+    if (c && c.phase !== "ended" && c.phase !== "prejoin") phone.mute(key, c.muted);
   }, [c?.muted]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The window goes when the call does; the phone shouldn't stay in a call it can't end.
-  useEffect(() => () => { if (shown.current) phone.call("ended"); }, []);
+  // The window goes when the call does; the phone shouldn't stay in a call it can't end (nor
+  // ring on for a call picked up on it and then left before joining).
+  useEffect(() => () => phone.call(key, "ended"), []); // eslint-disable-line react-hooks/exhaustive-deps
   usePhoneEvents((e) => {
     const call = calls.call;
-    if (!call || call.phase === "ended" || call.phase === "prejoin") return;
+    if (!call || call.phase === "ended" || call.phase === "prejoin" || e.kind === "dial" || e.call !== key) return;
     if (e.kind === "hangup") calls.leave("hung up on the phone");
     else if (e.kind === "mute") calls.setMuted(e.muted);
   });

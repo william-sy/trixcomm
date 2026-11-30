@@ -7,7 +7,7 @@ import { BackgroundPicker } from "./BackgroundPicker";
 import { Group, Row, Toggle } from "./SettingsRows";
 import { processCamera, switchEffect } from "./cameraEffects";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
-import { NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
+import { MIC_GAIN, NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
 
 type Section = { settings: Settings; set: (patch: Partial<Settings>) => void };
 
@@ -96,6 +96,13 @@ export function AudioVideoSettings({ settings, set }: Section) {
           <select value={settings.noiseSuppression} onChange={(e) => set({ noiseSuppression: e.target.value as NoiseSuppression })}>
             {NOISE_LEVELS.map((l) => <option key={l} value={l}>{t(`av.noise.${l}`)}</option>)}
           </select>
+        </Row>
+        <Row label={t("av.boost")} hint={t("av.boostHint")}>
+          <span className="mic-boost">
+            <input type="range" min={MIC_GAIN.min} max={MIC_GAIN.max} step={MIC_GAIN.step} value={settings.micGain ?? 100} aria-label={t("av.boost")}
+              onChange={(e) => set({ micGain: Number(e.target.value) })} onDoubleClick={() => set({ micGain: 100 })} />
+            <span className="mic-boost-value">{settings.micGain ?? 100}%</span>
+          </span>
         </Row>
         <Row label={t("av.noiseTestLabel")}>
           <NoiseTest deviceId={resolve("audioinput", settings.micId)} level={settings.noiseSuppression} speakerId={canPickSpeaker ? settings.speakerId : null} />

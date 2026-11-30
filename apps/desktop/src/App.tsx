@@ -38,7 +38,7 @@ import { JoinRoomDialog } from "./JoinRoomDialog";
 import { CallsContext, useMatrixCalls } from "./calls";
 import { CallScreen } from "./CallScreen";
 import { TalkRing } from "./TalkCallScreen";
-import { phone, resolveDial, syncPhoneBook, usePhoneEvents, usePhoneForMatrixCalls, usePhoneSetup, usePhoneStatus } from "./phone";
+import { phone, phoneKey, resolveDial, syncPhoneBook, usePhoneEvents, usePhoneForMatrixCalls, usePhoneSetup, usePhoneStatus } from "./phone";
 import { lastCameraOn, TalkCallsContext, useTalkCallHost } from "./talkCalls";
 import { CallsPane } from "./CallsPane";
 import { CalendarPane, type CalendarRequest } from "./CalendarPane";
@@ -166,10 +166,10 @@ export function App() {
       const who = await resolveDial(e.number, state.orgs).catch(() => null);
       const org = who && state.orgs.find((o) => o.id === who.account);
       if (!who || !org) {
-        phone.call("ended");
+        phone.call(phoneKey.dial, "ended");
         return setNotice(t("phone.unknownNumber", { number: e.number }));
       }
-      phone.call("outgoing", who.name);
+      phone.call(phoneKey.dial, "outgoing", who.name);
       try {
         const known = who.conversation ? convsRef.current.find((c) => c.id === who.conversation)
           : convsRef.current.find((c) => c.orgId === who.account && c.kind === "direct" && c.dmUser === who.user);
@@ -181,7 +181,7 @@ export function App() {
         if (org.protocol === "matrix" && who.user) calls.start(id, who.account, who.user, false);
         else talkCalls.start(id, false, false, true);
       } catch (err) {
-        phone.call("ended");
+        phone.call(phoneKey.dial, "ended");
         setNotice(String(err));
       }
     })();

@@ -199,6 +199,8 @@ export class TalkCall {
   /** The preview being (re)opened, one at a time; joining waits for it. */
   private preparing: Promise<void> = Promise.resolve();
   iceServers: RTCIceServer[] = [];
+  /** When "client_not_found" was last answered (logged once in a while). */
+  private quietErrorAt = 0;
   publishers: Partial<Record<"video" | "screen", RTCPeerConnection>> = {};
   ownPending: Partial<Record<"video" | "screen", RTCIceCandidateInit[]>> = {};
   selfMeter?: () => void;
@@ -427,6 +429,13 @@ export class TalkCall {
             resolve(sig);
             break;
           case "error":
+            // Asking the video server for someone who isn't publishing (yet): connectPeer asks again
+            // a few times, so that's expected; once in the log is enough.
+            if (msg.error?.code === "client_not_found" && sig.ownSid) {
+              if (Date.now() - this.quietErrorAt > 30_000) log("the video server has no stream for someone yet (asking again)");
+              this.quietErrorAt = Date.now();
+              break;
+            }
             log(`signalling error: ${msg.error?.code} ${msg.error?.message ?? ""}`);
             if (!sig.ownSid) reject(new Error(msg.error?.message ?? "signalling error"));
             break;
