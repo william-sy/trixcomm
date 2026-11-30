@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
-use yealink_mp45::{self as mp45, CallState, Event, Field, Mp45, Rc8, UiMode};
+use yealink_mp45::{self as mp45, CallState, Event, Field, Mp45, Rc8, RingLights, UiMode};
 
 /// What the settings page shows about the phone.
 #[derive(Clone, Default, Serialize)]
@@ -64,6 +64,12 @@ pub struct PhoneSettings {
     ring_volume: u8,
     /// What the Teams key does: "both", "pc" or "contacts".
     teams_key: String,
+    /// The light show while ringing: "blink", "chase", "bounce", "sparkle", "alternate", "off" or
+    /// "custom" (then `ring_pattern`, e.g. "S:120,H:120,-:300").
+    #[serde(default)]
+    ring_lights: String,
+    #[serde(default)]
+    ring_pattern: String,
 }
 
 /// Someone in the phone's phone book.
@@ -250,6 +256,31 @@ pub async fn phone_ui_mode(app: AppHandle, stock: bool) -> Result<(), String> {
     })
     .await
     .map(|_| ())
+}
+
+/// Plays the light show on the phone for a few seconds (only while it isn't in a call).
+#[tauri::command]
+pub async fn phone_demo_lights(app: AppHandle) -> Result<(), String> {
+    job(&app, |rc8, _| rc8.demo_ring_lights().map(|_| String::new()).map_err(|e| e.to_string())).await.map(|_| ())
+}
+
+/// Is this a light pattern the phone takes ("custom" in Settings)?
+#[tauri::command]
+pub fn phone_check_lights(pattern: String) -> Result<(), String> {
+    mp45::callui::check_ring_pattern(&pattern).map_err(|e| e.to_string())
+}
+
+/// The setting as the crate's choice; an unknown name or a bad pattern: the standard blink.
+fn ring_lights(name: &str, pattern: &str) -> RingLights {
+    match name {
+        "chase" => RingLights::Chase,
+        "bounce" => RingLights::Bounce,
+        "sparkle" => RingLights::Sparkle,
+        "alternate" => RingLights::Alternate,
+        "off" => RingLights::Off,
+        "custom" if mp45::callui::check_ring_pattern(pattern).is_ok() => RingLights::Custom(pattern.to_owned()),
+        _ => RingLights::Blink,
+    }
 }
 
 fn busy(app: &AppHandle, what: Option<&str>) {
@@ -675,7 +706,7 @@ impl Worker {
                 ("ringtone", s.ringtone.clone()),
                 ("ring_volume", s.ring_volume.min(15).to_string()),
                 ("teams_key", teams.as_conf().to_owned()),
-            ]);
+            ]).and_then(|_| rc8.set_ring_lights(&ring_lights(&s.ring_lights, &s.ring_pattern)));
             if let Err(e) = done {
                 log::warn!("MP45 settings: {e}");
                 set_status(&app, &status, |st| st.error = Some(friendly(&e)));
@@ -781,10 +812,19 @@ fn show(conn: &mut Conn, call: &CallEntry, switched: bool) {
             end_call(conn);
             ring(conn);
         }
-        // A call started in the app: the phone's own screens show "Calling…" only for a number
-        // dialled on the phone (it is dialling then); from idle they ignore it. So straight to
-        // the call screen, as tested on the phone. Likewise for a call answered in the app.
-        ("outgoing" | "active", Phase::Idle | Phase::Incoming) => {
+        // A call started in the app: "Calling…" with the name and number (callui of 2026-11-30
+        // and later; older versions ignore it from idle), then the line open.
+        ("outgoing", Phase::Idle | Phase::Incoming) => {
+            report(conn.ui.set_call_state(CallState::Outgoing));
+            name(conn);
+            if !call.number.is_empty() {
+                report(conn.ui.set_text(Field::Number, &call.number));
+            }
+            report(conn.tel.answer());
+            conn.phase = Phase::Outgoing { until: None };
+        }
+        // Answered in the app (or plugged in during a call): the call screen.
+        ("active", Phase::Idle | Phase::Incoming) => {
             report(conn.tel.answer());
             report(conn.ui.set_call_state(CallState::Active));
             name(conn);

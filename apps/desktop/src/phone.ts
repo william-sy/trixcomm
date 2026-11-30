@@ -47,6 +47,9 @@ export const phoneKey = {
 type CallUpdate = "incoming" | "outgoing" | "active" | "ended";
 
 /** Stock ringtones on the phone; "trixcomm" = the app's own ringtone, put on the phone. */
+/** Light shows while ringing (callui); "custom" = your own pattern. */
+export const PHONE_LIGHTS = ["blink", "chase", "bounce", "sparkle", "alternate", "off", "custom"] as const;
+
 export const PHONE_RINGTONES = ["trixcomm", "Ring1.wav", "Ring2.wav", "Ring3.wav", "Ring4.wav", "Ring5.wav"] as const;
 
 const on = () => isLive && currentSettings().phone.enabled;
@@ -58,6 +61,7 @@ export const phone = {
       settings: {
         level: p.level, dimLevel: p.dimLevel, dimAfter: p.dimAfter, offAfter: p.offAfter,
         ringtone: p.ringtone === "trixcomm" ? "trixcomm.wav" : p.ringtone, ringVolume: p.ringVolume, teamsKey: p.teamsKey,
+        ringLights: p.ringLights, ringPattern: p.ringPattern,
       },
     }),
   status: () => invoke<PhoneStatus>("phone_status"),
@@ -67,6 +71,10 @@ export const phone = {
   mute: (key: string, muted: boolean) => { if (on()) void invoke("phone_mute", { key, muted }).catch(() => {}); },
   installUi: () => invoke<void>("phone_install_ui"),
   uiMode: (stock: boolean) => invoke<void>("phone_ui_mode", { stock }),
+  /** The light show on the phone for a few seconds (not during a call). */
+  demoLights: () => invoke<void>("phone_demo_lights"),
+  /** Rejects a pattern the phone wouldn't take, saying why. */
+  checkLights: (pattern: string) => invoke<void>("phone_check_lights", { pattern }),
 };
 
 /** The phone's state for the settings page, kept up to date. */

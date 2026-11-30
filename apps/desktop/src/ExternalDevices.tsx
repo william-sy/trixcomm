@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { isLive } from "./backend";
 import { t, type Key } from "./i18n";
-import { PHONE_RINGTONES, phone, soundThroughPhone, usePhoneStatus } from "./phone";
+import { PHONE_LIGHTS, PHONE_RINGTONES, phone, soundThroughPhone, usePhoneStatus } from "./phone";
 import type { PhoneSettings, Settings } from "./settings";
 import { Group, Row, Toggle } from "./SettingsRows";
 import { useOrgs } from "./store";
@@ -64,6 +64,7 @@ export function ExternalDevices({ settings, set }: Section) {
           <Row label={t("devices.ringVolume")}>
             <input type="range" min={0} max={15} value={p.ringVolume} aria-label={t("devices.ringVolume")} onChange={(e) => setPhone({ ringVolume: Number(e.target.value) })} />
           </Row>
+          <RingLights p={p} setPhone={setPhone} connected={connected} />
           <Row label={t("devices.teamsKey")} hint={t("devices.teamsKeyHint")}>
             <select value={p.teamsKey} onChange={(e) => setPhone({ teamsKey: e.target.value as PhoneSettings["teamsKey"] })}>
               {(["both", "pc", "contacts"] as const).map((k) => <option key={k} value={k}>{t(`devices.teamsKey.${k}`)}</option>)}
@@ -114,6 +115,38 @@ function PhoneScreens({ status }: { status: NonNullable<ReturnType<typeof usePho
       )}
       {error && <Row><p className="error">{error}</p></Row>}
     </Group>
+  );
+}
+
+/** The light show while ringing: a preset or your own pattern, and Show to see it now. */
+function RingLights({ p, setPhone, connected }: { p: PhoneSettings; setPhone: (patch: Partial<PhoneSettings>) => void; connected: boolean }) {
+  const [pattern, setPattern] = useState(p.ringPattern);
+  const [error, setError] = useState<string | null>(null);
+  // A pattern is saved once the phone would take it.
+  const typed = (value: string) => {
+    setPattern(value);
+    if (!isLive) return setPhone({ ringPattern: value });
+    phone.checkLights(value).then(() => { setError(null); setPhone({ ringPattern: value }); }, (e) => setError(String(e)));
+  };
+  // Shown after the phone has the new setting (it reads it within about 2 seconds).
+  const show = () => { setError(null); window.setTimeout(() => void phone.demoLights().catch((e) => setError(String(e))), 2500); };
+  return (
+    <>
+      <Row label={t("devices.lights")} hint={t("devices.lightsHint")}>
+        <span className="phone-lights">
+          <select value={p.ringLights} onChange={(e) => setPhone({ ringLights: e.target.value })}>
+            {PHONE_LIGHTS.map((l) => <option key={l} value={l}>{t(`devices.lights.${l}`)}</option>)}
+          </select>
+          <button className="btn small" disabled={!connected || p.ringLights === "off"} onClick={show}>{t("devices.lightsShow")}</button>
+        </span>
+      </Row>
+      {p.ringLights === "custom" && (
+        <Row label={t("devices.lightsPattern")} hint={t("devices.lightsPatternHint")} wide>
+          <input className="phone-pattern" value={pattern} spellCheck={false} aria-label={t("devices.lightsPattern")} onChange={(e) => typed(e.target.value.toUpperCase().replace(/\s/g, ""))} />
+        </Row>
+      )}
+      {error && <Row><p className="error">{error}</p></Row>}
+    </>
   );
 }
 

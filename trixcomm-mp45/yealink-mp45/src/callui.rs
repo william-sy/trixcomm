@@ -135,6 +135,51 @@ impl TeamsKey {
     }
 }
 
+/// LED show while ringing ([`Rc8::set_ring_lights`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RingLights {
+    /// Power + speaker LED blink (default).
+    #[default]
+    Blink,
+    Chase,
+    Bounce,
+    Sparkle,
+    Alternate,
+    Off,
+    /// Own pattern `"<leds>:<ms>,…"`: max 32 steps of 80–5000 ms; leds = any of `P`ower `S`peaker
+    /// `H`eadset `M`ute `T`eams, `A` = all, `-` = none. E.g. `"S:120,H:120,M:120,T:120,-:300"`.
+    Custom(String),
+}
+
+impl RingLights {
+    pub fn as_conf(&self) -> &'static str {
+        match self {
+            RingLights::Blink => "blink",
+            RingLights::Chase => "chase",
+            RingLights::Bounce => "bounce",
+            RingLights::Sparkle => "sparkle",
+            RingLights::Alternate => "alternate",
+            RingLights::Off => "off",
+            RingLights::Custom(_) => "custom",
+        }
+    }
+}
+
+/// Validate a [`RingLights::Custom`] pattern.
+pub fn check_ring_pattern(p: &str) -> Result<()> {
+    let step_ok = |s: &str| {
+        s.split_once(':').is_some_and(|(leds, ms)| {
+            (leds == "-" || (!leds.is_empty() && leds.chars().all(|c| "PSHMTA".contains(c))))
+                && ms.chars().all(|c| c.is_ascii_digit())
+                && ms.parse::<u32>().is_ok_and(|m| (80..=5000).contains(&m))
+        })
+    };
+    if p.len() > 380 || p.split(',').count() > 32 || !p.split(',').all(step_ok) {
+        return Err(Error::InvalidInput(format!("bad ring pattern {p:?}")));
+    }
+    Ok(())
+}
+
 /// Result of [`Rc8::callui_status`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CalluiStatus {
@@ -311,6 +356,24 @@ impl Rc8 {
         self.update_callui_conf(&[("teams_key", mode.as_conf().to_owned())])
     }
 
+    /// LED show while ringing (persistent, applied within ~2 s).
+    pub fn set_ring_lights(&self, lights: &RingLights) -> Result<()> {
+        let mut updates = vec![("ring_lights", lights.as_conf().to_owned())];
+        if let RingLights::Custom(p) = lights {
+            check_ring_pattern(p)?;
+            updates.push(("ring_pattern", p.clone()));
+        }
+        self.update_callui_conf(&updates)
+    }
+
+    /// Play the configured ring lights for 6 s now (only while the phone is idle).
+    pub fn demo_ring_lights(&self) -> Result<()> {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_secs() % 1_000_000);
+        self.update_callui_conf(&[("lights_demo", n.to_string())])
+    }
+
     /// Ring volume 0–15 (the Vol keys change it while ringing until the next conf change).
     pub fn set_ring_volume(&self, volume: u8) -> Result<()> {
         self.update_callui_conf(&[("ring_volume", volume.min(15).to_string())])
@@ -396,6 +459,14 @@ mod tests {
         assert!(check_ringtone_wav(&mk(2, 16000, 16)).is_err());
         assert!(check_ringtone_wav(&mk(1, 44100, 16)).is_err());
         assert!(check_ringtone_wav(b"nope").is_err());
+    }
+
+    #[test]
+    fn ring_patterns() {
+        assert!(check_ring_pattern("S:120,HM:200,-:300").is_ok());
+        for bad in ["", "S", "X:100", "S:10", "S:9000", "S:120,", "S:120;reboot", "-S:100"] {
+            assert!(check_ring_pattern(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

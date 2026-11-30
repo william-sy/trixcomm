@@ -163,7 +163,7 @@ over RC8. All persistent; Rust: `yealink_mp45::callui`, Python: `set_screen / se
 
 | Path | Format | Picked up |
 |---|---|---|
-| `/config/custom/callui.conf` | lines `level=30`, `dim_level=5`, `dim=30`, `off=60` (idle seconds, 0 = never; backlight 0–100), `ringtone=Ring3.wav`, `ring_volume=5` (0–15), `teams_key=both\|pc\|contacts` (PC event and/or phone Contacts). Update by merging keys | ~2 s (re-read, applied on change) |
+| `/config/custom/callui.conf` | lines `level=30`, `dim_level=5`, `dim=30`, `off=60` (idle seconds, 0 = never; backlight 0–100), `ringtone=Ring3.wav`, `ring_volume=5` (0–15), `teams_key=both\|pc\|contacts` (PC event and/or phone Contacts), `ring_lights=blink\|chase\|bounce\|sparkle\|alternate\|off\|custom`, `ring_pattern=S:120,HM:200,-:300` (P S H M T, A all, - none), `lights_demo=<n>` (changing n plays 6 s). Update by merging keys | ~2 s (re-read, applied on change) |
 | `/config/custom/ringtones/<name>.wav` | PCM WAV **16 kHz, 16-bit, mono** (= stock format); `ringtone=` looks here first, then stock `Ring1–5.wav` | when selected |
 | `/config/custom/contacts.txt` | UTF-8, `name<TAB>number` per line, order kept, `#` comment | when Contacts opens; also used for caller names |
 | `/config/custom/photos/<number>.jpg\|png` | square image (~200×200) | next draw (fallback `/tmp/ui/photos`) |
@@ -343,8 +343,8 @@ offset 8 `u32 id` (`0x0004_00NN`, category 4 = mask 0x40000), 12 `u32 wparam` (1
 | `0x00040022`–`0x00040024` | per channel (lparam 0–2): volume/mute/sample rate (48000) | snapshot |
 | **`0x0004000D`** | **raw display report from the PC**: `13 <screen<<3>`, `14 <field>`, `15 <last> <8×UTF-16>` | caller name, number, call screen |
 | **`0x00040014`** | 16 bytes: u32 call id, u32 @8 = call state (0 idle, 1 incoming / dialing, 2 outgoing (remote ringing), 3 active) | call state |
-| `0x0004001E` / `0x0004001F` | – | PC speaker stream stop / start |
-| `0x00040020` / `0x00040021` | – | PC mic stream stop / start → re-send `ipvp_config_uac` or mic writes fail |
+| `0x0004001E` / `0x0004001F` | – (no data) | PC speaker stream **start / stop** (0.2 had these swapped) |
+| `0x00040020` / `0x00040021` | – (no data) | PC mic stream **start / stop**; keep the stream inactive (active=0) in `ipvp_config_uac` while stopped, 0 → 1 on start |
 | `0x00040022` / `0x00040023` / `0x00040024` | lparam channel 0 spk, 1 mic | volume / mute / sample rate change |
 | `0x00040015` | 272 bytes: call id + state + (name/number fields) | call info |
 | `0x00040006`, `0x00040046` | – | seen in snapshot, meaning TBD |

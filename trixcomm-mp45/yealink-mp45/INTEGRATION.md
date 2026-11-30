@@ -33,6 +33,7 @@ Manual tool for the same: `python callui-dist/install_callui.py [--status|--stoc
 | Screen | `mgmt.set_screen(&ScreenSettings::default())` | 30 s dim, 60 s off; 0 = never; live within ~2 s |
 | Ringtone | `set_stock_ringtone("Ring3.wav")` / `set_custom_ringtone("x.wav", &wav)` | custom = PCM 16 kHz 16-bit mono |
 | Ring volume | `set_ring_volume(0..=15)` | |
+| Ring lights | `set_ring_lights(&RingLights::Chase)`, `demo_ring_lights()` | presets or `Custom("S:120,H:120,-:300")`; demo plays 6 s while idle |
 | Teams key | `set_teams_key(TeamsKey::Pc)` | `Both` (default: PC event + phone Contacts), `Pc` (only Trixcomm), `Contacts` (only phone) |
 | Contacts | `set_contacts(&[Contact::new("Alice", "0612345678"), …])` | order kept; also used for caller names |
 | Photos | `set_contact_photo("0612345678", "alice.jpg")` | square, ~200 px; `remove_contact_photo` |
@@ -59,6 +60,12 @@ Only upload when something changed (each call is a few HID round trips; photos t
 4. Phone hangs up (`HookChanged(false)`) **or the call fails** → `tel.end_call()?` + `ui.finish_call()?`.
    Without this the phone's line stays busy: the phone cannot end a call the host never acknowledged.
 5. Choosing the account for a dialled number is a Trixcomm rule (default account / prefix).
+
+## 5b. Outgoing call started in Trixcomm (needs callui of 2026-11-30 or later; not yet verified on the device)
+
+1. `ui.set_call_state(CallState::Outgoing)?`, `set_text(Field::PartyName, ..)`, `set_text(Field::Number, ..)`,
+   then `tel.answer()?` → phone shows "Calling…" and switches audio on.
+2. Remote picks up → `CallState::Active`. End → `tel.end_call()?` + `ui.finish_call()?`.
 
 ## 6. During a call
 

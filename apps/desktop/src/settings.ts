@@ -47,6 +47,9 @@ export interface PhoneSettings {
   ringVolume: number;
   /** The Teams key: Trixcomm to the front and/or the phone's own Contacts. */
   teamsKey: "both" | "pc" | "contacts";
+  /** The light show while ringing (phone.ts PHONE_LIGHTS); "custom" plays `ringPattern`. */
+  ringLights: string;
+  ringPattern: string;
   /** Your contacts and 1:1 chats in the phone's Contacts. */
   contacts: boolean;
   /** Talk group conversations too (calling one joins its call). */
@@ -200,7 +203,7 @@ const defaults: Settings = {
   wallpaperPicture: null,
   wallpaperFit: "fill",
   wallpaperFade: 40,
-  phone: { enabled: false, level: 30, dimLevel: 5, dimAfter: 30, offAfter: 60, ringtone: "trixcomm", ringVolume: 8, teamsKey: "both", contacts: true, rooms: false, bookAccount: null, dialAccount: null, dialPrefixes: [] },
+  phone: { enabled: false, level: 30, dimLevel: 5, dimAfter: 30, offAfter: 60, ringtone: "trixcomm", ringVolume: 8, teamsKey: "both", ringLights: "blink", ringPattern: "S:120,H:120,M:120,T:120,-:300", contacts: true, rooms: false, bookAccount: null, dialAccount: null, dialPrefixes: [] },
 };
 
 let current: Settings = defaults;

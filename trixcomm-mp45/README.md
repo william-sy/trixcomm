@@ -11,7 +11,8 @@ I've already done the device work separately:
   - USB HID for call state and events
   - the phone's USB management interface for settings, contacts, photos and installing the custom UI
 
-Everything on the phone side is finished and tested. **Your task is only the Trixcomm side**: use the
+The phone side is finished; only host-started calls still need confirmation on the device.
+**Your task is only the Trixcomm side**: use the
 crate so that the MP45 works as a phone for Trixcomm's calls (Nextcloud Talk and Matrix).
 
 ## What's in this folder

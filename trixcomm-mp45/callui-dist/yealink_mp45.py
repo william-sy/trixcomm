@@ -421,6 +421,29 @@ def set_teams_key(dev, mode="both"):
     return _update_callui_conf(dev, {"teams_key": mode})
 
 
+RING_LIGHTS = ["blink", "chase", "bounce", "sparkle", "alternate", "off", "custom"]
+
+
+def set_ring_lights(dev, mode="blink", pattern=None, demo=False):
+    """Custom UI (callui) LED show while ringing: one of RING_LIGHTS. Persistent, live.
+    pattern (implies mode "custom"): "<leds>:<ms>,..." max 32 steps of 80-5000 ms, leds = any of
+    P(ower) S(peaker) H(eadset) M(ute) T(eams), A = all, - = none, e.g. "S:120,H:120,M:120,T:120,-:300".
+    demo: play it for 6 s now (when idle)."""
+    import re, time
+    if pattern is not None:
+        if not re.fullmatch(r"(?:[PSHMTA]+|-):\d{2,4}(?:,(?:[PSHMTA]+|-):\d{2,4}){0,31}", pattern) or len(pattern) > 380:
+            raise ValueError("bad pattern, expected e.g. 'S:120,HM:200,-:300'")
+        mode = "custom"
+    if mode not in RING_LIGHTS:
+        raise ValueError(f"mode must be one of {RING_LIGHTS}")
+    updates = {"ring_lights": mode}
+    if pattern is not None:
+        updates["ring_pattern"] = pattern
+    if demo:
+        updates["lights_demo"] = int(time.time()) % 1000000
+    return _update_callui_conf(dev, updates)
+
+
 STOCK_RINGTONES = ["Ring1.wav", "Ring2.wav", "Ring3.wav", "Ring4.wav", "Ring5.wav"]
 
 

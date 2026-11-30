@@ -2955,6 +2955,8 @@ pub fn run() {
             phone::phone_ringtone,
             phone::phone_install_ui,
             phone::phone_ui_mode,
+            phone::phone_demo_lights,
+            phone::phone_check_lights,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Trixcomm")

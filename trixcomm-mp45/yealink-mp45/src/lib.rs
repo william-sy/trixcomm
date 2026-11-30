@@ -58,7 +58,7 @@ pub mod rc8;
 pub mod settings;
 pub mod telephony;
 
-pub use callui::{CalluiStatus, Contact, ScreenSettings, TeamsKey, UiMode};
+pub use callui::{CalluiStatus, Contact, RingLights, ScreenSettings, TeamsKey, UiMode};
 pub use device::{CollectionInfo, Mp45, PID, VID};
 pub use display::{CallState, Display, Field, Presence};
 pub use error::{Error, Result};
