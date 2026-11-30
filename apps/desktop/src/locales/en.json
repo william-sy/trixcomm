@@ -88,7 +88,7 @@
   "av.noise.off": "Off",
   "av.noise.standard": "Standard",
   "av.noise.high": "High",
-  "av.noiseHint": "Takes background noise out of your microphone before it's sent. Standard: steady noise such as fans and hum. High: also keyboards, voices in the room and the street (uses a little more of your computer). It all happens on this computer.",
+  "av.noiseHint": "Takes background noise out of your microphone before it's sent: fans, hum and typing. It all happens on this computer.",
   "av.noiseTest": "Hear yourself (5 seconds)",
   "av.noiseTestLabel": "Hear how you sound",
   "av.othersGroup": "Calls",

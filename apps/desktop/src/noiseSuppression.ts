@@ -21,9 +21,14 @@ import { currentSettings, onSettingsChanged, updateSettings } from "./settings";
 const HIGH_ATTEN_DB = 20;
 
 export type NoiseSuppression = "off" | "standard" | "high";
-export const NOISE_LEVELS: NoiseSuppression[] = ["off", "standard", "high"];
+/** The levels on offer. High is switched off for now (quieter and choppier than Standard in tests,
+ * and typing still came through); its code and model stay for tuning later. */
+export const NOISE_LEVELS: NoiseSuppression[] = ["off", "standard"];
 
-export const currentNoise = (): NoiseSuppression => currentSettings().noiseSuppression ?? "off";
+/** A saved level as offered now: who had High gets Standard. */
+export const offeredNoise = (level: NoiseSuppression | undefined): NoiseSuppression =>
+  NOISE_LEVELS.includes(level ?? "off") ? level ?? "off" : "standard";
+export const currentNoise = (): NoiseSuppression => offeredNoise(currentSettings().noiseSuppression);
 
 /** Microphone boost, percent: 100 = as the microphone gives it. */
 export const MIC_GAIN = { min: 50, max: 800, step: 10 } as const;

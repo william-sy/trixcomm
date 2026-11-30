@@ -15,7 +15,7 @@ import { callLog, registerPlayer, type TalkCalls, type TalkPeerView } from "./ta
 import type { Conversation } from "./types";
 import { formatDuration } from "./voice";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
-import { currentNoise, MIC_GAIN, NOISE_LEVELS, rawMic, type NoiseSuppression } from "./noiseSuppression";
+import { currentNoise, MIC_GAIN, NOISE_LEVELS, offeredNoise, rawMic, type NoiseSuppression } from "./noiseSuppression";
 import { ZoomView } from "./ZoomView";
 import { useLevelled } from "./incomingLevel";
 import { numberFor, phone, phoneKey, usePhoneEvents } from "./phone";
@@ -167,7 +167,7 @@ function IncomingSelect() {
 /** Noise suppression (the same setting as in Settings); the call changes it at once. */
 function NoiseSelect({ onPick }: { onPick: (level: NoiseSuppression) => void }) {
   const [level, setLevel] = useState(currentNoise());
-  useEffect(() => onSettingsChanged((s) => setLevel(s.noiseSuppression)), []);
+  useEffect(() => onSettingsChanged((s) => setLevel(offeredNoise(s.noiseSuppression))), []);
   return (
     <select value={level} title={t("av.noiseHint")} onChange={(e) => onPick(e.target.value as NoiseSuppression)}>
       {NOISE_LEVELS.map((l) => <option key={l} value={l}>{t(`av.noise.${l}`)}</option>)}

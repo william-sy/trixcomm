@@ -88,7 +88,7 @@
   "av.noise.off": "Uit",
   "av.noise.standard": "Standaard",
   "av.noise.high": "Hoog",
-  "av.noiseHint": "Haalt achtergrondgeluid uit je microfoon voordat het wordt verstuurd. Standaard: constant geluid zoals ventilatoren en gebrom. Hoog: ook toetsenborden, stemmen in de ruimte en straatgeluid (vraagt iets meer van je computer). Het gebeurt allemaal op deze computer.",
+  "av.noiseHint": "Haalt achtergrondgeluid uit je microfoon voordat het wordt verstuurd: ventilatoren, gebrom en typen. Het gebeurt allemaal op deze computer.",
   "av.noiseTest": "Hoor jezelf (5 seconden)",
   "av.noiseTestLabel": "Hoor hoe je klinkt",
   "av.othersGroup": "Gesprekken",

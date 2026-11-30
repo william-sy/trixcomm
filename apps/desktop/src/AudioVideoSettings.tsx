@@ -7,7 +7,7 @@ import { BackgroundPicker } from "./BackgroundPicker";
 import { Group, Row, Toggle } from "./SettingsRows";
 import { processCamera, switchEffect } from "./cameraEffects";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
-import { applyGain, MIC_GAIN, NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
+import { applyGain, MIC_GAIN, NOISE_LEVELS, offeredNoise, processMic, type NoiseSuppression } from "./noiseSuppression";
 
 type Section = { settings: Settings; set: (patch: Partial<Settings>) => void };
 
@@ -91,9 +91,9 @@ export function AudioVideoSettings({ settings, set }: Section) {
       )}
       <Group title={t("av.microphone")}>
         <Row label={t("av.device")}>{picker("audioinput", settings.micId, pick("audioinput", "micId"))}</Row>
-        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} noise={settings.noiseSuppression} gain={settings.micGain ?? 100} leveling={settings.micLevel !== false} onStarted={() => unnamed && void refresh(false)} /></Row>
+        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} noise={offeredNoise(settings.noiseSuppression)} gain={settings.micGain ?? 100} leveling={settings.micLevel !== false} onStarted={() => unnamed && void refresh(false)} /></Row>
         <Row label={t("av.noise")} hint={t("av.noiseHint")}>
-          <select value={settings.noiseSuppression} onChange={(e) => set({ noiseSuppression: e.target.value as NoiseSuppression })}>
+          <select value={offeredNoise(settings.noiseSuppression)} onChange={(e) => set({ noiseSuppression: e.target.value as NoiseSuppression })}>
             {NOISE_LEVELS.map((l) => <option key={l} value={l}>{t(`av.noise.${l}`)}</option>)}
           </select>
         </Row>
