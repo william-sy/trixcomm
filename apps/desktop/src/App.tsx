@@ -320,7 +320,7 @@ export function App() {
     applySettings(next);
     // A new microphone boost: a Matrix call here hears it at once (starting its audio engine if
     // the boost alone needs one). A Talk call's own page follows through the storage event.
-    if (s.micGain !== settings.micGain) {
+    if (s.micGain !== settings.micGain || s.micLevel !== settings.micLevel) {
       applyGain();
       if (calls.call && calls.call.phase !== "ended") calls.setNoise(currentNoise());
     }

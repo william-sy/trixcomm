@@ -116,6 +116,8 @@ export interface Settings {
   noiseSuppression: NoiseSuppression;
   /** Microphone boost in calls, percent (100 = unchanged; noiseSuppression.ts). */
   micGain: number;
+  /** Your voice evened out to the same loudness in calls (noiseSuppression.ts). */
+  micLevel: boolean;
   /** Their names, to find the same device again if its id changes. */
   deviceLabels: Record<string, string>;
   /** Enter sends (Shift+Enter = new line); off: Enter = new line, ⌘/Ctrl+Enter sends. */
@@ -189,6 +191,7 @@ const defaults: Settings = {
   sendSimulcast: true,
   noiseSuppression: "off",
   micGain: 100,
+  micLevel: true,
   deviceLabels: {},
   enterSends: true,
   density: "comfortable",

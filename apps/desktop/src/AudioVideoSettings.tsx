@@ -91,7 +91,7 @@ export function AudioVideoSettings({ settings, set }: Section) {
       )}
       <Group title={t("av.microphone")}>
         <Row label={t("av.device")}>{picker("audioinput", settings.micId, pick("audioinput", "micId"))}</Row>
-        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} noise={settings.noiseSuppression} gain={settings.micGain ?? 100} onStarted={() => unnamed && void refresh(false)} /></Row>
+        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} noise={settings.noiseSuppression} gain={settings.micGain ?? 100} leveling={settings.micLevel !== false} onStarted={() => unnamed && void refresh(false)} /></Row>
         <Row label={t("av.noise")} hint={t("av.noiseHint")}>
           <select value={settings.noiseSuppression} onChange={(e) => set({ noiseSuppression: e.target.value as NoiseSuppression })}>
             {NOISE_LEVELS.map((l) => <option key={l} value={l}>{t(`av.noise.${l}`)}</option>)}
@@ -104,6 +104,7 @@ export function AudioVideoSettings({ settings, set }: Section) {
             <span className="mic-boost-value">{settings.micGain ?? 100}%</span>
           </span>
         </Row>
+        <Toggle label={t("av.level.label")} hint={t("av.levelHint")} checked={settings.micLevel !== false} onChange={(micLevel) => set({ micLevel })} />
         <Row label={t("av.noiseTestLabel")}>
           <NoiseTest deviceId={resolve("audioinput", settings.micId)} level={settings.noiseSuppression} speakerId={canPickSpeaker ? settings.speakerId : null} />
         </Row>
@@ -143,7 +144,7 @@ export function AudioVideoSettings({ settings, set }: Section) {
 }
 
 /** The level others get: after noise suppression and the boost, as sent in a call. */
-function MicTest({ deviceId, noise, gain, onStarted }: { deviceId: string | null; noise: NoiseSuppression; gain: number; onStarted: () => void }) {
+function MicTest({ deviceId, noise, gain, leveling, onStarted }: { deviceId: string | null; noise: NoiseSuppression; gain: number; leveling: boolean; onStarted: () => void }) {
   const [level, setLevel] = useState<number | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const end = () => { stop.current?.(); stop.current = null; setLevel(null); };
@@ -163,7 +164,7 @@ function MicTest({ deviceId, noise, gain, onStarted }: { deviceId: string | null
     if (!stop.current) return;
     end();
     void begin();
-  }, [deviceId, noise]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [deviceId, noise, leveling]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => end, []);
   // A new boost applies to the running test at once (Settings saves without telling the pages).
   useEffect(() => applyGain(), [gain]);

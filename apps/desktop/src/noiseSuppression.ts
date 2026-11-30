@@ -4,6 +4,7 @@ import rnnoiseWasm from "@sapphi-red/web-noise-suppressor/rnnoise.wasm?url";
 import rnnoiseSimdWasm from "@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url";
 import deepFilterWasm from "../models/deepfilternet3.wasm?url";
 import deepFilterWorklet from "./deepFilterWorklet.js?url";
+import levelWorklet from "./levelWorklet.js?url";
 import { currentSettings, onSettingsChanged, updateSettings } from "./settings";
 
 // Noise suppression for the microphone in calls, on this computer: the microphone goes through
@@ -20,6 +21,9 @@ export const currentNoise = (): NoiseSuppression => currentSettings().noiseSuppr
 
 /** Microphone boost, percent: 100 = as the microphone gives it. */
 export const MIC_GAIN = { min: 50, max: 800, step: 10 } as const;
+/** Your voice evened out to the same loudness (levelWorklet.js); on unless switched off. */
+export const currentLeveling = (): boolean => currentSettings().micLevel !== false;
+
 /** The boost as a factor. */
 export const currentGain = (): number => Math.min(MIC_GAIN.max, Math.max(MIC_GAIN.min, currentSettings().micGain ?? 100)) / 100;
 
@@ -49,6 +53,7 @@ for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, res
 interface Pipeline {
   raw: MediaStreamTrack;
   level: NoiseSuppression;
+  leveling: boolean;
   gain: GainNode;
   stop: () => void;
 }
@@ -64,7 +69,7 @@ export function applyGain() {
 onSettingsChanged(applyGain);
 
 /** Does the microphone need the audio engine at this level and the current boost? */
-const needsEngine = (level: NoiseSuppression) => level !== "off" || currentGain() !== 1;
+const needsEngine = (level: NoiseSuppression) => level !== "off" || currentGain() !== 1 || currentLeveling();
 
 /** The microphone behind a track that may be cleaned. */
 export const rawMic = (track: MediaStreamTrack): MediaStreamTrack => pipelines.get(track)?.raw ?? track;
@@ -77,9 +82,11 @@ export async function processMic(raw: MediaStreamTrack, level = currentNoise(), 
   if (!needsEngine(level)) return raw;
   let ctx: AudioContext | undefined;
   try {
-    // Both models work on 48 kHz.
-    ctx = new AudioContext({ sampleRate: 48000 });
+    // Both models work on 48 kHz. High runs its model inside the audio callback: a bigger buffer
+    // gives a slow moment room instead of a stutter (some 20 ms more delay).
+    ctx = new AudioContext({ sampleRate: 48000, latencyHint: level === "high" ? "playback" : "interactive" });
     if (ctx.sampleRate !== 48000) throw new Error(`the audio engine runs at ${ctx.sampleRate} Hz`);
+    const leveling = currentLeveling();
     let node: AudioWorkletNode | null = null;
     if (level !== "off") {
       const [wasmBinary] = await Promise.all([binary(level), ctx.audioWorklet.addModule(level === "high" ? deepFilterWorklet : rnnoiseWorklet)]);
@@ -104,15 +111,21 @@ export async function processMic(raw: MediaStreamTrack, level = currentNoise(), 
     limiter.ratio.value = 20;
     limiter.attack.value = 0.002;
     limiter.release.value = 0.1;
-    const boosted = source.connect(gain);
-    (node ? boosted.connect(node) : boosted).connect(limiter).connect(out);
+    // The boost, noise suppression, evening out, the limiter.
+    let chain: AudioNode = source.connect(gain);
+    if (node) chain = chain.connect(node);
+    if (leveling) {
+      await ctx.audioWorklet.addModule(levelWorklet);
+      chain = chain.connect(new AudioWorkletNode(ctx, "trix-level", { outputChannelCount: [1] }));
+    }
+    chain.connect(limiter).connect(out);
     engines.add(ctx);
     if (ctx.state !== "running") void ctx.resume().catch(() => {});
     const track = out.stream.getAudioTracks()[0]!;
     const engine = ctx;
     const nativeStop = track.stop.bind(track);
     const pipeline: Pipeline = {
-      raw, level, gain,
+      raw, level, leveling, gain,
       stop: () => {
         source.disconnect();
         node?.port.postMessage("free");
@@ -144,7 +157,7 @@ export async function switchNoise(stream: MediaStream | undefined, connections: 
   const current = stream?.getAudioTracks()[0];
   if (!stream || !current) return false;
   const pipeline = pipelines.get(current);
-  if (pipeline ? pipeline.level === level && needsEngine(level) : !needsEngine(level)) return false;
+  if (pipeline ? pipeline.level === level && pipeline.leveling === currentLeveling() && needsEngine(level) : !needsEngine(level)) return false;
   const next = await processMic(pipeline?.raw ?? current, level, onError);
   if (next === current) return false;
   next.enabled = current.enabled;

@@ -103,7 +103,7 @@ export function SpeakerButton({ onNoise }: { onNoise?: (level: NoiseSuppression)
         <div className="menu speaker-menu" onMouseLeave={() => setOpen(false)}>
           <b>{t("av.speaker")}</b><SpeakerPicker />
           {onNoise && <><b>{t("av.noise")}</b><NoiseSelect onPick={onNoise} /></>}
-          {onNoise && <><b>{t("av.boost")}</b><MicBoost onChange={() => onNoise(currentNoise())} /></>}
+          {onNoise && <><b>{t("av.boost")}</b><MicBoost onChange={() => onNoise(currentNoise())} /><MicLevelToggle onChange={() => onNoise(currentNoise())} /></>}
         </div>
       )}
     </span>
@@ -188,6 +188,18 @@ export function MicBoost({ onChange }: { onChange?: () => void }) {
   );
 }
 
+/** "Even out my voice" (the same setting as in Settings); `onChange` lets the call rebuild its audio. */
+export function MicLevelToggle({ onChange }: { onChange?: () => void }) {
+  const [on, setOn] = useState(currentSettings().micLevel !== false);
+  useEffect(() => onSettingsChanged((s) => setOn(s.micLevel !== false)), []);
+  return (
+    <label className="mic-level" title={t("av.levelHint")}>
+      <input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); updateSettings({ micLevel: e.target.checked }); onChange?.(); }} />
+      {t("av.level.label")}
+    </label>
+  );
+}
+
 /** In a Talk call: microphone, speaker, camera and its quality, switched without leaving. */
 function DeviceButton({ calls }: { calls: TalkCalls }) {
   const [open, setOpen] = useState(false);
@@ -202,7 +214,7 @@ function DeviceButton({ calls }: { calls: TalkCalls }) {
         <div className="menu speaker-menu" onMouseLeave={() => setOpen(false)}>
           {mic && <><b>{t("av.microphone")}</b><DeviceSelect kind="audioinput" devices={devices} value={inUse(mic)} onPick={(id) => calls.switchDevice("audioinput", id)} /></>}
           {mic && <><b>{t("av.noise")}</b><NoiseSelect onPick={calls.setNoise} /></>}
-          {mic && <><b>{t("av.boost")}</b><MicBoost onChange={() => calls.setNoise(currentNoise())} /></>}
+          {mic && <><b>{t("av.boost")}</b><MicBoost onChange={() => calls.setNoise(currentNoise())} /><MicLevelToggle onChange={() => calls.setNoise(currentNoise())} /></>}
           <b>{t("av.speaker")}</b><SpeakerPicker />
           {camera && <><b>{t("av.camera")}</b><DeviceSelect kind="videoinput" devices={devices} value={inUse(camera)} onPick={(id) => calls.switchDevice("videoinput", id)} /></>}
           {camera && <><b>{t("av.quality")}</b><QualitySelect /></>}
@@ -634,6 +646,7 @@ function PreJoin({ calls, name, onPopOut }: { calls: TalkCalls; name: string; on
           <label>{t("av.microphone")}<DeviceSelect kind="audioinput" devices={devices} value={micId ?? inUse(call.local?.getAudioTracks()[0])} onPick={(id) => { setMicId(id); calls.reprepare(hasCamera, id, cameraId); }} /></label>
           <label>{t("av.noise")}<NoiseSelect onPick={calls.setNoise} /></label>
           <label>{t("av.boost")}<MicBoost onChange={() => calls.setNoise(currentNoise())} /></label>
+          <MicLevelToggle onChange={() => calls.setNoise(currentNoise())} />
           <label>{t("av.speaker")}<SpeakerPicker /></label>
           <label>{t("av.camera")}<DeviceSelect kind="videoinput" devices={devices} value={cameraId ?? inUse(call.local?.getVideoTracks()[0])} onPick={(id) => { setCameraId(id); calls.reprepare(true, micId, id); }} /></label>
           {hasCamera && <label>{t("av.quality")}<QualitySelect /></label>}

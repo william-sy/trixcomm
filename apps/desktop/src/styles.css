@@ -1484,6 +1484,7 @@ html.call-page .call-mini { left: 0; top: 0; right: 0; bottom: auto; width: auto
 .speaker-picker .hint { font-size: 11px; color: var(--text-muted); }
 .menu.speaker-menu { right: 0; left: auto; top: calc(100% + 4px); width: 260px; padding: 10px; display: flex; flex-direction: column; gap: 6px; color: var(--text); }
 .speaker-menu select { width: 100%; }
+.mic-level { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .mic-boost { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mic-boost input[type=range] { flex: 1; min-width: 0; }
 .mic-boost-value { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }

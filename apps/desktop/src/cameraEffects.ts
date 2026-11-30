@@ -205,7 +205,11 @@ const pipelines = new WeakMap<MediaStreamTrack, Pipeline>();
 export const rawCamera = (track: MediaStreamTrack): MediaStreamTrack => pipelines.get(track)?.raw ?? track;
 
 /** The camera track to send for `raw` with the current (or given) effect. */
-export async function processCamera(raw: MediaStreamTrack, effect: CameraEffect = currentEffect()): Promise<MediaStreamTrack> {
+/**
+ * `fps`: how often the background is redrawn. A call in the app's own window (Matrix) uses fewer,
+ * since the drawing shares the page with the chats; a call in its own window (Talk) has it to itself.
+ */
+export async function processCamera(raw: MediaStreamTrack, effect: CameraEffect = currentEffect(), fps = 30): Promise<MediaStreamTrack> {
   if (effect === "none") return raw;
   let seg: ImageSegmenter;
   try {
@@ -340,8 +344,8 @@ export async function processCamera(raw: MediaStreamTrack, effect: CameraEffect 
     ctx.drawImage(person, 0, 0);
   };
 
-  const stopTicker = ticker(30, frame);
-  const track = out.captureStream(30).getVideoTracks()[0]!;
+  const stopTicker = ticker(fps, frame);
+  const track = out.captureStream(fps).getVideoTracks()[0]!;
   const nativeStop = track.stop.bind(track);
   pipeline.stop = () => { stopTicker(); dropBackground(); video.srcObject = null; nativeStop(); };
   // Stopping the processed track (hang up, leave) also releases the camera.
@@ -354,7 +358,7 @@ export async function processCamera(raw: MediaStreamTrack, effect: CameraEffect 
  * Switches the camera in `stream` to `effect`: updates a running pipeline in place, or swaps
  * the track (in the stream and in every connection sending it). Returns whether it changed.
  */
-export async function switchEffect(stream: MediaStream | undefined, connections: (RTCPeerConnection | undefined)[], effect: CameraEffect): Promise<boolean> {
+export async function switchEffect(stream: MediaStream | undefined, connections: (RTCPeerConnection | undefined)[], effect: CameraEffect, fps = 30): Promise<boolean> {
   if (currentSettings().cameraEffect !== effect) updateSettings({ cameraEffect: effect });
   const current = stream?.getVideoTracks()[0];
   if (!stream || !current) return false;
@@ -364,7 +368,7 @@ export async function switchEffect(stream: MediaStream | undefined, connections:
     return false;
   }
   const raw = running?.raw ?? current;
-  const next = effect === "none" ? raw : await processCamera(raw, effect);
+  const next = effect === "none" ? raw : await processCamera(raw, effect, fps);
   if (next === current) return false;
   next.enabled = current.enabled;
   for (const pc of connections) {

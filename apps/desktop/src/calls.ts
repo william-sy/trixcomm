@@ -42,6 +42,8 @@ const PARTY = Math.random().toString(36).slice(2, 10);
 const VERSION = "1";
 const LIFETIME = 60_000;
 const METADATA = "org.matrix.msc3077.sdp_stream_metadata";
+/** A camera background redrawn this often: the call shares the app's page with the chats. */
+const EFFECT_FPS = 15;
 /** STUN for calls when the homeserver hands out no TURN relay. */
 const FALLBACK_STUN: RTCIceServer[] = [{ urls: "stun:turn.matrix.org" }];
 /** In the app's log, so a call that doesn't connect can be traced. */
@@ -258,7 +260,7 @@ class Call {
     } else if (on && local && this.pc) {
       // A voice call turning video on: add a camera track (renegotiates).
       const cam = await navigator.mediaDevices.getUserMedia({ video: cameraConstraint() });
-      const t = await processCamera(cam.getVideoTracks()[0]!);
+      const t = await processCamera(cam.getVideoTracks()[0]!, currentEffect(), EFFECT_FPS);
       local.addTrack(t);
       this.pc.addTrack(t, local);
     }
@@ -274,7 +276,7 @@ class Call {
 
   /** Blur or replace the camera background; the same stream keeps its id (stream metadata). */
   async setBackground(effect: CameraEffect) {
-    await switchEffect(this.state.local, [this.pc], effect);
+    await switchEffect(this.state.local, [this.pc], effect, EFFECT_FPS);
     this.set({ local: this.state.local });
   }
 
@@ -314,7 +316,7 @@ async function openMedia(video: boolean): Promise<MediaStream> {
     // No camera: carry on with audio.
     video ? navigator.mediaDevices.getUserMedia({ video: cameraConstraint() }).catch(() => null) : null,
   ]);
-  for (const t of cam?.getVideoTracks() ?? []) mic.addTrack(await processCamera(t));
+  for (const t of cam?.getVideoTracks() ?? []) mic.addTrack(await processCamera(t, currentEffect(), EFFECT_FPS));
   const raw = mic.getAudioTracks()[0];
   const cleaned = raw && await processMic(raw, currentNoise(), (why) => console.warn(why));
   if (raw && cleaned !== raw) { mic.removeTrack(raw); mic.addTrack(cleaned!); }

@@ -81,6 +81,8 @@
   "av.noise": "Ruisonderdrukking",
   "av.boost": "Microfoon versterken",
   "av.boostHint": "Maakt een zachte microfoon harder in gesprekken (de hoorn van een bureautelefoon, een headset). 100% = onveranderd; dubbelklik voor 100%. De ruistest hieronder speelt het af met de versterking.",
+  "av.level.label": "Mijn stem gelijkmatig maken",
+  "av.levelHint": "Brengt je stem in gesprekken op hetzelfde volume, dicht bij de microfoon of verder weg, zodat anderen je niet harder of zachter hoeven te zetten. Het past alleen aan terwijl je praat, dus omgevingsgeluid wordt niet harder.",
   "av.noise.off": "Uit",
   "av.noise.standard": "Standaard",
   "av.noise.high": "Hoog",
