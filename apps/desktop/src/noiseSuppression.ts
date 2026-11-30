@@ -14,6 +14,12 @@ import { currentSettings, onSettingsChanged, updateSettings } from "./settings";
 // microphone behind it, and stopping it stops both. The same audio engine boosts a soft
 // microphone (Microphone boost, before the model, so it hears the voice too).
 
+/**
+ * High takes noise down by at most this much (dB). Unlimited (100) also ate the soft parts of the
+ * voice: speech came out quiet and choppy. 20 dB still makes a fan or keyboard hard to hear.
+ */
+const HIGH_ATTEN_DB = 20;
+
 export type NoiseSuppression = "off" | "standard" | "high";
 export const NOISE_LEVELS: NoiseSuppression[] = ["off", "standard", "high"];
 
@@ -91,7 +97,7 @@ export async function processMic(raw: MediaStreamTrack, level = currentNoise(), 
     if (level !== "off") {
       const [wasmBinary] = await Promise.all([binary(level), ctx.audioWorklet.addModule(level === "high" ? deepFilterWorklet : rnnoiseWorklet)]);
       node = level === "high"
-        ? new AudioWorkletNode(ctx, "trix-deepfilter", { processorOptions: { wasmBinary, attenLim: 100 }, outputChannelCount: [1] })
+        ? new AudioWorkletNode(ctx, "trix-deepfilter", { processorOptions: { wasmBinary, attenLim: HIGH_ATTEN_DB }, outputChannelCount: [1] })
         : new RnnoiseWorkletNode(ctx, { maxChannels: 1, wasmBinary });
       node.port.onmessage = (e) => { if (e.data?.error) onError?.(`noise suppression stopped: ${e.data.error}`); };
     }
