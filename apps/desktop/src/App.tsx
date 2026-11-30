@@ -38,6 +38,7 @@ import { JoinRoomDialog } from "./JoinRoomDialog";
 import { CallsContext, useMatrixCalls } from "./calls";
 import { CallScreen } from "./CallScreen";
 import { TalkRing } from "./TalkCallScreen";
+import { applyGain, currentNoise } from "./noiseSuppression";
 import { phone, phoneKey, resolveDial, syncPhoneBook, usePhoneEvents, usePhoneForMatrixCalls, usePhoneSetup, usePhoneStatus } from "./phone";
 import { lastCameraOn, TalkCallsContext, useTalkCallHost } from "./talkCalls";
 import { CallsPane } from "./CallsPane";
@@ -317,6 +318,12 @@ export function App() {
     setSettingsState(next);
     saveSettings(next);
     applySettings(next);
+    // A new microphone boost: a Matrix call here hears it at once (starting its audio engine if
+    // the boost alone needs one). A Talk call's own page follows through the storage event.
+    if (s.micGain !== settings.micGain) {
+      applyGain();
+      if (calls.call && calls.call.phase !== "ended") calls.setNoise(currentNoise());
+    }
   };
   // Settings changed elsewhere (a call's background choice) must not be overwritten by a stale copy.
   useEffect(() => onSettingsChanged(setSettingsState), []);

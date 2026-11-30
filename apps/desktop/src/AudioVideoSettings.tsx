@@ -7,7 +7,7 @@ import { BackgroundPicker } from "./BackgroundPicker";
 import { Group, Row, Toggle } from "./SettingsRows";
 import { processCamera, switchEffect } from "./cameraEffects";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
-import { MIC_GAIN, NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
+import { applyGain, MIC_GAIN, NOISE_LEVELS, processMic, type NoiseSuppression } from "./noiseSuppression";
 
 type Section = { settings: Settings; set: (patch: Partial<Settings>) => void };
 
@@ -91,7 +91,7 @@ export function AudioVideoSettings({ settings, set }: Section) {
       )}
       <Group title={t("av.microphone")}>
         <Row label={t("av.device")}>{picker("audioinput", settings.micId, pick("audioinput", "micId"))}</Row>
-        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} onStarted={() => unnamed && void refresh(false)} /></Row>
+        <Row label={t("av.testMicLabel")}><MicTest deviceId={resolve("audioinput", settings.micId)} noise={settings.noiseSuppression} gain={settings.micGain ?? 100} onStarted={() => unnamed && void refresh(false)} /></Row>
         <Row label={t("av.noise")} hint={t("av.noiseHint")}>
           <select value={settings.noiseSuppression} onChange={(e) => set({ noiseSuppression: e.target.value as NoiseSuppression })}>
             {NOISE_LEVELS.map((l) => <option key={l} value={l}>{t(`av.noise.${l}`)}</option>)}
@@ -142,21 +142,31 @@ export function AudioVideoSettings({ settings, set }: Section) {
   );
 }
 
-function MicTest({ deviceId, onStarted }: { deviceId: string | null; onStarted: () => void }) {
+/** The level others get: after noise suppression and the boost, as sent in a call. */
+function MicTest({ deviceId, noise, gain, onStarted }: { deviceId: string | null; noise: NoiseSuppression; gain: number; onStarted: () => void }) {
   const [level, setLevel] = useState<number | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const end = () => { stop.current?.(); stop.current = null; setLevel(null); };
   const begin = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
-      const meter = startMeter(stream, setLevel);
-      stop.current = () => { meter(); stream.getTracks().forEach((track) => track.stop()); };
+      const sent = await processMic(stream.getAudioTracks()[0]!, noise);
+      const meter = startMeter(new MediaStream([sent]), setLevel);
+      stop.current = () => { meter(); sent.stop(); stream.getTracks().forEach((track) => track.stop()); };
       onStarted(); // access is granted now, so the device names can be read
     } catch {
       setLevel(null);
     }
   };
-  useEffect(() => end, [deviceId]); // switching devices ends a running test
+  // Another device or noise level: the running test starts again with it.
+  useEffect(() => {
+    if (!stop.current) return;
+    end();
+    void begin();
+  }, [deviceId, noise]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => end, []);
+  // A new boost applies to the running test at once (Settings saves without telling the pages).
+  useEffect(() => applyGain(), [gain]);
   return (
     <div className="av-test">
       <button className="btn small" onClick={() => (level === null ? void begin() : end())}>{level === null ? t("av.testMic") : t("av.stopTest")}</button>

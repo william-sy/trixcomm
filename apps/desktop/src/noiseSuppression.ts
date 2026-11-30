@@ -19,7 +19,7 @@ export const NOISE_LEVELS: NoiseSuppression[] = ["off", "standard", "high"];
 export const currentNoise = (): NoiseSuppression => currentSettings().noiseSuppression ?? "off";
 
 /** Microphone boost, percent: 100 = as the microphone gives it. */
-export const MIC_GAIN = { min: 50, max: 400, step: 10 } as const;
+export const MIC_GAIN = { min: 50, max: 800, step: 10 } as const;
 /** The boost as a factor. */
 export const currentGain = (): number => Math.min(MIC_GAIN.max, Math.max(MIC_GAIN.min, currentSettings().micGain ?? 100)) / 100;
 
@@ -56,10 +56,12 @@ interface Pipeline {
 const pipelines = new WeakMap<MediaStreamTrack, Pipeline>();
 /** Running pipelines: a new boost applies to them at once. */
 const running = new Set<Pipeline>();
-onSettingsChanged(() => {
+/** The current boost to every running pipeline. */
+export function applyGain() {
   const gain = currentGain();
   running.forEach((p) => { p.gain.gain.value = gain; });
-});
+}
+onSettingsChanged(applyGain);
 
 /** Does the microphone need the audio engine at this level and the current boost? */
 const needsEngine = (level: NoiseSuppression) => level !== "off" || currentGain() !== 1;
