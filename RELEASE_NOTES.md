@@ -1,5 +1,28 @@
 # Release notes
 
+## 1.9.2 (2026-11-30)
+
+### New
+- **Even out my voice** (Settings → Audio & video, on by default): your voice reaches the others at
+  about the same level whether you speak softly, loudly or away from the microphone. It only
+  adapts while you speak, so it never turns room noise up.
+- **Even out other people's voices** (Settings → Audio & video → Speaker, on by default): in Talk
+  group calls each person is brought to about the same loudness before it plays, so you don't
+  have to strain for the quiet one or turn down for the loud one.
+- **Desk phone:** new screens on the Yealink MP45. A call you start in Trixcomm shows *Calling…*
+  on the phone, and its lights can put on a show while a call rings: choose Blink, Chase, Bounce,
+  Sparkle or Alternate, or make your own pattern (Settings → *External devices*; *Show* plays it).
+  To get them, press *Update* under *Trixcomm's screens on the phone* (the phone restarts).
+
+### Changed
+- **Noise suppression** now offers Off and Standard. High made voices quieter and choppier and
+  still let typing through, so it's switched off for now; if you had High you get Standard.
+
+### Fixed
+- The desk phone's microphone reaches the other side again.
+- A Matrix call with the camera background on no longer slows down the rest of the app as much.
+- The chat wallpaper no longer jumps when the pinned-messages bar appears.
+
 ## 1.9.1 (2026-11-30)
 
 ### New

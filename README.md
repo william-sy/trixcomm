@@ -43,8 +43,9 @@ messages stay on your own servers.
 - Background blur, pictures and moving backgrounds (leaves in the wind, drifting clouds,
   fireflies, misty mountains, or your own video or GIF), raise hand, reactions; switch microphone, speaker or
   camera during a call
-- Noise suppression for your microphone: Standard (RNNoise) for steady noise, High
-  (DeepFilterNet 3) also for keyboards, voices in the room and the street; on your own computer
+- Noise suppression for your microphone (RNNoise: fans, hum, typing), a microphone boost, and
+  "even out my voice" so you come across at a normal level; all on your own computer
+- Other people's voices evened out in group calls, so a quiet and a loud speaker sound about the same
 - Calls in the app or in a window of their own (for a second screen); moving between the two
   keeps the call going
 - Matrix 1:1 voice and video calls
@@ -57,6 +58,18 @@ messages stay on your own servers.
 Talk meeting settings, right in the room's info panel:
 
 <img src="images/Talk%20Room%20info%201.png" width="340" alt="Room info: picture, notifications, important and sensitive conversations"> <img src="images/Talk%20Room%20info%202.png" width="340" alt="Room info: guest access, password, lobby, permissions, message expiry">
+
+**Desk phone**
+- The Yealink MP45 USB desk phone works as a phone for Matrix and Talk calls (Settings →
+  *External devices*): calls ring on it with the caller's name and a light show of your choice;
+  pick up with the handset or the Speaker key, hang up and mute on the phone or in the app, and
+  keys during a call go in as tones
+- Call from the phone itself: your contacts with a phone number and your 1:1 chats are on it,
+  with their pictures; a call you start in the app shows *Calling…* on the phone
+- Two calls at once: a second call rings in the app without taking the first one off the phone
+- Screen brightness and timeouts, ringtone and ring volume, the ringing lights and the Teams key
+  (brings Trixcomm to the front) are all set from Trixcomm, which installs its own screens on the
+  phone. Quit Microsoft Teams and Yealink USB Connect first: they use the same phone
 
 **Calendar**
 - Nextcloud calendar: day, work week, week and month; meetings with a Talk room; repeating
