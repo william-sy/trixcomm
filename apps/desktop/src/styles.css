@@ -1672,7 +1672,9 @@ a.link-warn::after { content: " ⚠"; }
 .date-popover-actions .btn { flex: 1; white-space: nowrap; }
 
 /* Pinned messages: one under the chat header, the rest in a list. */
-.pinned-bar { display: flex; align-items: center; gap: 10px; padding: 6px 18px; border-bottom: 1px solid var(--border); font-size: 13px; }
+/* A whole number of pixels high (not whatever the text and 📌 add up to): a fraction moves the
+   message list off the pixel grid and the wallpaper behind it shifts a pixel when the bar comes. */
+.pinned-bar { display: flex; align-items: center; gap: 10px; height: 34px; box-sizing: border-box; flex-shrink: 0; padding: 0 18px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 20px; overflow: hidden; }
 .pinned-current { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; }
 .pinned-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pinned-text b { color: var(--accent); }
