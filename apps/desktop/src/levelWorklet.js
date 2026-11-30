@@ -10,14 +10,15 @@ const TARGET = 0.1;
 const GATE = 0.005;
 /** The gain stays within these. */
 const MIN_GAIN = 0.3;
-const MAX_GAIN = 10;
+const MAX_GAIN = 10; // (processorOptions.maxGain: less for other people's sound)
 /** How fast the speech level follows: up quickly (loud starts), down slowly (seconds). */
 const RISE = 0.5; // per block of 128 samples, when louder: ~0.1 s
 const FALL = 0.004; // when quieter: ~3 s
 
 class LevelProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    this.maxGain = (options && options.processorOptions && options.processorOptions.maxGain) || MAX_GAIN;
     this.speech = TARGET; // the speech level heard so far
     this.gain = 1;
   }
@@ -31,7 +32,7 @@ class LevelProcessor extends AudioWorkletProcessor {
     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
     const rms = Math.sqrt(sum / input.length);
     if (rms > GATE) this.speech += (rms - this.speech) * (rms > this.speech ? RISE : FALL);
-    const want = Math.min(MAX_GAIN, Math.max(MIN_GAIN, TARGET / Math.max(this.speech, 1e-4)));
+    const want = Math.min(this.maxGain, Math.max(MIN_GAIN, TARGET / Math.max(this.speech, 1e-4)));
     // Glides to the new gain over the block: no clicks.
     const from = this.gain;
     const step = (want - from) / input.length;

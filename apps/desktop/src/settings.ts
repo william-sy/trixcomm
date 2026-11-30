@@ -118,6 +118,8 @@ export interface Settings {
   micGain: number;
   /** Your voice evened out to the same loudness in calls (noiseSuppression.ts). */
   micLevel: boolean;
+  /** Other people's voices evened out in Talk calls (incomingLevel.ts). */
+  levelIncoming: boolean;
   /** Their names, to find the same device again if its id changes. */
   deviceLabels: Record<string, string>;
   /** Enter sends (Shift+Enter = new line); off: Enter = new line, ⌘/Ctrl+Enter sends. */
@@ -192,6 +194,7 @@ const defaults: Settings = {
   noiseSuppression: "off",
   micGain: 100,
   micLevel: true,
+  levelIncoming: true,
   deviceLabels: {},
   enterSends: true,
   density: "comfortable",

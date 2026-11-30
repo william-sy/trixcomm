@@ -17,12 +17,13 @@ import { formatDuration } from "./voice";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { currentNoise, MIC_GAIN, NOISE_LEVELS, rawMic, type NoiseSuppression } from "./noiseSuppression";
 import { ZoomView } from "./ZoomView";
+import { useLevelled } from "./incomingLevel";
 import { numberFor, phone, phoneKey, usePhoneEvents } from "./phone";
 
 type Player = HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
 
 /** Plays `stream` in a media element: its sound unless muted, retried on the next click if blocked. */
-function usePlayer(ref: React.RefObject<Player | null>, stream: MediaStream | undefined, muted: boolean) {
+function usePlayer(ref: React.RefObject<Player | null>, stream: MediaStream | undefined, muted: boolean, logAs?: MediaStream) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -30,7 +31,7 @@ function usePlayer(ref: React.RefObject<Player | null>, stream: MediaStream | un
     const speaker = currentSettings().speakerId;
     if (canPickSpeaker && !muted && speaker && el.setSinkId) void el.setSinkId(speaker).catch(() => {});
     if (!stream || muted) return;
-    const unregister = registerPlayer(stream, el);
+    const unregister = registerPlayer(logAs ?? stream, el);
     // Sound that may not start on its own (no click on this page yet) plays on the next click.
     const play = () => void el.play().catch((e) => {
       // Aborted: this element got another stream or left the screen; not a block worth logging.
@@ -89,8 +90,18 @@ function useWholeWhenNarrow(ref: React.RefObject<HTMLVideoElement | null>) {
  */
 function Sound({ stream }: { stream: MediaStream }) {
   const ref = useRef<HTMLAudioElement>(null);
-  usePlayer(ref, stream, false);
-  return <audio ref={ref} autoPlay />;
+  const keep = useRef<HTMLAudioElement>(null);
+  // Evened out with the others' voices when that's on (and running); else as it comes.
+  const levelled = useLevelled(stream);
+  usePlayer(ref, levelled ?? stream, false, stream);
+  // WebKit feeds a remote stream to the audio engine only while it plays somewhere: muted here.
+  useEffect(() => {
+    const el = keep.current;
+    if (!el) return;
+    el.srcObject = stream;
+    void el.play().catch(() => {});
+  }, [levelled, stream]);
+  return <><audio ref={ref} autoPlay />{levelled && <audio ref={keep} autoPlay muted />}</>;
 }
 
 /** The speaker choice during a call (headphones plugged in halfway, …), and noise suppression. */

@@ -111,6 +111,7 @@ export function AudioVideoSettings({ settings, set }: Section) {
       </Group>
       <Group title={t("av.speaker")}>
         <Row label={t("av.device")}>{canPickSpeaker ? picker("audiooutput", settings.speakerId, pick("audiooutput", "speakerId")) : <SpeakerPicker />}</Row>
+        <Toggle label={t("av.levelIncoming")} hint={t("av.levelIncomingHint")} checked={settings.levelIncoming !== false} onChange={(levelIncoming) => set({ levelIncoming })} />
         <Row label={t("av.testSpeakerLabel")}><SpeakerTest deviceId={canPickSpeaker ? settings.speakerId : null} /></Row>
       </Group>
       <Group title={t("av.camera")}>
