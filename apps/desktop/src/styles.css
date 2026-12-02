@@ -1758,7 +1758,10 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .share-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-link-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--text-muted); }
 .share-password { display: inline-flex; gap: 6px; }
-.versions-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.versions-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.versions-row > * { align-self: center; margin: 0; line-height: 1.4; }
+/* A dialog about one file: a long name gets two lines at most (the whole name on hover). */
+.login-card h1.dialog-file-title { font-size: 18px; line-height: 1.3; padding-right: 28px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .trash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 10px; }
 .trash-row .files-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash-actions { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }

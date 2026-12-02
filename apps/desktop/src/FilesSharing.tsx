@@ -118,7 +118,7 @@ export function ShareDialog({ account, file, onClose, onNotice }: { account: str
     <div className="login-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="login-card share-dialog">
         <button className="icon-btn close" onClick={onClose} title={t("common.closeEsc")}>✕</button>
-        <h1>{t("share.title", { name: file.name })}</h1>
+        <h1 className="dialog-file-title" title={file.name}>{t("share.title", { name: file.name })}</h1>
         <div className="share-add">
           <input autoFocus type="search" value={query} placeholder={t("share.search")} aria-label={t("share.search")} onChange={(e) => setQuery(e.target.value)} />
           {found.length > 0 && (
@@ -192,7 +192,10 @@ export function VersionsDialog({ account, file, onClose, onRestored }: { account
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     if (!file.fileId) return setError(t("versions.unknown"));
-    backend.cloudVersions(account, file.fileId).then(setVersions, (e) => setError(String(e)));
+    // Newer Nextclouds list the current file among its versions (named by its own time): that one
+    // is shown above as Current, not offered for restoring.
+    const current = file.modified ? Math.floor(Date.parse(file.modified) / 1000) : NaN;
+    backend.cloudVersions(account, file.fileId).then((list) => setVersions(list.filter((v) => Number(v.id) !== current)), (e) => setError(String(e)));
   }, [account, file.fileId]);
   const restore = (v: CloudVersion) => {
     if (!confirm(t("versions.confirm", { name: file.name, when: when(v.modified) }))) return;
@@ -203,7 +206,7 @@ export function VersionsDialog({ account, file, onClose, onRestored }: { account
     <div className="login-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="login-card versions-dialog">
         <button className="icon-btn close" onClick={onClose} title={t("common.closeEsc")}>✕</button>
-        <h1>{t("versions.title", { name: file.name })}</h1>
+        <h1 className="dialog-file-title" title={file.name}>{t("versions.title", { name: file.name })}</h1>
         <p className="hint">{t("versions.current", { when: when(file.modified), size: formatSize(file.size) })}</p>
         <ul className="versions-list">
           {!versions && !error && <div className="spinner" aria-label={t("common.loading")} />}
