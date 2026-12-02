@@ -1335,6 +1335,36 @@ async fn cloud_files(state: State<'_, AppState>, account: String, path: String) 
     adapter_for(&state, &account)?.cloud_files(&path).await.map_err(|e| e.to_string())
 }
 
+/// A file's earlier versions (Files → Versions).
+#[tauri::command]
+async fn cloud_versions(state: State<'_, AppState>, account: String, file_id: String) -> CmdResult<Vec<trix_core::CloudVersion>> {
+    adapter_for(&state, &account)?.cloud_versions(&file_id).await.map_err(|e| e.to_string())
+}
+
+/// Makes an earlier version of a file the current one.
+#[tauri::command]
+async fn cloud_restore_version(state: State<'_, AppState>, account: String, file_id: String, version: String) -> CmdResult<()> {
+    adapter_for(&state, &account)?.cloud_restore_version(&file_id, &version).await.map_err(|e| e.to_string())
+}
+
+/// The account's deleted files (Files → Deleted files).
+#[tauri::command]
+async fn cloud_trash(state: State<'_, AppState>, account: String) -> CmdResult<Vec<trix_core::TrashItem>> {
+    adapter_for(&state, &account)?.cloud_trash().await.map_err(|e| e.to_string())
+}
+
+/// Puts a deleted file back where it was.
+#[tauri::command]
+async fn cloud_trash_restore(state: State<'_, AppState>, account: String, id: String) -> CmdResult<()> {
+    adapter_for(&state, &account)?.cloud_trash_restore(&id).await.map_err(|e| e.to_string())
+}
+
+/// Deletes one deleted file for good, or (no id) empties the bin.
+#[tauri::command]
+async fn cloud_trash_delete(state: State<'_, AppState>, account: String, id: Option<String>) -> CmdResult<()> {
+    adapter_for(&state, &account)?.cloud_trash_delete(id.as_deref()).await.map_err(|e| e.to_string())
+}
+
 /// Storage used and left on a Nextcloud account (the bar under Files).
 #[tauri::command]
 async fn cloud_quota(state: State<'_, AppState>, account: String) -> CmdResult<trix_core::CloudQuota> {
@@ -2911,6 +2941,11 @@ pub fn run() {
             turn_servers,
             cloud_files,
             cloud_quota,
+            cloud_versions,
+            cloud_restore_version,
+            cloud_trash,
+            cloud_trash_restore,
+            cloud_trash_delete,
             server_apps,
             contacts,
             server_teams,

@@ -242,6 +242,12 @@ export interface CloudFile {
   fileId?: string;
 }
 
+/** An earlier version of a file in Nextcloud. */
+export interface CloudVersion { id: string; modified?: string; size: number; label?: string; author?: string }
+
+/** Something in Nextcloud's deleted files. */
+export interface TrashItem { id: string; name: string; original: string; deleted?: number; size: number; dir: boolean; mime?: string }
+
 export interface Calendar {
   id: string;
   name: string;

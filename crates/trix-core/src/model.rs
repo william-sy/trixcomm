@@ -758,6 +758,37 @@ pub struct ServerAction {
     pub primary: bool,
 }
 
+/// An earlier version of a stored file (Nextcloud keeps them when a file changes).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudVersion {
+    /// The server's name for it (a timestamp), for restoring.
+    pub id: String,
+    /// As the server sends it (HTTP date).
+    pub modified: Option<String>,
+    pub size: u64,
+    /// A name given to the version in Nextcloud ("Sent to the board"), if any.
+    pub label: Option<String>,
+    /// Who saved it (user id), where the server says.
+    pub author: Option<String>,
+}
+
+/// Something in the account's deleted files (Nextcloud's trash bin).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItem {
+    /// The server's name for it in the bin ("report.pdf.d1733140000"), for restoring or deleting.
+    pub id: String,
+    pub name: String,
+    /// Where it was, from the storage root ("/Documents/report.pdf").
+    pub original: String,
+    /// When it was deleted (Unix seconds).
+    pub deleted: Option<i64>,
+    pub size: u64,
+    pub dir: bool,
+    pub mime: Option<String>,
+}
+
 /// How much of the account's cloud storage is used, and how much is left (None: no limit).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

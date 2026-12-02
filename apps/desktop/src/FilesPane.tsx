@@ -6,6 +6,7 @@ import { formatSize } from "./Composer";
 import { ContextMenu } from "./ContextMenu";
 import { ChatPickerDialog } from "./ForwardDialog";
 import { Gallery, inGallery } from "./Gallery";
+import { sharedWithMe, ShareDialog, TrashList, VersionsDialog } from "./FilesSharing";
 import { FileTree, FolderMap, IconGrid, QuotaBar, ViewSwitch, FILES_VIEWS, type FileActions, type FilesView } from "./FilesViews";
 import type { FilesReveal } from "./filesNav";
 import { useEscape } from "./hooks";
@@ -19,7 +20,7 @@ import type { CloudFile, Conversation, Org } from "./types";
 // (documents in Nextcloud Office) or on this computer, download it, copy a link, send it into a
 // chat (shared into a Talk chat on the same Nextcloud, a link elsewhere), rename, move or delete it.
 
-type Section = "files" | "recent";
+type Section = "files" | "recent" | "shared" | "trash";
 
 /** Where Files is: an account's folder, Recent, or a search. */
 interface Place { account: string; section: Section; path: string; query: string }
@@ -82,6 +83,8 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
   // Runs outside this view: going elsewhere and back shows it (and how it ended) again.
   const { upload, result } = useCloudUpload();
   const [dropping, setDropping] = useState(false);
+  const [sharing, setSharing] = useState<CloudFile | null>(null);
+  const [versionsOf, setVersionsOf] = useState<CloudFile | null>(null);
   const [view, setViewState] = useState<FilesView>(() => FILES_VIEWS.find((v) => v === read(VIEW)) ?? "list");
   const setView = (v: FilesView) => { setViewState(v); write(VIEW, v); };
 
@@ -125,7 +128,10 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
     setError(null);
     const timer = window.setTimeout(() => {
       setFiles(null);
-      const load = searching ? backend.cloudSearch(account, query.trim()) : section === "recent" ? backend.cloudRecent(account) : backend.cloudFiles(account, path);
+      // Deleted files have their own list (TrashList).
+      if (section === "trash" && !searching) return setFiles([]);
+      const load = searching ? backend.cloudSearch(account, query.trim()) : section === "recent" ? backend.cloudRecent(account)
+        : section === "shared" ? sharedWithMe(account) : backend.cloudFiles(account, path);
       load.then((list) => live && setFiles(list), (e) => {
         if (!live) return;
         // A remembered folder may be gone; back to the top once.
@@ -261,7 +267,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
     setReload((n) => n + 1);
   };
 
-  const act = (what: "web" | "local" | "download" | "link" | "send" | "folder" | "delete" | "rename" | "move", f: CloudFile) => {
+  const act = (what: "web" | "local" | "download" | "link" | "send" | "folder" | "delete" | "rename" | "move" | "share" | "versions", f: CloudFile) => {
     setMenu(null);
     const fail = (e: unknown) => setError(String(e));
     if (what === "web") return f.fileId ? void backend.openCloudFile(account, f.fileId).catch(fail) : undefined;
@@ -269,6 +275,8 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
     if (what === "download") return void backend.saveMedia(account, media(f), f.name).then((saved) => saved && setNotice(t("files.saved", { name: f.name })), fail);
     if (what === "link") return void backend.cloudShareLink(account, f.path).then((link) => navigator.clipboard.writeText(link)).then(() => setNotice(t("files.linkCopied")), fail);
     if (what === "send") return setSending(f);
+    if (what === "share") return setSharing(f);
+    if (what === "versions") return setVersionsOf(f);
     if (what === "delete") return remove(f);
     if (what === "rename") return setRenaming({ path: f.path, name: f.name });
     if (what === "move") return setMoving(f);
@@ -295,7 +303,8 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
   };
 
   const crumbs = path.split("/").filter(Boolean);
-  const flat = searching || section === "recent";
+  const flat = searching || section !== "files";
+  const trash = section === "trash" && !searching;
   // Tree and map need a folder: Recent and search results show as a list.
   const shown: FilesView = flat && (view === "tree" || view === "map") ? "list" : view;
   const thumb = (f: CloudFile, px: number) => (previewable(f)
@@ -313,6 +322,8 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
         )}
         <button className={`files-nav-item ${section === "files" && !searching ? "active" : ""}`} onClick={() => setPath(path)}>📁 {t("files.myFiles")}</button>
         <button className={`files-nav-item ${section === "recent" && !searching ? "active" : ""}`} onClick={() => goTo({ account, section: "recent", path, query: "" })}>🕘 {t("files.recent")}</button>
+        <button className={`files-nav-item ${section === "shared" && !searching ? "active" : ""}`} onClick={() => goTo({ account, section: "shared", path, query: "" })}>👥 {t("files.sharedWithMe")}</button>
+        <button className={`files-nav-item ${trash ? "active" : ""}`} onClick={() => goTo({ account, section: "trash", path, query: "" })}>🗑️ {t("files.deleted")}</button>
       </nav>
       <section className={`files-main ${dropping ? "dropping" : ""}`}>
         <header className="files-head">
@@ -322,14 +333,16 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           </span>
           {searching ? <h2>{t("files.results", { query: query.trim() })}</h2>
             : section === "recent" ? <h2>{t("files.recent")}</h2>
+            : section === "shared" ? <h2>{t("files.sharedWithMe")}</h2>
+            : section === "trash" ? <h2>{t("files.deleted")}</h2>
             : (
               <PathBar path={path} onGo={setPath} />
             )}
-          {(searching || section === "recent") && <span className="spacer" />}
+          {flat && <span className="spacer" />}
           <input className="files-search" type="search" placeholder={t("files.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
           {section === "files" && !searching && <button className="btn small" onClick={() => setNaming("")}>{t("files.newFolder")}</button>}
           <button className="btn primary small" disabled={!!upload} onClick={() => void pickAndUpload()}>{t("files.upload")}</button>
-          <ViewSwitch view={shown} onView={setView} flat={flat} />
+          {!trash && <ViewSwitch view={shown} onView={setView} flat={flat} />}
           <button className="icon-btn" title={t("files.reload")} onClick={() => setReload((n) => n + 1)}>↻</button>
         </header>
         {naming !== null && (
@@ -347,9 +360,11 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
         )}
         {notice && <p className="files-status" role="status">{notice}</p>}
         {error && <p className="error files-status">{error} <button className="link" onClick={() => setError(null)}>{t("common.dismiss")}</button></p>}
+        {trash && <TrashList account={account} reload={reload} onNotice={setNotice} />}
+        {!trash && <>
         {shown !== "list" && !files && <div className="spinner" aria-label={t("common.loading")} />}
         {shown !== "list" && files && files.length === 0 && !error && (
-          <p className="empty">{searching ? t("files.noResults") : section === "recent" ? t("files.noRecent") : t("files.emptyFolder")}</p>
+          <p className="empty">{searching ? t("files.noResults") : section === "recent" ? t("files.noRecent") : section === "shared" ? t("files.noShared") : t("files.emptyFolder")}</p>
         )}
         {files && files.length > 0 && (shown === "small" || shown === "large") && <IconGrid files={files} large={shown === "large"} actions={actions} highlight={highlight} />}
         {files && files.length > 0 && shown === "tree" && <FileTree account={account} files={files} actions={actions} highlight={highlight} />}
@@ -364,7 +379,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           </div>
           {!files && <div className="spinner" aria-label={t("common.loading")} />}
           {files && files.length === 0 && !error && (
-            <p className="empty">{searching ? t("files.noResults") : section === "recent" ? t("files.noRecent") : t("files.emptyFolder")}</p>
+            <p className="empty">{searching ? t("files.noResults") : section === "recent" ? t("files.noRecent") : section === "shared" ? t("files.noShared") : t("files.emptyFolder")}</p>
           )}
           {files?.map((f) => (
             <div key={f.path} role="listitem" data-path={f.path} className={`files-row ${highlight === f.path ? "highlight" : ""}`} onDoubleClick={() => open(f)}
@@ -381,7 +396,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
                 ) : (
                   <button className="link" title={f.dir ? undefined : inGallery(f) ? t("files.view") : t("files.openWeb")} onClick={() => open(f)}>{f.name}</button>
                 )}
-                {flat && <small className="muted">{folderOf(f.path) === "/" ? t("files.myFiles") : folderOf(f.path).slice(1)}</small>}
+                {flat && <small className="muted">{"owner" in f && f.owner ? t("files.sharedBy", { name: String(f.owner) }) : folderOf(f.path) === "/" ? t("files.myFiles") : folderOf(f.path).slice(1)}</small>}
               </span>
               <span className="muted">{modified(f)}</span>
               <span className="muted">{formatSize(f.size)}</span>
@@ -392,6 +407,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
             </div>
           ))}
         </div>}
+        </>}
         <QuotaBar account={account} reload={reload} />
         {dropping && <div className="files-drop">{t("files.dropHere", { folder: section === "files" && !searching && path !== "/" ? crumbs[crumbs.length - 1]! : t("files.myFiles") })}</div>}
       </section>
@@ -405,9 +421,11 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
               <button className="menu-item" disabled={!menu.file.fileId} onClick={() => act("web", menu.file)}>{t("files.openWeb")}</button>
               <button className="menu-item" onClick={() => act("local", menu.file)}>{t("files.openLocal")}</button>
               <button className="menu-item" onClick={() => act("download", menu.file)}>{t("files.download")}</button>
+              <button className="menu-item" disabled={!menu.file.fileId} onClick={() => act("versions", menu.file)}>{t("files.versions")}</button>
             </>
           )}
           <div className="menu-sep" />
+          <button className="menu-item" onClick={() => act("share", menu.file)}>{t("files.share")}</button>
           <button className="menu-item" onClick={() => act("link", menu.file)}>{t("files.copyLink")}</button>
           <button className="menu-item" onClick={() => act("send", menu.file)}>{t("files.sendToChat")}</button>
           {flat && <button className="menu-item" onClick={() => act("folder", menu.file)}>{t("files.showInFolder")}</button>}
@@ -421,6 +439,9 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
         <Gallery account={account} files={loose ? [loose] : gallery} start={loose ? 0 : Math.max(0, viewing)} onClose={() => { setViewing(null); setLoose(null); }}
           onDownload={(f) => act("download", f)} onOpenLocal={(f) => act("local", f)} onOpenWeb={(f) => act("web", f)} />
       )}
+      {sharing && <ShareDialog account={account} file={sharing} onClose={() => setSharing(null)} onNotice={setNotice} />}
+      {versionsOf && <VersionsDialog account={account} file={versionsOf} onClose={() => setVersionsOf(null)}
+        onRestored={() => { setNotice(t("versions.restored", { name: versionsOf.name })); setVersionsOf(null); setReload((n) => n + 1); }} />}
       {moving && <MoveDialog account={account} file={moving} onClose={() => setMoving(null)} onMove={(folder) => move(moving, folder)} />}
       {sending && (
         <ChatPickerDialog title={t("files.sendTitle")} convs={convs} onClose={() => setSending(null)}

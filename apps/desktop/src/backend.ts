@@ -2,7 +2,7 @@
 // and the app falls back to mock data.
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Attendee, Calendar, CalendarEvent, CloudFile, Conversation, FreeBusy, ConversationKind, Member, Message, NewEvent, Note, NoteChange, Org, Outgoing, Protocol, ServerApp, ServerNotification, Contact, ServerTeam, ServerTeamDetails } from "./types";
+import type { Attendee, Calendar, CalendarEvent, CloudFile, CloudVersion, TrashItem, Conversation, FreeBusy, ConversationKind, Member, Message, NewEvent, Note, NoteChange, Org, Outgoing, Protocol, ServerApp, ServerNotification, Contact, ServerTeam, ServerTeamDetails } from "./types";
 import { dateLocale, t } from "./i18n";
 import { describeEvent, type RoomEvent } from "./roomEvents";
 import type { NotifyPrefs, Sounds } from "./settings";
@@ -469,6 +469,12 @@ export const backend = {
     invoke<void>("server_notification_action", { account, link, method, form }),
   /** Files changed in the last month, newest first. */
   cloudRecent: (account: string) => invoke<CloudFile[]>("cloud_recent", { account }),
+  cloudVersions: (account: string, fileId: string) => invoke<CloudVersion[]>("cloud_versions", { account, fileId }),
+  cloudRestoreVersion: (account: string, fileId: string, version: string) => invoke<void>("cloud_restore_version", { account, fileId, version }),
+  cloudTrash: (account: string) => invoke<TrashItem[]>("cloud_trash", { account }),
+  cloudTrashRestore: (account: string, id: string) => invoke<void>("cloud_trash_restore", { account, id }),
+  /** One item for good, or (no id) the whole bin. */
+  cloudTrashDelete: (account: string, id?: string) => invoke<void>("cloud_trash_delete", { account, id: id ?? null }),
   /** Storage used and left (null: no limit). */
   cloudQuota: (account: string) => invoke<{ used: number; available: number | null }>("cloud_quota", { account }),
   cloudSearch: (account: string, term: string) => invoke<CloudFile[]>("cloud_search", { account, term }),

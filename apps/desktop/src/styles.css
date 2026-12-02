@@ -1747,3 +1747,19 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .files-quota { display: flex; align-items: center; gap: 10px; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
 .files-quota progress { width: 160px; height: 6px; accent-color: var(--accent); }
 .files-quota progress.full { accent-color: var(--danger, #c0392b); }
+
+/* Sharing, versions and deleted files in Files. */
+.share-dialog, .versions-dialog { width: min(560px, 94vw); }
+.share-add { position: relative; margin: 8px 0 12px; }
+.share-add input { width: 100%; }
+.share-found { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; max-height: 260px; overflow-y: auto; }
+.share-list, .versions-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.share-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.share-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-link-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--text-muted); }
+.share-password { display: inline-flex; gap: 6px; }
+.versions-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.trash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 10px; }
+.trash-row .files-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-actions { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.files-row.trash-row { grid-template-columns: 40px minmax(0, 1fr) 150px 90px 130px; }

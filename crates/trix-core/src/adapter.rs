@@ -469,6 +469,26 @@ pub trait ProtocolAdapter: Send + Sync {
     async fn cloud_link(&self, _path: &str) -> Result<String> {
         Err(AdapterError::Unsupported("files"))
     }
+    /// A file's earlier versions (by file id), newest first.
+    async fn cloud_versions(&self, _file_id: &str) -> Result<Vec<CloudVersion>> {
+        Err(AdapterError::Unsupported("file versions"))
+    }
+    /// Makes an earlier version the current one (the current one becomes a version itself).
+    async fn cloud_restore_version(&self, _file_id: &str, _version: &str) -> Result<()> {
+        Err(AdapterError::Unsupported("file versions"))
+    }
+    /// Deleted files, most recently deleted first.
+    async fn cloud_trash(&self) -> Result<Vec<TrashItem>> {
+        Err(AdapterError::Unsupported("deleted files"))
+    }
+    /// Puts a deleted file back where it was.
+    async fn cloud_trash_restore(&self, _id: &str) -> Result<()> {
+        Err(AdapterError::Unsupported("deleted files"))
+    }
+    /// Deletes one item from the bin for good, or (None) empties the bin.
+    async fn cloud_trash_delete(&self, _id: Option<&str>) -> Result<()> {
+        Err(AdapterError::Unsupported("deleted files"))
+    }
     /// How much storage is used and left.
     async fn cloud_quota(&self) -> Result<CloudQuota> {
         Err(AdapterError::Unsupported("files"))

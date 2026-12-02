@@ -74,6 +74,7 @@ fn note_from(v: &Value) -> Option<Note> {
 
 const CHAT: &str = "/ocs/v2.php/apps/spreed/api/v1/chat";
 const ROOM: &str = "/ocs/v2.php/apps/spreed/api/v4/room";
+const SHARES: &str = "/ocs/v2.php/apps/files_sharing/api/v1/shares";
 const REACTION: &str = "/ocs/v2.php/apps/spreed/api/v1/reaction";
 const POLL: &str = "/ocs/v2.php/apps/spreed/api/v1/poll";
 const POLL_EVERY: Duration = Duration::from_secs(5);
@@ -483,6 +484,32 @@ impl TalkAdapter {
 
     async fn files_root(&self) -> String {
         format!("/remote.php/dav/files/{}", percent_encoding::utf8_percent_encode(&self.dav_user().await, percent_encoding::NON_ALPHANUMERIC))
+    }
+
+    async fn versions_root(&self) -> String {
+        format!("/remote.php/dav/versions/{}", percent_encoding::utf8_percent_encode(&self.dav_user().await, percent_encoding::NON_ALPHANUMERIC))
+    }
+
+    async fn trash_root(&self) -> String {
+        format!("/remote.php/dav/trashbin/{}", percent_encoding::utf8_percent_encode(&self.dav_user().await, percent_encoding::NON_ALPHANUMERIC))
+    }
+
+    /// A WebDAV MOVE between two server-relative addresses (restoring a version or a deleted file).
+    async fn dav_move(&self, from: &str, to: &str) -> Result<()> {
+        let status = self
+            .request(Method::from_bytes(b"MOVE").unwrap(), from)
+            .header("Destination", format!("{}{to}", self.session.server))
+            .send()
+            .await
+            .map_err(net)?
+            .status();
+        match status {
+            s if s.is_success() => Ok(()),
+            StatusCode::NOT_FOUND => Err(err("it isn't there any more")),
+            StatusCode::FORBIDDEN | StatusCode::LOCKED => Err(err("you can't change this (read-only, or in use)")),
+            StatusCode::PRECONDITION_FAILED | StatusCode::CONFLICT => Err(err("there is already something with that name where it was")),
+            s => Err(err(format!("could not restore: {s}"))),
+        }
     }
 
     async fn calendars_root(&self) -> String {
@@ -1123,6 +1150,10 @@ impl ProtocolAdapter for TalkAdapter {
         let ok = allowed.iter().any(|p| path.starts_with(p))
             || (recording && (method == Method::POST || method == Method::DELETE))
             || (path == "/ocs/v2.php/cloud/capabilities" && method == Method::GET)
+            // Sharing in Files: your shares (list, make, change, remove) and whom you can share with.
+            || path == SHARES
+            || path.strip_prefix(&format!("{SHARES}/")).is_some_and(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) && (method == Method::PUT || method == Method::DELETE))
+            || (path == "/ocs/v2.php/apps/files_sharing/api/v1/sharees" && method == Method::GET)
             || (path == ROOM && method == Method::POST)
             || (path.starts_with(POLL) && path.ends_with("/drafts"))
             || (path.starts_with(CHAT) && method == Method::DELETE && path[CHAT.len()..].trim_matches('/').chars().all(|c| c.is_ascii_alphanumeric()));
@@ -1730,6 +1761,85 @@ impl ProtocolAdapter for TalkAdapter {
         files.retain(|f| f.path != own && !f.name.is_empty());
         files.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
         Ok(files)
+    }
+
+    async fn cloud_versions(&self, file_id: &str) -> Result<Vec<CloudVersion>> {
+        if file_id.is_empty() || !file_id.chars().all(|c| c.is_ascii_digit()) {
+            return Err(err("unknown file"));
+        }
+        let root = self.versions_root().await;
+        let xml = self.dav("PROPFIND", &format!("{root}/versions/{file_id}/"), "1", dav::PROPFIND_VERSIONS.into()).await?;
+        let mut versions: Vec<CloudVersion> = dav::multistatus(&xml)
+            .into_iter()
+            .filter(|r| !r.href.trim_end_matches('/').ends_with(&format!("/versions/{file_id}")))
+            .map(|r| CloudVersion {
+                id: dav::last_segment(&r.href),
+                modified: r.props.get("getlastmodified").map(|v| v.trim().to_owned()),
+                size: r.props.get("getcontentlength").and_then(|v| v.trim().parse().ok()).unwrap_or(0),
+                label: r.props.get("version-label").map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
+                author: r.props.get("version-author").map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
+            })
+            .collect();
+        // The names are Unix times: newest first.
+        versions.sort_by_key(|v| std::cmp::Reverse(v.id.parse::<u64>().unwrap_or(0)));
+        Ok(versions)
+    }
+
+    async fn cloud_restore_version(&self, file_id: &str, version: &str) -> Result<()> {
+        if file_id.is_empty() || !file_id.chars().all(|c| c.is_ascii_digit()) || !dav::safe_segment(version) {
+            return Err(err("unknown version"));
+        }
+        let root = self.versions_root().await;
+        let version = percent_encoding::utf8_percent_encode(version, percent_encoding::NON_ALPHANUMERIC);
+        self.dav_move(&format!("{root}/versions/{file_id}/{version}"), &format!("{root}/restore/target")).await
+    }
+
+    async fn cloud_trash(&self) -> Result<Vec<TrashItem>> {
+        let root = self.trash_root().await;
+        let xml = self.dav("PROPFIND", &format!("{root}/trash/"), "1", dav::PROPFIND_TRASH.into()).await?;
+        let mut items: Vec<TrashItem> = dav::multistatus(&xml)
+            .into_iter()
+            .filter(|r| !r.href.trim_end_matches('/').ends_with("/trash"))
+            .map(|r| {
+                let dir = r.types.iter().any(|t| t == "collection");
+                let name = r.props.get("trashbin-filename").map(|v| v.trim().to_owned()).unwrap_or_else(|| dav::last_segment(&r.href));
+                let original = r.props.get("trashbin-original-location").map(|v| format!("/{}", v.trim().trim_matches('/'))).unwrap_or_else(|| format!("/{name}"));
+                TrashItem {
+                    id: dav::last_segment(&r.href),
+                    size: r.props.get(if dir { "size" } else { "getcontentlength" }).and_then(|v| v.trim().parse().ok()).unwrap_or(0),
+                    deleted: r.props.get("trashbin-deletion-time").and_then(|v| v.trim().parse().ok()),
+                    mime: r.props.get("getcontenttype").map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
+                    name,
+                    original,
+                    dir,
+                }
+            })
+            .collect();
+        items.sort_by_key(|i| std::cmp::Reverse(i.deleted.unwrap_or(0)));
+        Ok(items)
+    }
+
+    async fn cloud_trash_restore(&self, id: &str) -> Result<()> {
+        if !dav::safe_segment(id) {
+            return Err(err("unknown item"));
+        }
+        let root = self.trash_root().await;
+        let id = percent_encoding::utf8_percent_encode(id, percent_encoding::NON_ALPHANUMERIC);
+        self.dav_move(&format!("{root}/trash/{id}"), &format!("{root}/restore/{id}")).await
+    }
+
+    async fn cloud_trash_delete(&self, id: Option<&str>) -> Result<()> {
+        let root = self.trash_root().await;
+        let target = match id {
+            Some(id) if dav::safe_segment(id) => format!("{root}/trash/{}", percent_encoding::utf8_percent_encode(id, percent_encoding::NON_ALPHANUMERIC)),
+            Some(_) => return Err(err("unknown item")),
+            None => format!("{root}/trash"),
+        };
+        let status = self.request(Method::DELETE, &target).send().await.map_err(net)?.status();
+        match status {
+            s if s.is_success() || s == StatusCode::NOT_FOUND => Ok(()),
+            s => Err(err(format!("could not delete: {s}"))),
+        }
     }
 
     async fn cloud_quota(&self) -> Result<CloudQuota> {

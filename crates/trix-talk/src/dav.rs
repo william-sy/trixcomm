@@ -121,6 +121,26 @@ pub const PROPFIND_FILES: &str = r#"<?xml version="1.0"?>
   <d:prop><d:displayname/><d:getcontentlength/><d:getcontenttype/><d:getlastmodified/><d:resourcetype/><oc:fileid/><oc:size/></d:prop>
 </d:propfind>"#;
 
+pub const PROPFIND_VERSIONS: &str = r#"<?xml version="1.0"?>
+<d:propfind xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns">
+  <d:prop><d:getcontentlength/><d:getlastmodified/><nc:version-label/><nc:version-author/></d:prop>
+</d:propfind>"#;
+
+pub const PROPFIND_TRASH: &str = r#"<?xml version="1.0"?>
+<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+  <d:prop><nc:trashbin-filename/><nc:trashbin-original-location/><nc:trashbin-deletion-time/><d:getcontentlength/><oc:size/><d:getcontenttype/><d:resourcetype/></d:prop>
+</d:propfind>"#;
+
+/// The last segment of an href ("…/versions/42/1733140000" → "1733140000").
+pub fn last_segment(href: &str) -> String {
+    decode(href.trim_end_matches('/').rsplit('/').next().unwrap_or_default())
+}
+
+/// A version's or trash item's own name: one path segment, nothing that could reach elsewhere.
+pub fn safe_segment(s: &str) -> bool {
+    !s.is_empty() && s != "." && s != ".." && !s.contains(['/', '\\', '?', '#'])
+}
+
 pub const PROPFIND_QUOTA: &str = r#"<?xml version="1.0"?>
 <d:propfind xmlns:d="DAV:"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"#;
 
@@ -1033,6 +1053,16 @@ END:VCALENDAR&#13;
         assert_eq!(zone_of(&props("calendar-availability", availability)).as_deref(), Some("Europe/Berlin"));
         assert_eq!(zone_of(&props("calendar-timezone-id", "Bad Zone\r\nX")), None);
         assert_eq!(zone_of(&HashMap::new()), None);
+    }
+
+    #[test]
+    fn version_and_trash_names_stay_in_their_folder() {
+        assert_eq!(last_segment("/remote.php/dav/versions/bo/versions/42/1733140000"), "1733140000");
+        assert_eq!(last_segment("/remote.php/dav/trashbin/bo/trash/report%20v2.pdf.d1733140000/"), "report v2.pdf.d1733140000");
+        assert!(safe_segment("report v2.pdf.d1733140000"));
+        for bad in ["", ".", "..", "a/b", "a\\b", "x?y", "x#y"] {
+            assert!(!safe_segment(bad), "{bad}");
+        }
     }
 
     #[test]
