@@ -127,6 +127,8 @@ export interface Settings {
   density: "comfortable" | "compact";
   /** Ringtone for incoming calls and meeting reminders; "custom" = your own file (its name). */
   ringtone: Ringtone;
+  /** A soft "tu-du" when someone joins or leaves a call (ringtone.ts playCallCue). */
+  callCues: boolean;
   ringtoneName: string | null;
   /** The meeting reminder's sound (any ringtone; a short chime by default). */
   reminderSound: Ringtone;
@@ -201,6 +203,7 @@ const defaults: Settings = {
   meetingReminder: "window",
   reminderMinutes: 5,
   ringtone: "tide",
+  callCues: true,
   reminderSound: "chime",
   ringtoneName: null,
   emojiSize: "medium",

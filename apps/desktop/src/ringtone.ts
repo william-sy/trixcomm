@@ -1,5 +1,5 @@
 import { backend, isLive } from "./backend";
-import { currentSettings } from "./settings";
+import { currentSettings, isMac } from "./settings";
 
 // Trixcomm's own ringtones, played with Web Audio (no sound files): short melodies on a soft
 // marimba or bell, repeated while a call rings. Or your own sound file (Settings → Notifications).
@@ -180,6 +180,42 @@ export function playRingtone(times = Infinity, which: Ringtone = currentSettings
 
   melody(TUNES[which] ?? TUNES.tide);
   return stop;
+}
+
+/** When the last cue played: someone dropping out and back in, or a crowd joining at once, gives one. */
+let lastCue = 0;
+/** The cues' own audio engine: pointed at the call's speaker without moving the ringtones. */
+let cues: AudioContext | null = null;
+let cueTimer = 0;
+
+/**
+ * A soft two-note "tu-du" in a call (Settings → Audio & video): rising when someone joins, falling
+ * when someone leaves. Quiet, so it doesn't talk over anyone; to the call's speaker where the
+ * computer lets us pick one (on macOS call sound follows the Mac's output anyway).
+ */
+export function playCallCue(kind: "join" | "leave") {
+  if (currentSettings().callCues === false) return;
+  const now = Date.now();
+  if (now - lastCue < 1500) return;
+  lastCue = now;
+  if (!cues || cues.state === "closed") cues = new AudioContext();
+  const ctx = cues;
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+  const sink = currentSettings().speakerId;
+  const pick = (ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }).setSinkId;
+  if (sink && pick && !isMac) void pick.call(ctx, sink).catch(() => {});
+  const out = ctx.createGain();
+  out.gain.value = 0.12;
+  out.connect(ctx.destination);
+  const start = ctx.currentTime + 0.03;
+  // G5 and C6: up a fourth to join, down to leave.
+  const [first, second] = kind === "join" ? [10, 15] : [15, 10];
+  note(ctx, out, "marimba", first, start, 0.35);
+  note(ctx, out, "marimba", second, start + 0.13, 0.5);
+  // Rung out: the engine pauses (no sound hardware kept awake) until the next cue.
+  window.clearTimeout(cueTimer);
+  cueTimer = window.setTimeout(() => void ctx.suspend().catch(() => {}), 1200);
+  window.setTimeout(() => out.disconnect(), 1100);
 }
 
 /** The phone's own sample format: PCM WAV, 16 kHz, 16-bit, mono. */

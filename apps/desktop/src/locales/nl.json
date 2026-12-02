@@ -85,6 +85,8 @@
   "av.levelHint": "Brengt je stem in gesprekken op hetzelfde volume, dicht bij de microfoon of verder weg, zodat anderen je niet harder of zachter hoeven te zetten. Het past alleen aan terwijl je praat, dus omgevingsgeluid wordt niet harder.",
   "av.levelIncoming": "Stemmen van anderen gelijkmatig maken",
   "av.levelIncomingHint": "In groepsgesprekken klinkt iedereen ongeveer even hard: een zachte spreker wordt harder gezet, een harde zachter. Wijzigingen gelden meteen.",
+  "av.callCues": "Geluid als iemand binnenkomt of weggaat",
+  "av.callCuesHint": "Een zachte toon van twee noten in groepsgesprekken: omhoog als iemand binnenkomt, omlaag als iemand weggaat.",
   "av.noise.off": "Uit",
   "av.noise.standard": "Standaard",
   "av.noise.high": "Hoog",

@@ -85,6 +85,8 @@
   "av.levelHint": "Brings your voice to the same loudness in calls, near the microphone or further away, so others don't have to turn you up or down. It only adjusts while you speak, so it doesn't turn room noise up.",
   "av.levelIncoming": "Even out other people's voices",
   "av.levelIncomingHint": "In group calls, everyone comes out about equally loud: a quiet speaker is turned up, a loud one down. Changes apply at once.",
+  "av.callCues": "Sound when someone joins or leaves",
+  "av.callCuesHint": "A soft two-note tone in group calls: rising when someone joins, falling when someone leaves.",
   "av.noise.off": "Off",
   "av.noise.standard": "Standard",
   "av.noise.high": "High",

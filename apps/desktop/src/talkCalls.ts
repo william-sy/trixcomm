@@ -17,6 +17,7 @@ import { openMic } from "./voice";
 import { currentEffect, processCamera, rawCamera, switchEffect, type CameraEffect } from "./cameraEffects";
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
 import { pickScreen, screenStopped } from "./screenShare";
+import { playCallCue } from "./ringtone";
 
 const API = "/ocs/v2.php/apps/spreed/api";
 /**
@@ -514,6 +515,8 @@ export class TalkCall {
         peer = { sid: u.sid, name: this.names.get(u.sid) ?? u.userId ?? "…", userId: this.userIds.get(u.sid), pcs: {}, pending: {}, inCall: u.inCall, audioOn: !!(u.inCall & WITH_AUDIO), videoOn: !!(u.inCall & WITH_VIDEO), speaking: false };
         this.peers.set(u.sid, peer);
         log(`participant joined: ${peer.name} (flags ${u.inCall})`);
+        // Not for the people already there when we come in.
+        if (Date.now() - (this.state.connectedAt ?? Infinity) > 3000) playCallCue("join");
         this.connectPeer(peer);
         this.announceTo(peer);
         if (this.state.screen) this.sendScreenTo(peer);
@@ -651,6 +654,7 @@ export class TalkCall {
     Object.values(peer.pcs).forEach((pc) => pc?.close());
     this.peers.delete(sid);
     log(`participant left: ${peer.name}`);
+    if (!this.closed) playCallCue("leave");
     this.set({});
   }
 

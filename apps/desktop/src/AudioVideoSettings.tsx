@@ -8,6 +8,7 @@ import { Group, Row, Toggle } from "./SettingsRows";
 import { processCamera, switchEffect } from "./cameraEffects";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { applyGain, MIC_GAIN, NOISE_LEVELS, offeredNoise, processMic, type NoiseSuppression } from "./noiseSuppression";
+import { playCallCue } from "./ringtone";
 
 type Section = { settings: Settings; set: (patch: Partial<Settings>) => void };
 
@@ -112,6 +113,7 @@ export function AudioVideoSettings({ settings, set }: Section) {
       <Group title={t("av.speaker")}>
         <Row label={t("av.device")}>{canPickSpeaker ? picker("audiooutput", settings.speakerId, pick("audiooutput", "speakerId")) : <SpeakerPicker />}</Row>
         <Toggle label={t("av.levelIncoming")} hint={t("av.levelIncomingHint")} checked={settings.levelIncoming !== false} onChange={(levelIncoming) => set({ levelIncoming })} />
+        <Toggle label={t("av.callCues")} hint={t("av.callCuesHint")} checked={settings.callCues !== false} onChange={(callCues) => { set({ callCues }); if (callCues) playCallCue("join"); }} />
         <Row label={t("av.testSpeakerLabel")}><SpeakerTest deviceId={canPickSpeaker ? settings.speakerId : null} /></Row>
       </Group>
       <Group title={t("av.camera")}>
