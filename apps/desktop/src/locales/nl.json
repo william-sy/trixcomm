@@ -1207,6 +1207,7 @@
   "files.folderLinkHint": "Gestuurd als link om de map te bekijken (in een Talk-chat op deze Nextcloud gedeeld als map).",
   "composer.attachComputer": "Uploaden vanaf deze computer",
   "composer.attachCloud": "Uit Nextcloud Bestanden",
+  "composer.poll": "Peiling",
   "cloud.title": "Bijvoegen uit Nextcloud",
   "cloud.root": "Alle bestanden",
   "cloud.filter": "Filteren",

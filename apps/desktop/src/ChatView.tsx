@@ -604,6 +604,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
           </div>
         )}
         <Composer key={`${conv.id}:${seed?.n ?? 0}`} initial={seed?.text ?? conv.draft} onDraft={(text) => keepDraft(conv.id, text) && dispatch({ type: "draft", id: conv.id, text })} onEditLast={() => editLast(mainList)} replyTo={replyTo} placeholder={posts ? t("chatView.newPost") : undefined} onCancelReply={() => setReplyTo(null)} onTyping={(t) => isLive && currentSettings().shareTyping && backend.setTyping(conv.id, t).catch(() => {})}
+          onPoll={isLive && !conv.invitedBy && (org.protocol === "matrix" || org.protocol === "talk") ? () => setPollDialog(true) : undefined}
           onCommand={(name, args) => {
             if (name === "jumptodate") return void jumpToDate(args);
             if (name === "poll") return setPollDialog(true);

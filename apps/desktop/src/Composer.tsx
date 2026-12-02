@@ -75,6 +75,8 @@ interface Props {
   /** Staged files; omit to disable attachments (e.g. in threads). */
   attachments?: Attachment[];
   onPickFiles?: () => void;
+  /** Start a poll (📎 menu); only where the chat's network has polls. */
+  onPoll?: () => void;
   /** Attach from Nextcloud Files (shows a small menu on the attach button). */
   onPickCloud?: () => void;
   onAddFiles?: (files: File[]) => void;
@@ -455,11 +457,12 @@ export function Composer(p: Props) {
           </span>
           <span className="emoji-anchor">
             <button className={`icon-btn ${attachMenu ? "on" : ""}`} title={t("composer.attach")} disabled={!p.onPickFiles} onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => (p.onPickCloud ? setAttachMenu(!attachMenu) : p.onPickFiles?.())}><AttachIcon /></button>
+              onClick={() => (p.onPickCloud || p.onPoll ? setAttachMenu(!attachMenu) : p.onPickFiles?.())}><AttachIcon /></button>
             {attachMenu && (
               <div className="menu attach-menu" onMouseDown={(e) => e.stopPropagation()}>
                 <button className="menu-item" onClick={() => { setAttachMenu(false); p.onPickFiles?.(); }}>💻 {t("composer.attachComputer")}</button>
-                <button className="menu-item" onClick={() => { setAttachMenu(false); p.onPickCloud?.(); }}>☁️ {t("composer.attachCloud")}</button>
+                {p.onPickCloud && <button className="menu-item" onClick={() => { setAttachMenu(false); p.onPickCloud?.(); }}>☁️ {t("composer.attachCloud")}</button>}
+                {p.onPoll && <button className="menu-item" onClick={() => { setAttachMenu(false); p.onPoll?.(); }}>📊 {t("composer.poll")}</button>}
               </div>
             )}
           </span>

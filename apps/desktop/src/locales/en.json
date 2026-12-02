@@ -1207,6 +1207,7 @@
   "files.folderLinkHint": "Sent as a view-only link to the folder (shared as a folder in a Talk chat on this Nextcloud).",
   "composer.attachComputer": "Upload from this computer",
   "composer.attachCloud": "From Nextcloud Files",
+  "composer.poll": "Poll",
   "cloud.title": "Attach from Nextcloud",
   "cloud.root": "All files",
   "cloud.filter": "Filter",
