@@ -37,6 +37,7 @@ import { chatLinkText } from "./chatLinks";
 import { PinnedBar, PinnedDialog, usePinned } from "./Pinned";
 import { TranslationLine, useTranslation } from "./Translate";
 import { ReconnectButton } from "./Offline";
+import { phoneCanHold, setOnPhone } from "./phone";
 
 interface Props {
   conv: Conversation;
@@ -472,6 +473,10 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
                 <button className="menu-item" onClick={() => { setHeadMenu(false); setThreadId(null); setThreadsOpen(false); setPanel(true); }}>{conv.kind === "direct" ? t("chatView.menu.people") : t("chatView.menu.info")}</button>
                 {isLive && !conv.invitedBy && <button className="menu-item" onClick={() => { setHeadMenu(false); void copyLink(); }}>{t("chatView.menu.copyLink")}</button>}
                 {canCall && <button className="menu-item" onClick={() => { setHeadMenu(false); openCall(); }}>{t("talkcall.openInTalk")}</button>}
+                {currentSettings().phone.enabled && phoneCanHold(conv, org.protocol) && (() => {
+                  const on = (currentSettings().phone.picked ?? []).some((p) => p.id === conv.id);
+                  return <button className="menu-item" onClick={() => { setHeadMenu(false); setOnPhone(conv, !on); onNotice(t(on ? "devices.picked.removed" : "devices.picked.added", { name: conv.name })); }}>{t(on ? "devices.picked.remove" : "devices.picked.add")}</button>;
+                })()}
                 <div className="menu-sep" />
                 <div className="menu-title">{t("chatView.menu.notifications")}</div>
                 {(["all", "mentions", "mute"] as const).map((level) => (

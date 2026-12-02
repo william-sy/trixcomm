@@ -54,6 +54,11 @@ export interface PhoneSettings {
   contacts: boolean;
   /** Talk group conversations too (calling one joins its call). */
   rooms: boolean;
+  /** Chats you put on the phone yourself (chat ⋯ → Add to desk phone): always on it. The name is
+   * for the list in Settings; the phone gets the chat's current one. */
+  picked: { id: string; name: string }[];
+  /** Only the picked chats on the phone, not your contacts and recent chats too. */
+  onlyPicked: boolean;
   /** Only this account's people (and rooms) on the phone; null: every account. */
   bookAccount: string | null;
   /** A number called on the phone that isn't in its Contacts: looked up in this account (null: the first Nextcloud). */
@@ -212,7 +217,7 @@ const defaults: Settings = {
   wallpaperPicture: null,
   wallpaperFit: "fill",
   wallpaperFade: 40,
-  phone: { enabled: false, level: 30, dimLevel: 5, dimAfter: 30, offAfter: 60, ringtone: "trixcomm", ringVolume: 8, teamsKey: "both", ringLights: "blink", ringPattern: "S:120,H:120,M:120,T:120,-:300", contacts: true, rooms: false, bookAccount: null, dialAccount: null, dialPrefixes: [] },
+  phone: { enabled: false, level: 30, dimLevel: 5, dimAfter: 30, offAfter: 60, ringtone: "trixcomm", ringVolume: 8, teamsKey: "both", ringLights: "blink", ringPattern: "S:120,H:120,M:120,T:120,-:300", contacts: true, rooms: false, picked: [], onlyPicked: false, bookAccount: null, dialAccount: null, dialPrefixes: [] },
 };
 
 let current: Settings = defaults;

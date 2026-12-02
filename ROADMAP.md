@@ -111,7 +111,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        the apps your Nextcloud offers you (Office, Photos, Music, Deck, …: core/navigation/apps, with
        their names and icons) and opens the one you pick in the browser. Several Nextcloud accounts:
        per account
-7. [ ] S–M. Phone numbers (idea 2026-11-26): a contact's number as a tel: link (the computer's own
+7. [~] S–M. Phone numbers (idea 2026-11-26; tel: links on contact cards and, since 2026-12-02, numbers in messages done; dial-out waits for a test server with the SIP bridge): a contact's number as a tel: link (the computer's own
        way of calling: an iPhone through the Mac, Phone Link on Windows; done with Contacts); in a
        Talk call "Call a phone number" where the server has the SIP bridge with dial-out
        (sip-support-dialout, Talk 18+): the number is added and Talk dials it
@@ -134,10 +134,10 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        conversation link on the same Nextcloud, a card in Talk). No pick: it stays a #hashtag. Room
        links show as a pill with name and picture for chats you know. Only chats of the same
        platform are suggested
-11. [ ] M. Saved messages and "remind me about this": Save in a message's ⋯ menu, a Saved list;
+11. [-] M. (Skipped 2026-12-02: not needed for now.) Saved messages and "remind me about this": Save in a message's ⋯ menu, a Saved list;
        Matrix in your account data (syncs between your own devices), reminders by the app (like
        send later); Talk through its own reminder API (so Talk's other clients remind you too)
-12. [ ] M. Messages in an offline chat (idea 2026-11-24): an account whose server can't be
+12. [ ] M. (Later, 2026-12-02.) Messages in an offline chat (idea 2026-11-24): an account whose server can't be
        reached keeps its chat list (done in 1.7), but a Talk chat opened then is empty until the
        server is back. Show the messages kept in the local (encrypted) search index instead,
        marked as saved, until the server answers again
@@ -157,13 +157,13 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        Chat on Matrix for a Matrix id on the card; mail and phone links. Teams (asked the same day):
        your Nextcloud Teams with what's shared with them (core teams API, NC 29+) and their members.
        Later: editing cards, pictures from the cards, managing teams
-15. [ ] M–L. Chat beside the call (idea 2026-11-23, like Teams' meeting chat): 💬 in the call's
+15. [-] M–L. (Parked 2026-12-02: a call in its own window leaves the chat free in the main one.) Chat beside the call (idea 2026-11-23, like Teams' meeting chat): 💬 in the call's
        header opens the conversation's chat as a panel on the right (the stage narrows; its own
        window grows if there's room), with an unread count while closed; docked and in its own
        window. Messages already reach every webview (trix://messages); the work is moving sending,
        editing and reactions out of App.tsx (`act`) into a hook both windows use, then ChatView and
        Composer as they are. Files by drag and drop can follow. Talk calls only for now
-16. [~] M. Desk phone and headset buttons (idea 2026-11-26, a Yealink MP45 arriving; the MP45 done
+16. [~] M. Desk phone and headset buttons (2026-12-02: your own list of chats on the phone, chat ⋯ → Add to desk phone; speed dial 1–9 left out for now) (idea 2026-11-26, a Yealink MP45 arriving; the MP45 done
        2026-11-29 with the yealink-mp45 crate, Settings → External devices; to be tested on the
        desk; other headsets still open): answer, hang
        up and mute from the device, its mute and ring lights in step with the call. Check first what
@@ -201,7 +201,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        buttons, a third have a tooltip now); the message list as a list, new messages announced;
        arrow keys through messages, F6 between panes; focus kept in dialogs and given back after;
        tested with VoiceOver (and NVDA on Windows if possible)
-20. [ ] L. Matrix 1:1 calls in their own window (signalling lives in the main window; needs a
+20. [ ] L. (When someone asks: Talk is used most.) Matrix 1:1 calls in their own window (signalling lives in the main window; needs a
        hand-over, as Talk calls have)
 21. [ ] L. Tabs in chats: Matrix room widgets (a website, a shared notepad, a dashboard) as tabs that
        sync with Element, "Add website tab"; for Talk a linked note or a Nextcloud Deck board
@@ -212,7 +212,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        work for everyone. L for the first game with its frame, each next one smaller
 23. [ ] S per language. More languages: quick to translate, but each needs someone who speaks it to
        check the result
-24. [ ] M–L / XL. SIP calls (idea 2026-11-26): a SIP account as its own connector (calls only),
+24. [ ] M–L / XL. (Waits for a test server.) SIP calls (idea 2026-11-26): a SIP account as its own connector (calls only),
        so it works whether the Nextcloud has a phone app or not. SIP over WebSocket with the
        WebRTC call screen the app has (M–L; only phone systems that offer it: Asterisk, FreeSWITCH,
        some hosted ones), or a native SIP stack for any provider (XL: its own audio, echo

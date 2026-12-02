@@ -159,18 +159,29 @@ function SoundRow() {
   );
 }
 
-/** What's in the phone book: Talk rooms too, and every account or one. */
+/** What's in the phone book: the chats you picked, Talk rooms too, and every account or one. */
 function BookOptions({ p, setPhone }: { p: PhoneSettings; setPhone: (patch: Partial<PhoneSettings>) => void }) {
   const orgs = useOrgs();
+  const picked = p.picked ?? [];
   return (
     <>
-      <Toggle label={t("devices.rooms")} hint={t("devices.roomsHint")} checked={p.rooms} onChange={(rooms) => setPhone({ rooms })} />
+      <Row label={t("devices.picked")} hint={t("devices.pickedHint")}>
+        {picked.length ? (
+          <ul className="phone-picked">
+            {picked.map((c) => (
+              <li key={c.id}><span>{c.name}</span><button className="icon-btn small" title={t("devices.picked.remove")} aria-label={t("devices.picked.remove")} onClick={() => setPhone({ picked: picked.filter((x) => x.id !== c.id) })}>✕</button></li>
+            ))}
+          </ul>
+        ) : <span className="hint">{t("devices.picked.none")}</span>}
+      </Row>
+      <Toggle label={t("devices.onlyPicked")} hint={t("devices.onlyPickedHint")} checked={!!p.onlyPicked} onChange={(onlyPicked) => setPhone({ onlyPicked })} />
+      {!p.onlyPicked && <><Toggle label={t("devices.rooms")} hint={t("devices.roomsHint")} checked={p.rooms} onChange={(rooms) => setPhone({ rooms })} />
       <Row label={t("devices.bookAccount")} hint={t("devices.bookAccountHint")}>
         <select value={p.bookAccount && orgs.some((o) => o.id === p.bookAccount) ? p.bookAccount : ""} onChange={(e) => setPhone({ bookAccount: e.target.value || null })}>
           <option value="">{t("devices.bookAccount.all")}</option>
           {orgs.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.displayName})</option>)}
         </select>
-      </Row>
+      </Row></>}
     </>
   );
 }

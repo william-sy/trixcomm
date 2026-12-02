@@ -199,7 +199,7 @@ export async function buildPhoneBook(convs: Conversation[], orgs: Org[]): Promis
     const c = dm(account, user);
     return c?.avatar ? { account, media: c.avatar } : undefined;
   };
-  const only = currentSettings().phone.bookAccount;
+  const { bookAccount: only, picked = [], onlyPicked = false } = currentSettings().phone;
   const out: BookEntry[] = [];
   const seen = new Set<string>();
   const add = (e: BookEntry) => {
@@ -208,7 +208,20 @@ export async function buildPhoneBook(convs: Conversation[], orgs: Org[]): Promis
     seen.add(key);
     out.push(e);
   };
-  for (const org of orgs.filter((o) => o.protocol === "talk")) {
+  const protocolOf = (account: string) => orgs.find((o) => o.id === account)?.protocol ?? "";
+  // The chats you picked: always on the phone (whatever the account filter), and with "only the
+  // ones I pick" the only ones.
+  const pickedIds = new Set(picked.map((p) => p.id));
+  for (const c of convs.filter((c) => pickedIds.has(c.id))) {
+    if (c.kind === "direct" && c.dmUser) {
+      out.push({ name: c.name, number: extension(protocolOf(c.orgId), `${c.orgId}|${c.dmUser}`), account: c.orgId, user: c.dmUser, photo: c.avatar ? { account: c.orgId, media: c.avatar } : undefined });
+      seen.add(`${c.orgId}|${c.dmUser}`);
+    } else if (protocolOf(c.orgId) === "talk") {
+      out.push({ name: c.name, number: extension("room", c.id), account: c.orgId, conversation: c.id, photo: c.avatar ? { account: c.orgId, media: c.avatar } : undefined });
+      seen.add(`${c.orgId}|${c.id}`);
+    }
+  }
+  for (const org of orgs.filter((o) => !onlyPicked && o.protocol === "talk")) {
     for (const c of await contactsOf(org.id)) {
       const number = phoneOf(c);
       if (!number || !digits(number)) continue;
@@ -217,16 +230,15 @@ export async function buildPhoneBook(convs: Conversation[], orgs: Org[]): Promis
     }
   }
   const direct = convs
-    .filter((c) => c.kind === "direct" && c.dmUser && !c.archived && !c.invitedBy)
+    .filter((c) => !onlyPicked && c.kind === "direct" && c.dmUser && !c.archived && !c.invitedBy)
     .sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.sortKey - a.sortKey)
     .slice(0, 60);
-  const protocolOf = (account: string) => orgs.find((o) => o.id === account)?.protocol ?? "";
   for (const c of direct) {
     add({ name: c.name, number: extension(protocolOf(c.orgId), `${c.orgId}|${c.dmUser}`), account: c.orgId, user: c.dmUser!, photo: c.avatar ? { account: c.orgId, media: c.avatar } : undefined });
   }
   // Talk's group conversations: calling one joins (or starts) its call. Matrix rooms have no group
   // calls in Trixcomm.
-  if (currentSettings().phone.rooms) {
+  if (currentSettings().phone.rooms && !onlyPicked) {
     const rooms = convs
       .filter((c) => c.kind !== "direct" && protocolOf(c.orgId) === "talk" && !c.archived && !c.invitedBy)
       .sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.sortKey - a.sortKey)
@@ -243,6 +255,16 @@ export async function buildPhoneBook(convs: Conversation[], orgs: Org[]): Promis
     if (networks.size > 1) e.name = `${e.name} · ${label[protocolOf(e.account)] ?? ""}`.trim();
   }
   return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200);
+}
+
+/** Can this chat go on the desk phone? 1:1 chats, and Talk group conversations (calling joins). */
+export const phoneCanHold = (conv: Conversation, protocol: string) => (conv.kind === "direct" && !!conv.dmUser) || protocol === "talk";
+
+/** Puts a chat on the desk phone, or takes it off (chat ⋯ menu, Settings → External devices). */
+export function setOnPhone(conv: { id: string; name: string }, on: boolean) {
+  const phone = currentSettings().phone;
+  const picked = (phone.picked ?? []).filter((p) => p.id !== conv.id);
+  updateSettings({ phone: { ...phone, picked: on ? [...picked, { id: conv.id, name: conv.name }] : picked } });
 }
 
 /** The phone book onto the phone (the host uploads only what changed). */

@@ -152,7 +152,7 @@ export function App() {
   usePhoneForMatrixCalls(calls, state.convs);
   const phoneStatus = usePhoneStatus();
   const phoneBookKey = settings.phone.enabled && settings.phone.contacts && phoneStatus?.connected
-    ? JSON.stringify([state.orgs.map((o) => o.id), settings.phone.rooms, settings.phone.bookAccount,
+    ? JSON.stringify([state.orgs.map((o) => o.id), settings.phone.rooms, settings.phone.bookAccount, settings.phone.picked, settings.phone.onlyPicked,
       state.convs.filter((c) => settings.phone.rooms || c.kind === "direct").map((c) => [c.id, c.name, c.avatar, c.favourite])])
     : null;
   useEffect(() => {
