@@ -1201,7 +1201,7 @@
   "gallery.count": "{n} van {total}",
   "gallery.previous": "Vorige (←)",
   "gallery.next": "Volgende (→)",
-  "gallery.cantPlay": "Deze video kan hier niet worden afgespeeld.",
+  "gallery.cantShow": "Dit bestand kan hier niet worden getoond.",
   "files.more": "Meer",
   "files.dropHere": "Loslaten om te uploaden naar {folder}",
   "files.sendTitle": "Naar een chat sturen",

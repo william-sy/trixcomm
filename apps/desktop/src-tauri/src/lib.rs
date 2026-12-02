@@ -1165,6 +1165,8 @@ fn serve_picked(token: &str, range: Option<&str>) -> tauri::http::Response<Vec<u
         .header(header::CONTENT_TYPE, mime)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}"))
+        // The Files viewer reads a text file with fetch(); only the app's own windows reach this.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(buf)
         .unwrap()
 }

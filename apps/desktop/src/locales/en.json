@@ -1201,7 +1201,7 @@
   "gallery.count": "{n} of {total}",
   "gallery.previous": "Previous (←)",
   "gallery.next": "Next (→)",
-  "gallery.cantPlay": "This video can't be played here.",
+  "gallery.cantShow": "This file can't be shown here.",
   "files.more": "More",
   "files.dropHere": "Drop to upload to {folder}",
   "files.sendTitle": "Send to a chat",

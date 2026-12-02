@@ -1598,6 +1598,13 @@ a.link-warn::after { content: " ⚠"; }
 .gallery-nav.next { right: 12px; }
 .gallery-message { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #fff; }
 .gallery-message .btn { color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+/* PDFs and text files: a page in the middle; sound: its name and a player. */
+.gallery-doc { width: min(960px, 100%); height: 100%; border: 0; border-radius: 4px; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.gallery-text { overflow: auto; padding: 24px 32px; background: var(--bg-main); color: var(--text); }
+.gallery-text pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; }
+.gallery-audio { display: flex; flex-direction: column; align-items: center; gap: 14px; color: #fff; }
+.gallery-audio-icon { font-size: 72px; }
+.gallery-audio audio { width: min(420px, 80vw); }
 .lightbox.gallery .spinner { border-color: rgba(255, 255, 255, 0.25); border-top-color: #fff; }
 .files-drop { position: absolute; inset: 60px 16px 16px; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 16px; font-weight: 600; pointer-events: none; }
 @media (max-width: 760px) {

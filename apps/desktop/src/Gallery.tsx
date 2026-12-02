@@ -1,16 +1,25 @@
 import { useEffect, useState } from "react";
 import { backend, mediaUrl, pickedUrl } from "./backend";
+import { RichText } from "./RichText";
 import { t } from "./i18n";
 import type { CloudFile } from "./types";
 import { useEscape } from "./hooks";
 
-// Pictures and videos from Nextcloud Files in the app's own viewer, with ‹ › (and the arrow
-// keys) through the others in the list they were opened from.
+// Pictures, videos, PDFs, sound and text files from Nextcloud Files in the app's own viewer, with
+// ‹ › (and the arrow keys) through the others in the list they were opened from.
 
-export const isPicture = (f: CloudFile) => !f.dir && /^image\/(jpeg|png|gif|webp|heic|heif|bmp|tiff|avif)$/.test(f.mime ?? "");
+const ext = (f: CloudFile) => f.name.toLowerCase().split(".").pop() ?? "";
+export const isPicture = (f: CloudFile) => !f.dir && (/^image\/(jpeg|png|gif|webp|heic|heif|bmp|tiff|avif|jxl)$/.test(f.mime ?? "") || ext(f) === "jxl");
 export const isVideo = (f: CloudFile) => !f.dir && /^video\//.test(f.mime ?? "");
-/** Shown in the gallery rather than opened in Nextcloud. */
-export const inGallery = (f: CloudFile) => isPicture(f) || isVideo(f);
+const isPdf = (f: CloudFile) => !f.dir && (f.mime === "application/pdf" || ext(f) === "pdf");
+const isAudio = (f: CloudFile) => !f.dir && (/^audio\//.test(f.mime ?? "") || ["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"].includes(ext(f)));
+const isMarkdown = (f: CloudFile) => !f.dir && (f.mime === "text/markdown" || ["md", "markdown"].includes(ext(f)));
+/** Text up to this size is shown; a bigger log opens on the computer. */
+const TEXT_MAX = 2_000_000;
+const isText = (f: CloudFile) => !f.dir && f.size <= TEXT_MAX && (isMarkdown(f) || f.mime === "text/plain"
+  || ["txt", "log", "csv", "json", "xml", "yaml", "yml", "ini", "conf"].includes(ext(f)));
+/** Shown in the viewer rather than opened in Nextcloud. */
+export const inGallery = (f: CloudFile) => isPicture(f) || isVideo(f) || isPdf(f) || isAudio(f) || isText(f);
 
 const media = (f: CloudFile) => `file:${f.fileId ?? ""}:${f.path}`;
 
@@ -55,38 +64,89 @@ export function Gallery({ account, files, start, onClose, onDownload, onOpenLoca
         <button className="icon-btn" title={t("common.closeEsc")} onClick={onClose}>✕</button>
       </div>
       {index > 0 && <button className="gallery-nav prev" title={t("gallery.previous")} onClick={(e) => { e.stopPropagation(); step(-1); }}>‹</button>}
-      {isPicture(f) ? <Picture key={f.path} account={account} file={f} /> : <Video key={f.path} account={account} file={f} onOpenLocal={() => onOpenLocal(f)} />}
+      <Viewer key={f.path} account={account} file={f} onOpenLocal={() => onOpenLocal(f)} />
       {index < files.length - 1 && <button className="gallery-nav next" title={t("gallery.next")} onClick={(e) => { e.stopPropagation(); step(1); }}>›</button>}
     </div>
   );
 }
 
-/** Nextcloud's large preview (quick, and HEIC or TIFF become something any system shows); the original if there's none, and for GIFs (which move). */
-function Picture({ account, file }: { account: string; file: CloudFile }) {
-  const [original, setOriginal] = useState(file.mime === "image/gif");
+/** The right viewer for the file. */
+function Viewer({ account, file, onOpenLocal }: { account: string; file: CloudFile; onOpenLocal: () => void }) {
+  if (isPicture(file)) return <Picture account={account} file={file} onOpenLocal={onOpenLocal} />;
+  return <Downloaded account={account} file={file} onOpenLocal={onOpenLocal} />;
+}
+
+/** Can't be shown here: open it on the computer instead. */
+function CantShow({ onOpenLocal }: { onOpenLocal: () => void }) {
   return (
-    <img src={original ? mediaUrl(account, media(file)) : mediaUrl(account, media(file), 2048)} alt={file.name}
-      onClick={(e) => e.stopPropagation()} onError={() => !original && setOriginal(true)} />
+    <div className="gallery-message" onClick={(e) => e.stopPropagation()}>
+      <p>{t("gallery.cantShow")}</p>
+      <button className="btn small" onClick={onOpenLocal}>{t("files.openLocal")}</button>
+    </div>
   );
 }
 
-/** Downloaded once to the app's cache and played from there (the player asks for many parts). */
-function Video({ account, file, onOpenLocal }: { account: string; file: CloudFile; onOpenLocal: () => void }) {
+/**
+ * Nextcloud's large preview (quick, and HEIC or TIFF become something any system shows); the
+ * original if there's none, and for GIFs (which move). JPEG XL: macOS shows it, Windows may not.
+ */
+function Picture({ account, file, onOpenLocal }: { account: string; file: CloudFile; onOpenLocal: () => void }) {
+  const [original, setOriginal] = useState(file.mime === "image/gif");
+  const [failed, setFailed] = useState(false);
+  if (failed) return <CantShow onOpenLocal={onOpenLocal} />;
+  return (
+    <img src={original ? mediaUrl(account, media(file)) : mediaUrl(account, media(file), 2048)} alt={file.name}
+      onClick={(e) => e.stopPropagation()} onError={() => (original ? setFailed(true) : setOriginal(true))} />
+  );
+}
+
+/**
+ * Videos, PDFs, sound and text: downloaded once to the app's cache and shown from there (players
+ * ask for many parts; the PDF viewer and text need the whole file).
+ */
+function Downloaded({ account, file, onOpenLocal }: { account: string; file: CloudFile; onOpenLocal: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    backend.cloudViewFile(account, file.path).then((token) => live && setSrc(pickedUrl(token)), (e) => live && setFailed(String(e)));
+    backend.cloudViewFile(account, file.path).then((token) => live && setSrc(pickedUrl(token)), () => live && setFailed(true));
     return () => { live = false; };
   }, [account, file.path]);
-  if (failed) {
+  if (failed) return <CantShow onOpenLocal={onOpenLocal} />;
+  if (!src) return <div className="spinner" aria-label={t("common.loading")} />;
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  if (isVideo(file)) return <video src={src} controls autoPlay onClick={stop} onError={() => setFailed(true)} />;
+  if (isAudio(file)) {
     return (
-      <div className="gallery-message" onClick={(e) => e.stopPropagation()}>
-        <p>{t("gallery.cantPlay")}</p>
-        <button className="btn small" onClick={onOpenLocal}>{t("files.openLocal")}</button>
+      <div className="gallery-audio" onClick={stop}>
+        <span className="gallery-audio-icon" aria-hidden>🎵</span>
+        <b>{file.name}</b>
+        <audio src={src} controls autoPlay onError={() => setFailed(true)} />
       </div>
     );
   }
-  if (!src) return <div className="spinner" aria-label={t("common.loading")} />;
-  return <video src={src} controls autoPlay onClick={(e) => e.stopPropagation()} onError={() => setFailed("unsupported")} />;
+  if (isPdf(file)) return <iframe className="gallery-doc" src={src} title={file.name} onClick={stop} />;
+  return <TextFile src={src} markdown={isMarkdown(file)} account={account} onFailed={() => setFailed(true)} />;
+}
+
+/** A text file as it is, or Markdown formatted (as a note's preview). */
+function TextFile({ src, markdown, account, onFailed }: { src: string; markdown: boolean; account: string; onFailed: () => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(src).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then(async (body) => {
+        const formatted = markdown ? await backend.renderMarkdown(body).catch(() => null) : null;
+        if (live) { setText(body); setHtml(formatted); }
+      })
+      .catch(() => live && onFailed());
+    return () => { live = false; };
+  }, [src, markdown]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (text === null) return <div className="spinner" aria-label={t("common.loading")} />;
+  return (
+    <div className="gallery-doc gallery-text" onClick={(e) => e.stopPropagation()}>
+      {markdown ? <div className="note-preview"><RichText body={text} html={html ?? undefined} account={account} /></div> : <pre>{text}</pre>}
+    </div>
+  );
 }
