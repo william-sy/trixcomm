@@ -1,5 +1,47 @@
 # Release notes
 
+## 1.9.3 (unreleased)
+
+### New
+- **Files, much more of it:**
+  - **Views:** list, small or large icons, a tree that opens folders in place, and a **map**
+    of what takes the space: every file and folder as a block sized by how much it takes,
+    coloured by kind, with the folder's total per kind. Folders show their size in the list,
+    and the bar at the bottom shows how much of your storage is used.
+  - **Share** (right-click → Share…): with people, groups, Nextcloud Teams or an email
+    address, view or edit; links with a password and an end date. See and change everything
+    that's shared on a file or folder.
+  - **Shared with me:** what others shared with you, with who it's from.
+  - **Versions** (right-click → Versions…): restore an earlier version of a file; the current
+    one is kept as a version.
+  - **Deleted files:** restore what was deleted, delete it for good, or empty the bin.
+  - **More opens in Trixcomm:** PDFs, text and Markdown files, sound (mp3, wav, …) and
+    JPEG XL, with ‹ › through the folder.
+  - **Type or paste a path**, as in Windows Explorer: click beside the folders above the list,
+    or press Ctrl+L (⌘L). A link from Nextcloud's own Files works too.
+- **Search by sender:** `from:anna deploy` finds Anna's messages about deploying;
+  `from:"Anna de Vries"` for a full name, `from:me` for your own (in Dutch `van:` and
+  `van:mij`). On its own, `from:anna` lists Anna's messages. Works in the search across all
+  chats and in the search inside a chat.
+- **Pictures in a chat:** ‹ › and the arrow keys go through the rest of a set sent together,
+  and on through the chat's other pictures.
+- **A sound when someone joins or leaves a call:** a soft rising or falling tone in Talk group
+  calls (Settings → Audio & video; on by default).
+- **Phone numbers in messages** are links: a click calls through the computer (an iPhone
+  through the Mac, Phone Link on Windows).
+- **Polls** can be started from the 📎 menu next to the message box, not only by typing /poll.
+- **Desk phone: your own list.** In a chat, ⋯ → *Add to desk phone*. People you add are
+  always on the phone; *Only my own list* (Settings → External devices) leaves the others off.
+
+### Fixed
+- After editing a message with ↑, leaving the chat and coming back no longer opens the
+  message for editing again.
+
+### Security
+- A content security policy: only Trixcomm's own code can run in its windows.
+- DOMPurify, which cleans formatted messages before they're shown, updated to fix known
+  ways around it.
+
 ## 1.9.2 (2026-11-30)
 
 ### New

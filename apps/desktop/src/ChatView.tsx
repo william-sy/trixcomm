@@ -163,6 +163,10 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
     if (last && !last.local && !last.media && !last.poll && !last.deleted) setQuickEdit({ id: last.id, n: Date.now() });
   };
   const editNow = (m: Message) => (quickEdit?.id === m.id ? quickEdit.n : undefined);
+  // A request is used once: the message opened its editor (or another chat is shown). Kept, it
+  // opened the editor again whenever the message was drawn anew, e.g. coming back to the chat.
+  const editTaken = () => setQuickEdit(null);
+  useEffect(() => setQuickEdit(null), [conv.id]);
 
   const [hasMore, setHasMore] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -573,7 +577,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             return (
               <Fragment key={m.id}>
               {newDay(prev, m) && <div className="day-divider"><span>{dayLabel(m.ts!)}</span></div>}
-              <MessageItem m={m} editNow={editNow(m)} account={conv.orgId} conversation={conv.id} grouped={grouped} lastInRun={!runContinues} quoted={m.replyTo ? byId.get(m.replyTo) ?? null : undefined}
+              <MessageItem m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={grouped} lastInRun={!runContinues} quoted={m.replyTo ? byId.get(m.replyTo) ?? null : undefined}
                 thread={replies.get(m.id)} onReply={m.local ? undefined : () => setReplyTo(m)} onThread={m.local ? undefined : () => openThread(m.id)} media={mediaUi.actions} {...localActions(m)} tick={tickOf(gallery[gallery.length - 1]!)}
                 query={q || undefined} current={currentHit?.id === m.id} postMode={posts}
                 {...(gallery.length > 1 ? {
@@ -640,7 +644,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             {threadRoot ? <MessageItem m={threadRoot} account={conv.orgId} conversation={conv.id} grouped={false} media={mediaUi.actions} {...messageActions(threadRoot)} /> : <p className="empty">{t("chatView.threadRootMissing")}</p>}
             <div className="thread-divider">{t("chatView.threadReplies", { count: replies.get(threadId)?.length ?? 0 })}</div>
             {(replies.get(threadId) ?? []).map((m, i, all) => (
-              <MessageItem key={m.id} m={m} editNow={editNow(m)} account={conv.orgId} conversation={conv.id} grouped={i > 0 && all[i - 1]!.sender === m.sender} media={mediaUi.actions} {...localActions(m)} tick={tickOf(m)} />
+              <MessageItem key={m.id} m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={i > 0 && all[i - 1]!.sender === m.sender} media={mediaUi.actions} {...localActions(m)} tick={tickOf(m)} />
             ))}
           </div>
           <Composer key={threadId} initial={draftOf(draftKey(conv.id, threadId))} onDraft={(text) => keepDraft(draftKey(conv.id, threadId), text)} onEditLast={() => editLast(replies.get(threadId) ?? [])} placeholder={t("composer.threadPlaceholder")} onSend={(m) => send({ ...m, threadRoot: threadId })} onNotice={onNotice} getMembers={getMembers} chats={chatLinks}
@@ -783,6 +787,8 @@ interface ItemProps {
   m: Message;
   /** A new value opens this message's editor (Arrow Up in the message box right after sending). */
   editNow?: number;
+  /** The editor opened for `editNow`: the request is done. */
+  onEditTaken?: () => void;
   account: string;
   grouped: boolean;
   /** Last of a block from one sender (channels show "Reply" once per block). */
@@ -834,7 +840,7 @@ function ScheduledItem({ message, account, onEdit }: { message: ScheduledMessage
   );
 }
 
-function MessageItem({ m, editNow, account, conversation, grouped, lastInRun = true, quoted, thread, onReply, onThread, onReact, onEdit, onDelete, onForward, onPin, pinned, gallery, media, onStatus, query, current, postMode, tick, onRetry, onDiscard }: ItemProps) {
+function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, lastInRun = true, quoted, thread, onReply, onThread, onReact, onEdit, onDelete, onForward, onPin, pinned, gallery, media, onStatus, query, current, postMode, tick, onRetry, onDiscard }: ItemProps) {
   const keyHelp = useContext(KeyHelpContext)(account);
   const visual = m.media?.kind === "image" || m.media?.kind === "sticker";
   const previewUrl = useMemo(() => (m.deleted || m.media || m.poll ? undefined : previewLink(m.body, m.html)), [m.deleted, m.media, m.poll, m.body, m.html]);
@@ -884,6 +890,7 @@ function MessageItem({ m, editNow, account, conversation, grouped, lastInRun = t
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setDraft(m.body);
     setEditing(true);
+    onEditTaken?.();
   }, [editNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // The editor opens with the cursor at the end, where a typo just sent usually is.
   const editBox = useRef<HTMLTextAreaElement>(null);
