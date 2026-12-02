@@ -23,7 +23,35 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'wasm-unsafe-eval'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: trixmedia: http://trixmedia.localhost https:",
+        "media-src": "'self' blob: mediastream: trixmedia: http://trixmedia.localhost",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost trixmedia: http://trixmedia.localhost https: wss:",
+        "worker-src": "'self' blob:",
+        "frame-src": "trixmedia: http://trixmedia.localhost",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'none'"
+      },
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: trixmedia: http://trixmedia.localhost https:",
+        "media-src": "'self' blob: mediastream: trixmedia: http://trixmedia.localhost",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost trixmedia: http://trixmedia.localhost https: wss: ws://localhost:5173 http://localhost:5173",
+        "worker-src": "'self' blob:",
+        "frame-src": "trixmedia: http://trixmedia.localhost",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'none'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

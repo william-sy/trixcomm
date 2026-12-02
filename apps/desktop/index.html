@@ -14,15 +14,7 @@
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      // In the app's language (Settings), else the system's; React replaces it when it renders.
-      if (location.hash.startsWith("#talk-call=")) {
-        var lang = "system";
-        try { lang = JSON.parse(localStorage.getItem("ms_trix.settings") || "{}").language || "system"; } catch (e) {}
-        if (lang === "system") lang = navigator.language;
-        document.getElementById("root").innerHTML = '<div class="boot-call"><i></i><span>' + (/^nl/.test(lang) ? "Gesprek starten…" : "Starting the call…") + "</span></div>";
-      }
-    </script>
+    <script type="module" src="/src/boot.ts"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
