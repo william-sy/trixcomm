@@ -323,7 +323,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
         <button className={`files-nav-item ${section === "files" && !searching ? "active" : ""}`} onClick={() => setPath(path)}>📁 {t("files.myFiles")}</button>
         <button className={`files-nav-item ${section === "recent" && !searching ? "active" : ""}`} onClick={() => goTo({ account, section: "recent", path, query: "" })}>🕘 {t("files.recent")}</button>
         <button className={`files-nav-item ${section === "shared" && !searching ? "active" : ""}`} onClick={() => goTo({ account, section: "shared", path, query: "" })}>👥 {t("files.sharedWithMe")}</button>
-        <button className={`files-nav-item ${trash ? "active" : ""}`} onClick={() => goTo({ account, section: "trash", path, query: "" })}>🗑️ {t("files.deleted")}</button>
+        <button className={`files-nav-item ${trash ? "active" : ""}`} onClick={() => goTo({ account, section: "trash", path, query: "" })}>🗑️ {t("files.trash")}</button>
       </nav>
       <section className={`files-main ${dropping ? "dropping" : ""}`}>
         <header className="files-head">
@@ -334,7 +334,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           {searching ? <h2>{t("files.results", { query: query.trim() })}</h2>
             : section === "recent" ? <h2>{t("files.recent")}</h2>
             : section === "shared" ? <h2>{t("files.sharedWithMe")}</h2>
-            : section === "trash" ? <h2>{t("files.deleted")}</h2>
+            : section === "trash" ? <h2>{t("files.trash")}</h2>
             : (
               <PathBar path={path} onGo={setPath} />
             )}

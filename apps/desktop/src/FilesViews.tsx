@@ -42,7 +42,7 @@ export function IconGrid({ files, large, actions, highlight }: { files: CloudFil
       {files.map((f) => (
         <button key={f.path} role="listitem" data-path={f.path} className={`files-tile ${highlight === f.path ? "highlight" : ""}`}
           title={`${f.name}\n${formatSize(f.size)}${actions.modified(f) ? ` · ${actions.modified(f)}` : ""}`}
-          onDoubleClick={() => actions.open(f)} onKeyDown={(e) => e.key === "Enter" && actions.open(f)}
+          onClick={() => actions.open(f)}
           onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
           <span className="files-tile-pic">{actions.thumb(f, large ? 256 : 96)}</span>
           <span className="files-tile-name">{f.name}</span>

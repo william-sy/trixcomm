@@ -1152,7 +1152,7 @@
   "files.account": "Account",
   "files.myFiles": "My files",
   "files.sharedWithMe": "Shared with me",
-  "files.deleted": "Deleted files",
+  "files.trash": "Deleted files",
   "files.noShared": "Nothing has been shared with you yet.",
   "files.sharedBy": "from {name}",
   "files.share": "Share…",

@@ -1152,7 +1152,7 @@
   "files.account": "Account",
   "files.myFiles": "Mijn bestanden",
   "files.sharedWithMe": "Gedeeld met mij",
-  "files.deleted": "Verwijderde bestanden",
+  "files.trash": "Verwijderde bestanden",
   "files.noShared": "Er is nog niets met je gedeeld.",
   "files.sharedBy": "van {name}",
   "files.share": "Delen…",
