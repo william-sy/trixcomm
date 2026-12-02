@@ -83,18 +83,45 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
   );
 }
 
-export function Lightbox({ media, account, onClose, onNotice }: { media: Media; account: string; onClose: () => void; onNotice: (m: string) => void }) {
+/**
+ * A picture full size, with ‹ › (and the arrow keys) through the other pictures of the chat: the
+ * rest of a set sent together, and the ones before and after it.
+ */
+export function Lightbox({ media, account, onClose, onNotice, pictures = [] }: {
+  media: Media; account: string; onClose: () => void; onNotice: (m: string) => void;
+  /** The chat's pictures in order (this one among them); without them only this one is shown. */
+  pictures?: Media[];
+}) {
   useEscape(onClose);
+  const list = pictures.some((p) => p.id === media.id) ? pictures : [media];
+  const [index, setIndex] = useState(() => Math.max(0, list.findIndex((p) => p.id === media.id)));
+  const shown = list[Math.min(index, list.length - 1)] ?? media;
+  const step = (by: number) => setIndex((i) => Math.max(0, Math.min(list.length - 1, i + by)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The neighbours load while this one is looked at.
+  useEffect(() => {
+    for (const n of [list[index + 1], list[index - 1]]) if (n) new Image().src = mediaUrl(account, n.id) ?? "";
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="lightbox" onClick={onClose}>
+    <div className="lightbox gallery" onClick={onClose}>
       <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
-        <span className="lightbox-name">{media.name}</span>
-        <button className="btn small" onClick={() => save(account, media, onNotice)}>{t("media.saveAs")}</button>
-        <button className="btn small" onClick={() => backend.openMedia(account, media.id, media.name).catch((e) => onNotice(String(e)))}>{t("media.openInApp")}</button>
+        <span className="lightbox-name">{shown.name}</span>
+        {list.length > 1 && <span className="gallery-count">{t("gallery.count", { n: index + 1, total: list.length })}</span>}
+        <button className="btn small" onClick={() => save(account, shown, onNotice)}>{t("media.saveAs")}</button>
+        <button className="btn small" onClick={() => backend.openMedia(account, shown.id, shown.name).catch((e) => onNotice(String(e)))}>{t("media.openInApp")}</button>
         <button className="icon-btn" title={t("common.closeEsc")} onClick={onClose}>✕</button>
       </div>
-      <img src={mediaUrl(account, media.id)} alt={media.name} onClick={(e) => e.stopPropagation()} />
+      {index > 0 && <button className="gallery-nav prev" title={t("gallery.previous")} onClick={(e) => { e.stopPropagation(); step(-1); }}>‹</button>}
+      <img key={shown.id} src={mediaUrl(account, shown.id)} alt={shown.name} onClick={(e) => e.stopPropagation()} />
+      {index < list.length - 1 && <button className="gallery-nav next" title={t("gallery.next")} onClick={(e) => { e.stopPropagation(); step(1); }}>›</button>}
     </div>
   );
 }

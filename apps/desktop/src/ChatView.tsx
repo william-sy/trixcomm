@@ -656,7 +656,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
       {pinsOpen && <PinnedDialog pinned={pinned} account={conv.orgId} canPin={!!conv.canPin} onGoTo={(m) => goTo(m.id)} onUnpin={(m) => void setPin(m, false)} onClose={() => setPinsOpen(false)} />}
       {forwarding && <ForwardDialog message={forwarding} from={conv.id} convs={allConvs} onClose={() => setForwarding(null)}
         onDone={(name) => { setForwarding(null); onNotice(t("forward.done", { name })); }} />}
-      {mediaUi.viewing && <Lightbox media={mediaUi.viewing} account={conv.orgId} onClose={() => mediaUi.setViewing(null)} onNotice={onNotice} />}
+      {mediaUi.viewing && <Lightbox media={mediaUi.viewing} account={conv.orgId} onClose={() => mediaUi.setViewing(null)} onNotice={onNotice}
+        pictures={messages.flatMap((m) => (m.media && m.media.kind === "image" ? [m.media] : []))} />}
       {mediaUi.menu && (
         <MediaMenu {...mediaUi.menu} account={conv.orgId} onView={() => mediaUi.setViewing(mediaUi.menu!.media)} onClose={() => mediaUi.setMenu(null)} onNotice={onNotice} />
       )}
