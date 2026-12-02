@@ -1732,6 +1732,12 @@ impl ProtocolAdapter for TalkAdapter {
         Ok(files)
     }
 
+    async fn cloud_quota(&self) -> Result<CloudQuota> {
+        let xml = self.dav("PROPFIND", &format!("{}/", self.files_root().await), "0", dav::PROPFIND_QUOTA.into()).await?;
+        let r = dav::multistatus(&xml).into_iter().next().ok_or_else(|| err("no answer about storage"))?;
+        Ok(dav::quota(&r.props))
+    }
+
     async fn cloud_recent(&self) -> Result<Vec<CloudFile>> {
         let since = now() / 1000 - 30 * 86_400;
         let query = dav::files_search(&self.dav_user().await, dav::FileQuery::Recent { since });

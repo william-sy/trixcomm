@@ -469,6 +469,10 @@ pub trait ProtocolAdapter: Send + Sync {
     async fn cloud_link(&self, _path: &str) -> Result<String> {
         Err(AdapterError::Unsupported("files"))
     }
+    /// How much storage is used and left.
+    async fn cloud_quota(&self) -> Result<CloudQuota> {
+        Err(AdapterError::Unsupported("files"))
+    }
     /// Files changed recently (the last month), newest first.
     async fn cloud_recent(&self) -> Result<Vec<CloudFile>> {
         Err(AdapterError::Unsupported("files"))

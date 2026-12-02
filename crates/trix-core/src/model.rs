@@ -758,6 +758,14 @@ pub struct ServerAction {
     pub primary: bool,
 }
 
+/// How much of the account's cloud storage is used, and how much is left (None: no limit).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudQuota {
+    pub used: u64,
+    pub available: Option<u64>,
+}
+
 /// A file or folder in the account's cloud storage (Nextcloud Files).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

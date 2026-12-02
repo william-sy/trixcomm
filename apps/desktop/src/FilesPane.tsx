@@ -6,6 +6,7 @@ import { formatSize } from "./Composer";
 import { ContextMenu } from "./ContextMenu";
 import { ChatPickerDialog } from "./ForwardDialog";
 import { Gallery, inGallery } from "./Gallery";
+import { FileTree, FolderMap, IconGrid, QuotaBar, ViewSwitch, FILES_VIEWS, type FileActions, type FilesView } from "./FilesViews";
 import type { FilesReveal } from "./filesNav";
 import { useEscape } from "./hooks";
 import { dateLocale, t } from "./i18n";
@@ -25,6 +26,7 @@ interface Place { account: string; section: Section; path: string; query: string
 const samePlace = (a: Place, b: Place) => a.account === b.account && a.section === b.section && a.path === b.path && a.query.trim() === b.query.trim();
 
 const FOLDER = "trix.filesFolder";
+const VIEW = "trix.filesView";
 const ACCOUNT = "trix.filesAccount";
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -80,6 +82,8 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
   // Runs outside this view: going elsewhere and back shows it (and how it ended) again.
   const { upload, result } = useCloudUpload();
   const [dropping, setDropping] = useState(false);
+  const [view, setViewState] = useState<FilesView>(() => FILES_VIEWS.find((v) => v === read(VIEW)) ?? "list");
+  const setView = (v: FilesView) => { setViewState(v); write(VIEW, v); };
 
   // Back and forward through the places you've been (the mouse's back and forward buttons,
   // ⌘[ and ⌘] or Alt+← and Alt+→, the ‹ › buttons): a folder, Recent, a search, on an account.
@@ -272,7 +276,15 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
   };
   // Pictures and videos open in the gallery, with the others of the list; other files in Nextcloud.
   const gallery = (files ?? []).filter(inGallery);
-  const open = (f: CloudFile) => (f.dir ? setPath(f.path) : inGallery(f) ? setViewing(gallery.indexOf(f)) : act("web", f));
+  // A file from a folder opened in the tree isn't in this folder's list: the viewer shows just it.
+  const [loose, setLoose] = useState<CloudFile | null>(null);
+  const open = (f: CloudFile) => {
+    if (f.dir) return setPath(f.path);
+    if (!inGallery(f)) return act("web", f);
+    const i = gallery.indexOf(f);
+    setLoose(i < 0 ? f : null);
+    setViewing(Math.max(0, i));
+  };
 
   // Into a chat: shared into a Talk chat on this Nextcloud, otherwise as a link in a message.
   const sendTo = async (f: CloudFile, target: Conversation, note: string | null) => {
@@ -284,6 +296,12 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
 
   const crumbs = path.split("/").filter(Boolean);
   const flat = searching || section === "recent";
+  // Tree and map need a folder: Recent and search results show as a list.
+  const shown: FilesView = flat && (view === "tree" || view === "map") ? "list" : view;
+  const thumb = (f: CloudFile, px: number) => (previewable(f)
+    ? <img src={mediaUrl(account, media(f), px)} alt="" loading="lazy" onError={(e) => e.currentTarget.replaceWith(icon(f))} />
+    : icon(f));
+  const actions: FileActions = { open, menu: (file, x, y) => setMenu({ file, x, y }), thumb, modified };
 
   return (
     <div className="files-pane">
@@ -311,6 +329,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           <input className="files-search" type="search" placeholder={t("files.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
           {section === "files" && !searching && <button className="btn small" onClick={() => setNaming("")}>{t("files.newFolder")}</button>}
           <button className="btn primary small" disabled={!!upload} onClick={() => void pickAndUpload()}>{t("files.upload")}</button>
+          <ViewSwitch view={shown} onView={setView} flat={flat} />
           <button className="icon-btn" title={t("files.reload")} onClick={() => setReload((n) => n + 1)}>↻</button>
         </header>
         {naming !== null && (
@@ -328,7 +347,14 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
         )}
         {notice && <p className="files-status" role="status">{notice}</p>}
         {error && <p className="error files-status">{error} <button className="link" onClick={() => setError(null)}>{t("common.dismiss")}</button></p>}
-        <div className="files-list" role="list">
+        {shown !== "list" && !files && <div className="spinner" aria-label={t("common.loading")} />}
+        {shown !== "list" && files && files.length === 0 && !error && (
+          <p className="empty">{searching ? t("files.noResults") : section === "recent" ? t("files.noRecent") : t("files.emptyFolder")}</p>
+        )}
+        {files && files.length > 0 && (shown === "small" || shown === "large") && <IconGrid files={files} large={shown === "large"} actions={actions} highlight={highlight} />}
+        {files && files.length > 0 && shown === "tree" && <FileTree account={account} files={files} actions={actions} highlight={highlight} />}
+        {files && shown === "map" && <FolderMap files={files} actions={actions} />}
+        {shown === "list" && <div className="files-list" role="list">
           <div className="files-row files-columns" aria-hidden>
             <span />
             <span>{t("files.name")}</span>
@@ -343,9 +369,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           {files?.map((f) => (
             <div key={f.path} role="listitem" data-path={f.path} className={`files-row ${highlight === f.path ? "highlight" : ""}`} onDoubleClick={() => open(f)}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ file: f, x: e.clientX, y: e.clientY }); }}>
-              <span className="files-icon">
-                {previewable(f) ? <img src={mediaUrl(account, media(f), 64)} alt="" loading="lazy" onError={(e) => e.currentTarget.replaceWith(icon(f))} /> : icon(f)}
-              </span>
+              <span className="files-icon">{thumb(f, 64)}</span>
               <span className="files-name">
                 {renaming?.path === f.path ? (
                   <input className="files-rename" autoFocus value={renaming.name} aria-label={t("files.rename")}
@@ -360,14 +384,15 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
                 {flat && <small className="muted">{folderOf(f.path) === "/" ? t("files.myFiles") : folderOf(f.path).slice(1)}</small>}
               </span>
               <span className="muted">{modified(f)}</span>
-              <span className="muted">{f.dir ? "" : formatSize(f.size)}</span>
+              <span className="muted">{formatSize(f.size)}</span>
               <span className="files-actions">
                 {!f.dir && <button className="icon-btn" title={t("files.copyLink")} onClick={() => act("link", f)}>🔗</button>}
                 <button className="icon-btn" title={t("files.more")} onClick={(e) => { e.stopPropagation(); setMenu({ file: f, x: e.clientX, y: e.clientY }); }}>⋯</button>
               </span>
             </div>
           ))}
-        </div>
+        </div>}
+        <QuotaBar account={account} reload={reload} />
         {dropping && <div className="files-drop">{t("files.dropHere", { folder: section === "files" && !searching && path !== "/" ? crumbs[crumbs.length - 1]! : t("files.myFiles") })}</div>}
       </section>
       {menu && (
@@ -392,8 +417,8 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           <button className="menu-item danger" onClick={() => act("delete", menu.file)}>{t("files.delete")}</button>
         </ContextMenu>
       )}
-      {viewing !== null && gallery.length > 0 && (
-        <Gallery account={account} files={gallery} start={Math.max(0, viewing)} onClose={() => setViewing(null)}
+      {viewing !== null && (loose || gallery.length > 0) && (
+        <Gallery account={account} files={loose ? [loose] : gallery} start={loose ? 0 : Math.max(0, viewing)} onClose={() => { setViewing(null); setLoose(null); }}
           onDownload={(f) => act("download", f)} onOpenLocal={(f) => act("local", f)} onOpenWeb={(f) => act("web", f)} />
       )}
       {moving && <MoveDialog account={account} file={moving} onClose={() => setMoving(null)} onMove={(folder) => move(moving, folder)} />}

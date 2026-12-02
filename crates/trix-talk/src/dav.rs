@@ -121,6 +121,19 @@ pub const PROPFIND_FILES: &str = r#"<?xml version="1.0"?>
   <d:prop><d:displayname/><d:getcontentlength/><d:getcontenttype/><d:getlastmodified/><d:resourcetype/><oc:fileid/><oc:size/></d:prop>
 </d:propfind>"#;
 
+pub const PROPFIND_QUOTA: &str = r#"<?xml version="1.0"?>
+<d:propfind xmlns:d="DAV:"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"#;
+
+/// Used and left from a folder's quota properties; Nextcloud says a negative number left for "no
+/// limit" (-3) or "not known" (-2).
+pub fn quota(props: &std::collections::HashMap<String, String>) -> trix_core::CloudQuota {
+    let num = |k: &str| props.get(k).and_then(|v| v.trim().parse::<i64>().ok());
+    trix_core::CloudQuota {
+        used: num("quota-used-bytes").unwrap_or(0).max(0) as u64,
+        available: num("quota-available-bytes").filter(|&n| n >= 0).map(|n| n as u64),
+    }
+}
+
 /// What a files search looks for: recently changed files (since a Unix time), or names containing a term.
 pub enum FileQuery<'a> {
     Recent { since: u64 },
@@ -1020,6 +1033,15 @@ END:VCALENDAR&#13;
         assert_eq!(zone_of(&props("calendar-availability", availability)).as_deref(), Some("Europe/Berlin"));
         assert_eq!(zone_of(&props("calendar-timezone-id", "Bad Zone\r\nX")), None);
         assert_eq!(zone_of(&HashMap::new()), None);
+    }
+
+    #[test]
+    fn storage_left_or_no_limit() {
+        let xml = r#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/remote.php/dav/files/bo/</d:href><d:propstat><d:prop><d:quota-used-bytes>1500</d:quota-used-bytes><d:quota-available-bytes>8500</d:quota-available-bytes></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#;
+        let q = quota(&multistatus(xml)[0].props);
+        assert_eq!((q.used, q.available), (1500, Some(8500)));
+        let unlimited = multistatus(&xml.replace("8500", "-3"));
+        assert_eq!(quota(&unlimited[0].props).available, None);
     }
 
     #[test]

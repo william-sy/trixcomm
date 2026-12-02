@@ -469,6 +469,8 @@ export const backend = {
     invoke<void>("server_notification_action", { account, link, method, form }),
   /** Files changed in the last month, newest first. */
   cloudRecent: (account: string) => invoke<CloudFile[]>("cloud_recent", { account }),
+  /** Storage used and left (null: no limit). */
+  cloudQuota: (account: string) => invoke<{ used: number; available: number | null }>("cloud_quota", { account }),
   cloudSearch: (account: string, term: string) => invoke<CloudFile[]>("cloud_search", { account, term }),
   /** Uploads local files (picked or dropped) into a folder, never over an existing one; their new paths. */
   cloudUploadPaths: (account: string, folder: string, paths: string[]) => invoke<string[]>("cloud_upload_paths", { account, folder, paths }),

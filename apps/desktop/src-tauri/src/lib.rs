@@ -1335,6 +1335,12 @@ async fn cloud_files(state: State<'_, AppState>, account: String, path: String) 
     adapter_for(&state, &account)?.cloud_files(&path).await.map_err(|e| e.to_string())
 }
 
+/// Storage used and left on a Nextcloud account (the bar under Files).
+#[tauri::command]
+async fn cloud_quota(state: State<'_, AppState>, account: String) -> CmdResult<trix_core::CloudQuota> {
+    adapter_for(&state, &account)?.cloud_quota().await.map_err(|e| e.to_string())
+}
+
 /// Recently changed files of a Nextcloud account (the Files view).
 #[tauri::command]
 async fn cloud_recent(state: State<'_, AppState>, account: String) -> CmdResult<Vec<trix_core::CloudFile>> {
@@ -2904,6 +2910,7 @@ pub fn run() {
             send_call_event,
             turn_servers,
             cloud_files,
+            cloud_quota,
             server_apps,
             contacts,
             server_teams,
