@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { backend } from "./backend";
-import { formatSize } from "./Composer";
+import { dateTime, formatSize } from "./sizes";
 import { useEscape } from "./hooks";
-import { dateLocale, t } from "./i18n";
+import { t } from "./i18n";
 import type { CloudFile, CloudVersion, TrashItem } from "./types";
 
 // Sharing, earlier versions and deleted files in Files, as Nextcloud's web interface has them:
@@ -179,10 +179,7 @@ function ShareRow({ share: s, dir, onChange, onRemove, onNotice }: { share: Shar
   );
 }
 
-const when = (http?: string) => {
-  const d = http ? new Date(http) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(dateLocale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-};
+const when = dateTime;
 
 /** A file's earlier versions, newest first; restoring one keeps the current one as a version too. */
 export function VersionsDialog({ account, file, onClose, onRestored }: { account: string; file: CloudFile; onClose: () => void; onRestored: () => void }) {
@@ -236,7 +233,7 @@ export function TrashList({ account, onNotice, reload }: { account: string; onNo
     setBusy(true);
     job.then(() => { onNotice(notice); return load(); }, (e) => setError(String(e))).finally(() => setBusy(false));
   };
-  const deletedAt = (s?: number) => (s ? new Date(s * 1000).toLocaleString(dateLocale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+  const deletedAt = (s?: number) => (s ? dateTime(s * 1000) : "");
   return (
     <div className="files-list trash-list" role="list">
       <div className="trash-head">

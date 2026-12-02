@@ -2,13 +2,14 @@
 // within reach, can be moved by its header and resized from its corner, or fill the app.
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { store, stored } from "./localStore";
 
 const MODE = "trix.callFloating";
 const SIZE = "trix.callSize";
 const MARGIN = 16;
 
-const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
-const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
+const read = stored;
+const write = store;
 
 function storedSize(): { w: number; h: number } {
   try {

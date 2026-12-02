@@ -18,6 +18,7 @@ import { currentEffect, processCamera, rawCamera, switchEffect, type CameraEffec
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
 import { pickScreen, screenStopped } from "./screenShare";
 import { playCallCue } from "./ringtone";
+import { store, stored } from "./localStore";
 
 const API = "/ocs/v2.php/apps/spreed/api";
 /**
@@ -1189,10 +1190,10 @@ export const TalkCallsContext = createContext<TalkCallHost | null>(null);
 const OWN_WINDOW = "trix.callOwnWindow";
 const CAMERA_ON = "trix.callCameraOn";
 /** Joining a running call: with the camera on or off, as you last were in a call (on at first). */
-export const lastCameraOn = () => { try { return localStorage.getItem(CAMERA_ON) !== "0"; } catch { return true; } };
-const rememberCamera = (on: boolean) => { try { localStorage.setItem(CAMERA_ON, on ? "1" : "0"); } catch { /* not kept */ } };
-export const callsInOwnWindow = () => { try { return localStorage.getItem(OWN_WINDOW) === "1"; } catch { return false; } };
-export const setCallsInOwnWindow = (on: boolean) => { try { localStorage.setItem(OWN_WINDOW, on ? "1" : "0"); } catch { /* not kept */ } };
+export const lastCameraOn = () => stored(CAMERA_ON) !== "0";
+const rememberCamera = (on: boolean) => store(CAMERA_ON, on ? "1" : "0");
+export const callsInOwnWindow = () => stored(OWN_WINDOW) === "1";
+export const setCallsInOwnWindow = (on: boolean) => store(OWN_WINDOW, on ? "1" : "0");
 
 /** What a call's webview gets to start with. */
 export interface CallWindowParams {

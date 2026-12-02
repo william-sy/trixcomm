@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { backend, mediaUrl } from "./backend";
-import { formatSize } from "./Composer";
+import { formatSize } from "./sizes";
 import { t } from "./i18n";
 import type { CloudFile, Org } from "./types";
 import { useEscape } from "./hooks";
+import { store, stored } from "./localStore";
 
 interface Props {
   /** Nextcloud accounts to browse; the chat's own account first. */
@@ -20,7 +21,7 @@ const LAST = "trix.cloudFolder";
 /** Pick a file from Nextcloud Files to share into the chat instead of uploading a copy. */
 export function CloudFilePicker({ accounts, onPick, onClose, single }: Props) {
   const [account, setAccount] = useState(accounts[0]?.id ?? "");
-  const [path, setPath] = useState(() => { try { return localStorage.getItem(LAST) ?? "/"; } catch { return "/"; } });
+  const [path, setPath] = useState(() => stored(LAST) ?? "/");
   const [files, setFiles] = useState<CloudFile[] | null>(null);
   const [filter, setFilter] = useState("");
   // Ticked files and folders, also from other folders than the one in view.
@@ -41,7 +42,7 @@ export function CloudFilePicker({ accounts, onPick, onClose, single }: Props) {
     setFiles(null);
     setError(null);
     backend.cloudFiles(account, path)
-      .then((list) => { if (live) { setFiles(list); try { localStorage.setItem(LAST, path); } catch { /* not remembered */ } } })
+      .then((list) => { if (live) { setFiles(list); store(LAST, path); } })
       // A remembered folder may be gone; fall back to the root once.
       .catch((e) => { if (!live) return; if (path !== "/") setPath("/"); else setError(String(e)); });
     return () => { live = false; };

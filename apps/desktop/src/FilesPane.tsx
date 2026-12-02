@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { backend, isLive, mediaUrl } from "./backend";
 import { takeCloudUploadResult, startCloudUpload, useCloudUpload } from "./cloudUploads";
-import { formatSize } from "./Composer";
+import { formatSize, listDate } from "./sizes";
+import { store, stored } from "./localStore";
 import { ContextMenu } from "./ContextMenu";
 import { ChatPickerDialog } from "./ForwardDialog";
 import { Gallery, inGallery } from "./Gallery";
@@ -10,7 +11,7 @@ import { sharedWithMe, ShareDialog, TrashList, VersionsDialog } from "./FilesSha
 import { FileTree, FolderMap, IconGrid, QuotaBar, ViewSwitch, FILES_VIEWS, type FileActions, type FilesView } from "./FilesViews";
 import type { FilesReveal } from "./filesNav";
 import { useEscape } from "./hooks";
-import { dateLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { isMac } from "./settings";
 import type { CloudFile, Conversation, Org } from "./types";
 
@@ -30,8 +31,8 @@ const FOLDER = "trix.filesFolder";
 const VIEW = "trix.filesView";
 const ACCOUNT = "trix.filesAccount";
 
-const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
-const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
+const read = stored;
+const write = store;
 
 /** Pictures, videos and PDFs have a preview in Nextcloud. */
 const previewable = (f: CloudFile) => !f.dir && !!f.fileId && /^(image|video)\/|^application\/pdf$/.test(f.mime ?? "");
@@ -53,13 +54,7 @@ function icon(f: CloudFile) {
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
-function modified(f: CloudFile) {
-  if (!f.modified) return "";
-  const d = new Date(f.modified);
-  if (Number.isNaN(d.getTime())) return "";
-  const today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });
-}
+const modified = (f: CloudFile) => listDate(f.modified);
 
 export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Conversation[]; reveal?: FilesReveal | null }) {
   const [account, setAccountState] = useState(() => orgs.find((o) => o.id === read(ACCOUNT))?.id ?? orgs[0]?.id ?? "");

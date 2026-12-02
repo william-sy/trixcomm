@@ -13,6 +13,8 @@ import { locale, t, type Key } from "./i18n";
 import { currentSettings, isMac } from "./settings";
 import { useClickOutside } from "./hooks";
 import { findDates, longDate } from "./dates";
+import { store, stored } from "./localStore";
+import { formatSize } from "./sizes";
 
 // Markdown the format buttons insert; the adapter sends it as rich text.
 // `label` is a symbol shown as-is; `labelKey` is translated.
@@ -29,21 +31,11 @@ export const formats: { label?: string; labelKey?: Key; className?: string; titl
 
 // Remembered until there is a settings page for it.
 const RICH_KEY = "Trixcomm.composer.rich";
-const loadRich = () => { try { return localStorage.getItem(RICH_KEY) === "1"; } catch { return false; } };
-const saveRich = (v: boolean) => { try { localStorage.setItem(RICH_KEY, v ? "1" : "0"); } catch { /* private mode */ } };
+const loadRich = () => stored(RICH_KEY) === "1";
+const saveRich = (v: boolean) => store(RICH_KEY, v ? "1" : "0");
 
 const escapeMarkdown = (s: string) => s.replace(/[[\]()\\]/g, "\\$&");
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** 512 B, 14 KB, 3.9 MB, 12.4 GB, 1.2 TB (storage totals reach the gigabytes). */
-export function formatSize(bytes: number): string {
-  const units = ["KB", "MB", "GB", "TB"];
-  if (bytes < 1024) return `${bytes} B`;
-  let n = bytes / 1024;
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
-  return `${n.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
 
 /** The text with picked mentions (@Name) and chats (#Name) wrapped in pills, drawn behind the textarea. */
 function mirror(text: string, tokens: string[]): ReactNode[] {

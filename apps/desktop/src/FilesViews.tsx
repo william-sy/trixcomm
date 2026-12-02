@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend } from "./backend";
-import { formatSize } from "./Composer";
+import { formatSize } from "./sizes";
 import { t, type Key } from "./i18n";
 import type { CloudFile } from "./types";
 

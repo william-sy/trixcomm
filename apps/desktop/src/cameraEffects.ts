@@ -7,6 +7,7 @@ import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { backend } from "./backend";
 import { MOVING } from "./movingBackgrounds";
 import { currentSettings, updateSettings } from "./settings";
+import { stored } from "./localStore";
 
 /**
  * "none", "blur", "blur-strong", "preset:<id>" (still or moving, see movingBackgrounds),
@@ -46,7 +47,7 @@ function gradient(c: CanvasRenderingContext2D, w: number, h: number, stops: stri
   c.fillRect(0, 0, w, h);
 }
 
-export const customBackground = (): string | null => { try { return localStorage.getItem(CUSTOM); } catch { return null; } };
+export const customBackground = (): string | null => stored(CUSTOM);
 
 /** Stores your own background picture, scaled down so it fits in local storage. */
 export async function setCustomBackground(file: File): Promise<void> {
