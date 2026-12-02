@@ -31,7 +31,7 @@ const ALLOWED_TAGS = [
 ];
 const ALLOWED_ATTR = ["href", "src", "alt", "title", "width", "height", "start", "colspan", "rowspan", "class", "data-mx-color", "data-mx-bg-color", "data-mx-spoiler", "data-mx-emoticon", "color"];
 
-const SAFE_URI = /^(?:(?:https?|mailto|mxc|matrix):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
+const SAFE_URI = /^(?:(?:https?|mailto|mxc|matrix|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
 
 const MENTION = /^https:\/\/matrix\.to\/#\/[@!#]/;
 
@@ -54,10 +54,13 @@ function sanitize(html: string, account: string, own: string[], sent: Date): str
     let at = 0;
     for (const m of found) {
       parts.append(value.slice(at, m.index));
-      const [whole, url, room, tag] = m;
+      const [whole, url, room, tag, phone] = m;
+      const tel = phone ? telNumber(phone) : undefined;
+      if (phone && !tel) { parts.append(whole); at = m.index! + whole.length; continue; }
       const a = doc.createElement("a");
       a.textContent = whole;
-      if (url) a.setAttribute("href", url);
+      if (tel) { a.setAttribute("href", tel); a.className = "tel-link"; }
+      else if (url) a.setAttribute("href", url);
       else if (room) a.setAttribute("href", `https://matrix.to/#/${encodeURIComponent(room)}`);
       else {
         a.className = "hashtag";
@@ -178,8 +181,25 @@ function dated(text: string, sent: Date, query: string | undefined, key: string)
   return out;
 }
 
-// Web links, bare room addresses like #room:server.org (turned into matrix.to links), hashtags.
-const URL_RE = new RegExp(String.raw`\b(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])|(?<![\w#])(#[\w.=-]+:[\w-]+(?:\.[\w-]+)+)|` + HASHTAG, "gu");
+// Phone numbers: international (+31 6 12345678, +1 (555) 123-4567) or national with a leading 0
+// in groups of three or more digits (06 12345678, 020-1234567), so dates (09-12-2026 14:00), times
+// and amounts aren't taken; telNumber then checks the number of digits.
+const PHONE = String.raw`(?<![\w+/.@-])(\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,5}|0\d{1,3}(?:[ -]?\d{3,4}){1,3})(?![\w/@]|[.,:-]\d)`;
+// Web links, bare room addresses like #room:server.org (turned into matrix.to links), hashtags,
+// phone numbers.
+const URL_RE = new RegExp(String.raw`\b(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])|(?<![\w#])(#[\w.=-]+:[\w-]+(?:\.[\w-]+)+)|` + HASHTAG + "|" + PHONE, "gu");
+
+/** A phone number found in text as a tel: link, or undefined when it has too few or many digits. */
+export function telNumber(text: string): string | undefined {
+  // "+31 (0)20 …": the 0 in brackets is only dialled from within the country.
+  const digits = text.replace(/\(0\)/, "").replace(/\D/g, "");
+  const international = text.startsWith("+");
+  // National: ten digits, or a service number (0800, 0900, …) of 8 to 11.
+  const fits = international ? digits.length >= 8 && digits.length <= 15
+    : digits.length === 10 || (/^0[89]0\d/.test(digits) && digits.length >= 8 && digits.length <= 11);
+  if (!fits) return undefined;
+  return `tel:${international ? "+" : ""}${digits}`;
+}
 
 function highlight(text: string, query: string | undefined, key: string): ReactNode[] {
   query = query && markTerm(query);
@@ -220,11 +240,16 @@ function PlainText({ text, query, own, sent }: { text: string; query?: string; o
 
 /** Text with clickable links, room addresses, hashtags and dates. */
 function Linked({ text, query, own, sent }: { text: string; query?: string; own: string[]; sent: Date }) {
-  // split() puts the capture groups after each text part: [text, url, room, tag, text, …].
+  // split() puts the capture groups after each text part: [text, url, room, tag, phone, text, …].
   const parts = text.split(URL_RE);
   const out: ReactNode[] = [];
-  for (let i = 0; i < parts.length; i += 4) {
-    if (parts[i]) out.push(<span key={i}>{dated(parts[i]!, sent, query, `t${i}`)}</span>);
+  for (let i = 0; i < parts.length; i += 5) {
+    const phone = parts[i + 4];
+    const tel = phone ? telNumber(phone) : undefined;
+    // Not a phone number after all (too few or many digits): plain text, with its dates.
+    const text = phone && !tel ? (parts[i] ?? "") + phone : parts[i];
+    if (text) out.push(<span key={i}>{dated(text, sent, query, `t${i}`)}</span>);
+    if (tel) out.push(<a key={`p${i}`} href={tel} className="tel-link" title={t("contacts.phoneHint")}>{highlight(phone!, query, `p${i}`)}</a>);
     const url = parts[i + 1];
     const room = parts[i + 2];
     const tag = parts[i + 3];
@@ -286,6 +311,8 @@ export function RichText({ body, html, account, query, sent }: {
     const room = parseRoomLink(href);
     if (room) return openRoomLink(account, room);
     if (MENTION.test(href) || !isLive) return;
+    // A phone number: the computer's own way of calling (an iPhone through the Mac, Phone Link).
+    if (href.startsWith("tel:")) return void backend.openUrl(href).catch(() => {});
     openLink(href, /^https?:/i.test(href) ? mainWarning(checkLink(href, a.textContent ?? "", own)) : undefined);
   };
   // Search highlights only work on plain text; formatted messages still match, they just aren't marked.
