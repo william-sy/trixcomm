@@ -1565,7 +1565,9 @@ a.link-warn::after { content: " ⚠"; }
 .files-history { display: flex; gap: 0; margin-left: -6px; }
 .files-history .icon-btn { font-size: 20px; line-height: 1; width: 28px; }
 .files-head h2 { font-size: 17px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.files-crumbs { min-width: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.files-crumbs { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; align-self: stretch; display: flex; align-items: center; }
+.files-crumbs > * { cursor: default; }
+.files-path { flex: 1; min-width: 0; font-size: 14px; font-family: var(--font-mono, ui-monospace, monospace); }
 .files-crumbs .link { font-weight: 600; }
 .files-search { width: 220px; }
 .files-naming { display: flex; gap: 6px; padding: 8px 16px 0; }

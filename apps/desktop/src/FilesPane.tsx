@@ -305,14 +305,9 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           {searching ? <h2>{t("files.results", { query: query.trim() })}</h2>
             : section === "recent" ? <h2>{t("files.recent")}</h2>
             : (
-              <nav className="files-crumbs">
-                <button className="link" onClick={() => setPath("/")}>{t("files.myFiles")}</button>
-                {crumbs.map((c, i) => (
-                  <span key={i}> › <button className="link" onClick={() => setPath(`/${crumbs.slice(0, i + 1).join("/")}`)}>{c}</button></span>
-                ))}
-              </nav>
+              <PathBar path={path} onGo={setPath} />
             )}
-          <span className="spacer" />
+          {(searching || section === "recent") && <span className="spacer" />}
           <input className="files-search" type="search" placeholder={t("files.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
           {section === "files" && !searching && <button className="btn small" onClick={() => setNaming("")}>{t("files.newFolder")}</button>}
           <button className="btn primary small" disabled={!!upload} onClick={() => void pickAndUpload()}>{t("files.upload")}</button>
@@ -465,5 +460,52 @@ function MoveDialog({ account, file, onMove, onClose }: { account: string; file:
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Where you are, as in Windows Explorer: the folders to click, and a click beside them (or Ctrl+L,
+ * ⌘L on a Mac) makes it a path to type or paste. Enter goes there, Escape or clicking away doesn't.
+ * A link from Nextcloud's web Files (…/apps/files/?dir=/Documents) works too.
+ */
+function PathBar({ path, onGo }: { path: string; onGo: (path: string) => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const crumbs = path.split("/").filter(Boolean);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        setEditing(path);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [path]);
+  const go = (typed: string) => {
+    setEditing(null);
+    let p = typed.trim();
+    try { p = new URL(p).searchParams.get("dir") ?? p; } catch { /* not a link: a path */ }
+    p = `/${p.replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").join("/")}`;
+    if (p !== path) onGo(p);
+  };
+  if (editing !== null) {
+    return (
+      <input className="files-path" autoFocus value={editing} aria-label={t("files.path")} spellCheck={false}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setEditing(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") go(editing);
+          else if (e.key === "Escape") { e.stopPropagation(); setEditing(null); }
+        }}
+        onBlur={() => setEditing(null)} />
+    );
+  }
+  return (
+    <nav className="files-crumbs" title={t("files.pathHint")} onClick={(e) => { if (e.target === e.currentTarget) setEditing(path); }}>
+      <button className="link" onClick={() => onGo("/")}>{t("files.myFiles")}</button>
+      {crumbs.map((c, i) => (
+        <span key={i}> › <button className="link" onClick={() => onGo(`/${crumbs.slice(0, i + 1).join("/")}`)}>{c}</button></span>
+      ))}
+    </nav>
   );
 }

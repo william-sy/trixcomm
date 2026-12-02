@@ -1151,6 +1151,8 @@
   "notes.placeholder": "Write here. The first line is the title; Markdown works (Preview shows it).",
   "files.account": "Account",
   "files.myFiles": "My files",
+  "files.path": "Folder path",
+  "files.pathHint": "Click beside the folders (or Ctrl+L / ⌘L) to type or paste a path",
   "files.recent": "Recent",
   "files.root": "My files",
   "files.search": "Search all files",

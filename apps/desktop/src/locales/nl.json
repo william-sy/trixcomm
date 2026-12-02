@@ -1151,6 +1151,8 @@
   "notes.placeholder": "Schrijf hier. De eerste regel is de titel; Markdown werkt (Voorbeeld laat het zien).",
   "files.account": "Account",
   "files.myFiles": "Mijn bestanden",
+  "files.path": "Mappad",
+  "files.pathHint": "Klik naast de mappen (of Ctrl+L / ⌘L) om een pad te typen of te plakken",
   "files.recent": "Recent",
   "files.root": "Mijn bestanden",
   "files.search": "Zoek in alle bestanden",
