@@ -301,7 +301,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
   const thumb = (f: CloudFile, px: number) => (previewable(f)
     ? <img src={mediaUrl(account, media(f), px)} alt="" loading="lazy" onError={(e) => e.currentTarget.replaceWith(icon(f))} />
     : icon(f));
-  const actions: FileActions = { open, menu: (file, x, y) => setMenu({ file, x, y }), thumb, modified };
+  const actions: FileActions = { open, menu: (file, x, y) => setMenu({ file, x, y }), thumb, modified, viewable: inGallery };
 
   return (
     <div className="files-pane">

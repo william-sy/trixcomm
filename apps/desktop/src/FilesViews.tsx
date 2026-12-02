@@ -31,6 +31,8 @@ export interface FileActions {
   /** The file's picture (a preview where Nextcloud has one, else its emoji) at about `px` pixels. */
   thumb: (f: CloudFile, px: number) => ReactNode;
   modified: (f: CloudFile) => string;
+  /** Shown in the app's own viewer (else opening means the browser or another program). */
+  viewable: (f: CloudFile) => boolean;
 }
 
 /** Small or large icons in a grid, as Explorer and Finder show them. */
@@ -168,7 +170,11 @@ export function squarify<T>(items: T[], sizes: number[], box: Rect): Block<T>[] 
 /** More than this and the smallest go together into one "N small items" block. */
 const MAP_MAX = 150;
 
-/** What takes the space in this folder: a block per file and folder, sized and coloured. */
+/**
+ * What takes the space in this folder: a block per file and folder, sized and coloured. A click
+ * goes into a folder or shows a file in the viewer; a file the viewer can't show gets its menu
+ * (the map is for looking around, so it never sends you off to the browser by itself).
+ */
 export function FolderMap({ files, actions }: { files: CloudFile[]; actions: FileActions }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -209,7 +215,8 @@ export function FolderMap({ files, actions }: { files: CloudFile[]; actions: Fil
           return f ? (
             <button key={f.path} className={`files-map-block kind-${kindOf(f)}`} style={style}
               title={`${label}\n${formatSize(f.size)} · ${Math.round((f.size / total) * 1000) / 10}%${f.dir ? `\n${t("files.map.openHint")}` : ""}`}
-              onClick={() => actions.open(f)} onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
+              onClick={(e) => (f.dir || actions.viewable(f) ? actions.open(f) : actions.menu(f, e.clientX, e.clientY))}
+              onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
               {big && <><span>{label}</span><small>{formatSize(f.size)}</small></>}
             </button>
           ) : (
