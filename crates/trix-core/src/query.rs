@@ -1,7 +1,8 @@
 //! A search box query, the same for the search index and the messages in memory: plain words
 //! (each must start a word in the message; one or two letters must be the whole word), "exact
 //! phrases", wildcards within a word (*part*, part*, *ing) and #hashtags; optionally matching
-//! case. Everything in the query has to match.
+//! case. `from:anna` (or `from:"Anna de Vries"`, `from:me`; in Dutch `van:`) keeps messages of
+//! that sender. Everything in the query has to match.
 
 use crate::model::hashtags;
 
@@ -12,8 +13,19 @@ pub struct Query {
     /// Patterns with `*`, each matched against one word.
     pub globs: Vec<String>,
     pub tags: Vec<String>,
+    /// Senders (`from:`), lowercased; "me" is your own messages.
+    pub from: Vec<String>,
     pub match_case: bool,
 }
+
+/// `from:` and its Dutch twin `van:`: the name that follows is a sender.
+fn sender_prefix(token: &str) -> Option<&str> {
+    let lower = token.to_lowercase();
+    ["from:", "van:"].iter().find(|p| lower.starts_with(*p)).map(|p| &token[p.len()..])
+}
+
+/// "me" in English and Dutch: your own messages.
+const ME: [&str; 3] = ["me", "mij", "ik"];
 
 /// The words of a text: runs of letters and digits.
 fn split_words(text: &str) -> impl Iterator<Item = (usize, &str)> {
@@ -61,15 +73,29 @@ impl Query {
         let mut q = Query { tags: hashtags(input), match_case, ..Default::default() };
         // "Quoted" parts are phrases (curly quotes too); the rest is words and wildcards.
         let normalized = input.replace(['“', '”', '„'], "\"");
+        // `from:` right before a quote: the quoted part is the sender's name, not a phrase.
+        let mut sender_next = false;
         for (i, part) in normalized.split('"').enumerate() {
             if i % 2 == 1 {
                 let phrase = part.split_whitespace().collect::<Vec<_>>().join(" ");
-                if !phrase.is_empty() {
+                if sender_next {
+                    if !phrase.is_empty() {
+                        q.from.push(phrase.to_lowercase());
+                    }
+                } else if !phrase.is_empty() {
                     q.phrases.push(case(&phrase));
                 }
+                sender_next = false;
                 continue;
             }
+            sender_next = part.ends_with(':') && part.split_whitespace().last().is_some_and(|t| sender_prefix(t) == Some(""));
             for token in part.split_whitespace() {
+                if let Some(name) = sender_prefix(token) {
+                    if !name.is_empty() {
+                        q.from.push(name.to_lowercase());
+                    }
+                    continue;
+                }
                 if token.contains('*') {
                     let pattern: String = token.chars().filter(|c| c.is_alphanumeric() || *c == '*').collect();
                     if pattern.chars().any(char::is_alphanumeric) {
@@ -86,7 +112,21 @@ impl Query {
     /// Too little to search for.
     pub fn is_empty(&self) -> bool {
         let size = self.words.iter().chain(&self.phrases).chain(&self.globs).map(|s| s.chars().filter(|c| *c != '*').count()).sum::<usize>();
-        size < 2 && self.tags.is_empty()
+        size < 2 && self.tags.is_empty() && self.from.is_empty()
+    }
+
+    /// Is the message from the sender(s) asked for? Each word of a `from:` name must start a word
+    /// of the sender's name (from:anna finds "Anna de Vries", from:"de vries" too).
+    pub fn matches_sender(&self, sender_name: &str, from_me: bool) -> bool {
+        let name = sender_name.to_lowercase();
+        let words: Vec<&str> = split_words(&name).map(|(_, w)| w).collect();
+        self.from.iter().all(|f| {
+            if ME.contains(&f.as_str()) {
+                return from_me;
+            }
+            let wanted: Vec<&str> = split_words(f).map(|(_, w)| w).collect();
+            !wanted.is_empty() && wanted.iter().all(|w| words.iter().any(|n| n.starts_with(w)))
+        })
     }
 
     fn norm(&self, text: &str) -> String {
@@ -159,6 +199,13 @@ mod tests {
         assert!(q("\"acme cluster\"", false).matches(text) && !q("\"cluster acme\"", false).matches(text), "phrases keep their order");
         assert!(q("ACME", true).matches(text) && !q("Acme", true).matches(text), "match case");
         assert!(q("#planning", false).matches(text) && !q("#plan", false).matches(text));
+        let from = q("from:anna deploy", false);
+        assert_eq!((from.words.clone(), from.from.clone()), (vec!["deploy".to_owned()], vec!["anna".to_owned()]));
+        assert!(from.matches_sender("Anna de Vries", false) && !from.matches_sender("Bob", false));
+        let quoted = q("van:\"de vries\" deploy", false);
+        assert!(quoted.phrases.is_empty() && quoted.matches_sender("Anna de Vries", false) && !quoted.matches_sender("Anna Jansen", false));
+        assert!(q("from:me", false).matches_sender("", true) && !q("from:me", false).matches_sender("Anna", false));
+        assert!(!q("from:anna", false).is_empty(), "a sender alone is enough to search");
         assert!(q("x", false).is_empty() && !q("*ab", false).is_empty());
         assert_eq!(q("*ploy* \"the acme\"", false).index_words(), vec!["acme", "the"], "a leading wildcard can't use the index");
         assert_eq!(q("cluster", false).first_match(text), Some((19, 7)));

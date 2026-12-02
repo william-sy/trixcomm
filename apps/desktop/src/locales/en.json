@@ -764,7 +764,7 @@
   "search.hintIndexed_other": "Searching {formatted} messages on this device, including encrypted chats. Older history is added in the background.",
   "search.messages": "Messages",
   "search.matchCase": "Match case",
-  "search.syntax": "\"exact words\" in quotes · part* or *part* for part of a word · Aa: match capitals",
+  "search.syntax": "\"exact words\" in quotes · part* or *part* for part of a word · from:name (or from:me) for one sender · Aa: match capitals",
   "search.none": "No messages found",
   "hashtag.inChat": "In {name}",
   "hashtag.allChats": "All chats",

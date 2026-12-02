@@ -287,7 +287,7 @@ impl SearchIndex {
         let mut out = vec![];
         for row in rows {
             let Ok(doc) = self.cipher.decrypt_value::<Doc>(&row?) else { continue };
-            if query.matches(&doc.body) {
+            if query.matches(&doc.body) && query.matches_sender(&doc.sender_name, doc.from_me) {
                 out.push(doc);
                 if out.len() == limit {
                     break;
@@ -313,7 +313,7 @@ impl SearchIndex {
             }
         };
         drop(db);
-        Ok(rows.iter().filter_map(|d| self.cipher.decrypt_value::<Doc>(d).ok()).filter(|d| query.matches(&d.body)).take(limit).collect())
+        Ok(rows.iter().filter_map(|d| self.cipher.decrypt_value::<Doc>(d).ok()).filter(|d| query.matches(&d.body) && query.matches_sender(&d.sender_name, d.from_me)).take(limit).collect())
     }
 
     /// Messages with media, files or links in one conversation, newest first,

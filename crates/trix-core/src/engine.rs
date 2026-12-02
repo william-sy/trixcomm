@@ -792,7 +792,7 @@ impl Engine {
             .flat_map(|(id, e, c)| {
                 e.messages.iter().filter_map(move |m| {
                     let text = m.body.plain_text();
-                    if !q.matches(&text) {
+                    if !q.matches(&text) || !q.matches_sender(&m.sender_name, m.from_me) {
                         return None;
                     }
                     let (at, len) = q.first_match(&text).unwrap_or((0, 0));
