@@ -15,7 +15,7 @@
     "@mediapipe/tasks-vision": "1.2.2",
     "@sapphi-red/web-noise-suppressor": "0.4.2",
     "@tauri-apps/api": "^2.12.5",
-    "dompurify": "^3.2.6",
+    "dompurify": "^3.5.1",
     "emojibase-data": "16.0.3",
     "highlight.js": "11.11.1",
     "jsqr": "1.4.0",
