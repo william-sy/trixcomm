@@ -65,6 +65,15 @@ export function EmojiPicker({ onPick, onClose, style, packs, account, onPickCust
     onPick(e);
   };
 
+  // Picked as the mouse button goes down (focus stays in the search box): a click only counts when
+  // press and release land on the same button, and the grid moving in between (results coming in,
+  // the list scrolling to the focused button) dropped it, so it took two or three tries. Enter or
+  // Space on a focused emoji still picks it (a click from the keyboard has no mouse press).
+  const press = (choose: () => void) => ({
+    onMouseDown: (e: React.MouseEvent) => { if (e.button === 0) { e.preventDefault(); choose(); } },
+    onClick: (e: React.MouseEvent) => { if (e.detail === 0) choose(); },
+  });
+
   const list = hits ?? (tab === -1 ? recent : tab === -2 ? [] : categories[tab]!.emojis.split(" "));
   const customHits = hits !== null ? custom.filter((i) => i.shortcode.toLowerCase().includes(query.trim().toLowerCase())) : tab === -2 ? custom : [];
   return (
@@ -79,9 +88,9 @@ export function EmojiPicker({ onPick, onClose, style, packs, account, onPickCust
         ))}
       </div>}
       <div className="emoji-grid">
-        {list.map((e) => <button key={e} className="emoji" onClick={() => pick(e)}>{e}</button>)}
+        {list.map((e) => <button key={e} className="emoji" {...press(() => pick(e))}>{e}</button>)}
         {onPickCustom && account && customHits.map((img) => (
-          <button key={img.shortcode + img.url} className="emoji custom" title={`:${img.shortcode}:`} onClick={() => onPickCustom(img)}>
+          <button key={img.shortcode + img.url} className="emoji custom" title={`:${img.shortcode}:`} {...press(() => onPickCustom(img))}>
             <img src={mediaUrl(account, img.url, 64)} alt={`:${img.shortcode}:`} />
           </button>
         ))}

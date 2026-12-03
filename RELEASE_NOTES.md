@@ -37,6 +37,8 @@
   always on the phone; *Only my own list* (Settings → External devices) leaves the others off.
 
 ### Fixed
+- Picking an emoji (a reaction, or in the message box) works on the first click, also from
+  search results; it sometimes took two or three.
 - After editing a message with ↑, leaving the chat and coming back no longer opens the
   message for editing again.
 
