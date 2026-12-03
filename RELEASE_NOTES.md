@@ -19,6 +19,9 @@
     JPEG XL, with ‹ › through the folder.
   - **Type or paste a path**, as in Windows Explorer: click beside the folders above the list,
     or press Ctrl+L (⌘L). A link from Nextcloud's own Files works too.
+- **Go to a chat with ⌘K** (Ctrl+K on Windows and Linux): type part of a name, then ↑ ↓ and
+  Enter. It looks through every chat, room and channel of all your accounts; empty, it shows
+  the chats you were in last. Set your own key in Settings → Shortcuts.
 - **Search by sender:** `from:anna deploy` finds Anna's messages about deploying;
   `from:"Anna de Vries"` for a full name, `from:me` for your own (in Dutch `van:` and
   `van:mij`). On its own, `from:anna` lists Anna's messages. Works in the search across all
