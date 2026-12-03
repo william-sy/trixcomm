@@ -57,6 +57,7 @@ import { TranslatorsContext } from "./Translate";
 import { commandText, dateLocale, friendlyError, rustTexts, t } from "./i18n";
 import { hasCalendar, useAccountsWith } from "./accountFeatures";
 import { useStagedFiles } from "./stagedFiles";
+import { QuickSwitcher } from "./QuickSwitcher";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -162,6 +163,7 @@ export function App() {
     backend.setNtfy(on ? { server: ntfy.server.trim(), topic: ntfy.topic.trim(), onlyAway: ntfy.when === "away", awayAfterSecs: (settings.awayAfter || 5) * 60, includeText: ntfy.includeText } : null).catch(() => {});
   }, [ntfy.enabled, ntfy.server, ntfy.topic, ntfy.when, ntfy.includeText, settings.awayAfter]);
   const [showSettings, setShowSettings] = useState<false | SettingsTab>(false);
+  const [quickSwitch, setQuickSwitch] = useState(false);
   const [newChat, setNewChat] = useState<false | "chat" | "room" | "team">(false);
   const [newChannelIn, setNewChannelIn] = useState<TeamView | null>(null);
   const [profileFor, setProfileFor] = useState<{ account: string; userId: string; at: { x: number; y: number } } | null>(null);
@@ -429,6 +431,7 @@ export function App() {
     else if (matches(e, "settings")) setShowSettings("general");
     else if (matches(e, "list")) setShowSettings("shortcuts");
     else if (matches(e, "newChat")) openNewChat();
+    else if (matches(e, "quickSwitch")) setQuickSwitch((on) => !on);
     else return;
     e.preventDefault();
   };
@@ -868,6 +871,15 @@ export function App() {
       {newChat && <NewChatDialog initialMode={newChat} orgId={state.orgFilter === "all" ? undefined : state.orgFilter} onOpen={setPendingOpen}
         team={newChannelIn ? { account: newChannelIn.account, spaceId: newChannelIn.spaceId, name: newChannelIn.name } : undefined}
         onClose={() => { setNewChat(false); setNewChannelIn(null); }} />}
+      {quickSwitch && (
+        <QuickSwitcher convs={state.convs} orgs={state.orgs} onClose={() => setQuickSwitch(false)}
+          onOpen={(c) => {
+            // A chat of another organization than the one in view: all of them, so it's in the list.
+            if (state.orgFilter !== "all" && state.orgFilter !== c.orgId) dispatch({ type: "selectOrg", org: "all" });
+            openView("chat");
+            act({ type: "select", id: c.id });
+          }} />
+      )}
       {showSettings && <SettingsDialog initialTab={showSettings} settings={settings} onChange={setSettings} onClose={() => setShowSettings(false)} />}
       {profileFor && (
         <ProfileCard {...profileFor} convs={state.convs} onClose={() => setProfileFor(null)} onNotice={setNotice}

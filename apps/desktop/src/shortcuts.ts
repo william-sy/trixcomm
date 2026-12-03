@@ -10,7 +10,7 @@ export const mod = (e: { metaKey: boolean; ctrlKey: boolean }) => (isMac ? e.met
 export type ShortcutId =
   | "settings" | "list" | "search" | "newChat"
   | "activity" | "chat" | "teams" | "prevChat" | "nextChat" | "prevUnread" | "nextUnread"
-  | "findInChat" | "markUnread";
+  | "findInChat" | "markUnread" | "quickSwitch";
 
 /** Changeable shortcuts and their defaults. Handlers live with their views and ask `matches`. */
 export const defaults: Record<ShortcutId, string> = {
@@ -18,6 +18,7 @@ export const defaults: Record<ShortcutId, string> = {
   list: "Mod+Slash",
   search: "Mod+KeyE",
   newChat: "Mod+KeyN",
+  quickSwitch: "Mod+KeyK",
   activity: "Mod+Shift+Digit1",
   chat: "Mod+Shift+Digit2",
   teams: "Mod+Shift+Digit3",
@@ -67,6 +68,7 @@ export const shortcuts: { group: Key; items: Entry[] }[] = [
       { id: "settings", label: "shortcuts.settings" },
       { id: "list", label: "shortcuts.list" },
       { id: "search", label: "shortcuts.search" },
+      { id: "quickSwitch", label: "shortcuts.quickSwitch" },
       { id: "newChat", label: "shortcuts.newChat" },
       { keys: "Esc", label: "shortcuts.close" },
     ],
