@@ -54,6 +54,7 @@ export function QuickSwitcher({ convs, orgs, onOpen, onClose }: {
     <div className="quick-switcher-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="quick-switcher" role="dialog" aria-label={t("quick.title")}>
         <input autoFocus value={typed} placeholder={t("quick.placeholder")} aria-label={t("quick.title")}
+          spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off"
           role="combobox" aria-expanded aria-controls="quick-switcher-list" aria-activedescendant={shown[index] ? `quick-${index}` : undefined}
           onChange={(e) => { setTyped(e.target.value); setIndex(0); }}
           onKeyDown={(e) => {

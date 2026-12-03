@@ -78,7 +78,10 @@ export function EmojiPicker({ onPick, onClose, style, packs, account, onPickCust
   const customHits = hits !== null ? custom.filter((i) => i.shortcode.toLowerCase().includes(query.trim().toLowerCase())) : tab === -2 ? custom : [];
   return (
     <div className="menu emoji-picker" ref={ref} role="dialog" aria-label={t("composer.emoji")} style={style}>
+      {/* No autocorrect or spell check on emoji names: macOS kept a correction pending there, and
+          the first click outside the box went to settling it instead of to the emoji. */}
       <input className="emoji-search" autoFocus value={query} placeholder={t("emoji.search")} onChange={(e) => setQuery(e.target.value)}
+        spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off"
         onKeyDown={(e) => { if (e.key === "Enter" && hits?.[0]) { e.preventDefault(); pick(hits[0]); } }} />
       {hits === null && <div className="emoji-tabs">
         {recent.length > 0 && <button className={`emoji-tab ${tab === -1 ? "on" : ""}`} title={t("emoji.recent")} onClick={() => setTab(-1)}>🕘</button>}
