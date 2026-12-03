@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { isTalkModerator, talkRoom } from "./TalkSettings";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { backend, isLive, pickedUrl, subscribe, videoThumb, type ActivityItem, type Connection, type PickedFile, type DirectoryRoom, type SecurityStatus, type TeamView, type UploadProgress, type Verification } from "./backend";
+import { backend, isLive, subscribe, type ActivityItem, type Connection, type DirectoryRoom, type SecurityStatus, type TeamView, type UploadProgress, type Verification } from "./backend";
 import { BellIcon, CalendarIcon, CallIcon, ChatIcon, ContactsIcon, FilesIcon, MoreIcon, NotesIcon, TeamsIcon } from "./Icons";
 import { NotesPane } from "./NotesPane";
 import { FilesPane } from "./FilesPane";
@@ -23,8 +23,6 @@ import { warmUpEffects } from "./cameraEffects";
 import { applySettings, currentSettings, loadSettings, onSettingsChanged, saveSettings, type Settings } from "./settings";
 import type { Attachment, Conversation, Outgoing, PresenceState } from "./types";
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|heic|bmp)$/i;
-const VIDEO_EXT = /\.(mp4|m4v|mov|webm)$/i;
 import { OrgsContext, initialState, isUnread, reducer, timeline, unreadByOrg, type Action, type OrgFilter } from "./store";
 import { loadDrafts } from "./drafts";
 import { rememberChats } from "./chatLinks";
@@ -39,7 +37,7 @@ import { CallsContext, useMatrixCalls } from "./calls";
 import { CallScreen } from "./CallScreen";
 import { TalkRing } from "./TalkCallScreen";
 import { applyGain, currentNoise } from "./noiseSuppression";
-import { phone, phoneKey, resolveDial, syncPhoneBook, usePhoneEvents, usePhoneForMatrixCalls, usePhoneSetup, usePhoneStatus } from "./phone";
+import { useDeskPhone } from "./phone";
 import { lastCameraOn } from "./talkCalls";
 import { TalkCallsContext, useTalkCallHost } from "./talkCallHost";
 import { CallsPane } from "./CallsPane";
@@ -57,44 +55,8 @@ import { VerificationDialog } from "./VerificationDialog";
 import { RoomLinkContext, type OpenRoomLink } from "./roomLinks";
 import { TranslatorsContext } from "./Translate";
 import { commandText, dateLocale, friendlyError, rustTexts, t } from "./i18n";
-
-/**
- * Whether a Nextcloud account uses calendars: the Calendar app is in its navigation (the calendar
- * store itself exists without it). Servers without that API: a calendar we can write in.
- */
-async function hasCalendar(account: string): Promise<boolean> {
-  try {
-    return (await backend.cloudApps(account)).includes("calendar");
-  } catch (e) {
-    if (/not signed in|network/i.test(String(e))) throw e;
-    return (await backend.calendars(account)).some((c) => c.writable);
-  }
-}
-
-/**
- * The accounts (of `ids`) where `check` says yes. Asked until the account answers: at start it may
- * still be connecting, or the network may be down; any other answer (no, not found, not
- * supported) is final.
- */
-function useAccountsWith(ids: string[], check: (id: string) => Promise<boolean>): string[] {
-  const [yes, setYes] = useState<string[]>([]);
-  const asked = useRef(new Set<string>());
-  const tries = useRef(0);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    for (const id of ids) {
-      if (asked.current.has(id)) continue;
-      asked.current.add(id);
-      check(id).then((ok) => { if (ok) setYes((list) => [...new Set([...list, id])]); }, (e) => {
-        if (!/not signed in|network/i.test(String(e))) return;
-        asked.current.delete(id);
-        // Soon at first, then less often.
-        window.setTimeout(() => setRetry((n) => n + 1), Math.min(30_000, 3000 * 2 ** tries.current++));
-      });
-    }
-  }, [ids.join("|"), retry]); // eslint-disable-line react-hooks/exhaustive-deps
-  return yes;
-}
+import { hasCalendar, useAccountsWith } from "./accountFeatures";
+import { useStagedFiles } from "./stagedFiles";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -110,7 +72,7 @@ export function App() {
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   // A call to start once its (new) chat shows up, from Contacts.
   const [pendingCall, setPendingCall] = useState<string | null>(null);
-  const [staged, setStaged] = useState<Record<string, Attachment[]>>({});
+  const { staged, stagingKey, stagePaths, pickFiles, addFiles, removeStaged, clearStaged } = useStagedFiles(useCallback((m: string) => setNotice(m), []));
   // Our own status per account, as chosen in this app; remembered across restarts.
   const [ownPresence, setOwnPresence] = useState<Record<string, { presence: PresenceState; status?: string }>>(() => {
     try { return JSON.parse(localStorage.getItem(PRESENCE_KEY) ?? "{}"); } catch { return {}; }
@@ -147,46 +109,15 @@ export function App() {
   useAutoUpdateCheck();
   const inCall = !!calls.call || !!(talkCalls.call && talkCalls.call.phase !== "ended");
   useEffect(() => setUpdateBlocked(inCall), [inCall]);
-  // The desk phone (Settings → External devices): its settings, Matrix calls on it (a Talk call's
-  // own window does its call), its phone book, and numbers called on it.
-  usePhoneSetup(settings.phone, settings.ringtone);
-  usePhoneForMatrixCalls(calls, state.convs);
-  const phoneStatus = usePhoneStatus();
-  const phoneBookKey = settings.phone.enabled && settings.phone.contacts && phoneStatus?.connected
-    ? JSON.stringify([state.orgs.map((o) => o.id), settings.phone.rooms, settings.phone.bookAccount, settings.phone.picked, settings.phone.onlyPicked,
-      state.convs.filter((c) => settings.phone.rooms || c.kind === "direct").map((c) => [c.id, c.name, c.avatar, c.favourite])])
-    : null;
-  useEffect(() => {
-    if (!phoneBookKey) return;
-    // Not on every change in the chat list: once it has settled for a bit.
-    const timer = window.setTimeout(() => void syncPhoneBook(convsRef.current, state.orgs).catch((e) => console.warn("phone book", e)), 5000);
-    return () => window.clearTimeout(timer);
-  }, [phoneBookKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  usePhoneEvents((e) => {
-    if (e.kind !== "dial") return;
-    void (async () => {
-      const who = await resolveDial(e.number, state.orgs).catch(() => null);
-      const org = who && state.orgs.find((o) => o.id === who.account);
-      if (!who || !org) {
-        phone.call(phoneKey.dial, "ended");
-        return setNotice(t("phone.unknownNumber", { number: e.number }));
-      }
-      phone.call(phoneKey.dial, "outgoing", who.name);
-      try {
-        const known = who.conversation ? convsRef.current.find((c) => c.id === who.conversation)
-          : convsRef.current.find((c) => c.orgId === who.account && c.kind === "direct" && c.dmUser === who.user);
-        const id = known?.id ?? (who.user ? (await backend.createChat(who.account, [who.user], null)).open : null);
-        if (!id) throw new Error(t("phone.cantCall", { name: who.name }));
-        setView("chat");
-        if (known) act({ type: "select", id });
-        else setPendingOpen(id);
-        if (org.protocol === "matrix" && who.user) calls.start(id, who.account, who.user, false);
-        else talkCalls.start(id, false, false, true);
-      } catch (err) {
-        phone.call(phoneKey.dial, "ended");
-        setNotice(String(err));
-      }
-    })();
+  // The desk phone (Settings → External devices): its settings, Matrix calls on it, its phone
+  // book, and numbers called on it (phone.ts).
+  useDeskPhone({
+    settings, convs: state.convs, convsRef, orgs: state.orgs, calls, talkCalls, onNotice: setNotice,
+    openChat: (id, known) => {
+      setView("chat");
+      if (known) act({ type: "select", id });
+      else setPendingOpen(id);
+    },
   });
   // Which Nextcloud accounts have Notes, and which a calendar (not every Nextcloud has them).
   const talkIds = isLive ? state.orgs.filter((o) => o.protocol === "talk").map((o) => o.id) : [];
@@ -662,51 +593,8 @@ export function App() {
       .then((out) => { setNotice(commandText(out) || null); if (out.open) setPendingOpen(out.open); })
       .catch((e) => setNotice(String(e)));
   };
-  // Files wait in the composer (per chat, and per thread) until the user presses Send.
-  const stagingKey = (key: string, threadRoot?: string) => (threadRoot ? `${key}#${threadRoot}` : key);
-  const stage = (key: string, items: Attachment[]) => setStaged((s) => ({ ...s, [key]: [...(s[key] ?? []), ...items] }));
-  /** Makes a still for a staged video: shown in the tray and sent with it. */
-  const addStill = (key: string, id: string, src: string) =>
-    videoThumb(src).then((thumb) => {
-      const preview = URL.createObjectURL(new Blob([new Uint8Array(thumb.data)], { type: "image/jpeg" }));
-      setStaged((s) => ({ ...s, [key]: (s[key] ?? []).map((a) => (a.id === id ? { ...a, preview, thumb } : a)) }));
-    }).catch(() => { /* sent without a still */ });
-  const stagePaths = (key: string, files: PickedFile[]) => {
-    const items = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, size: f.size, path: f.path }));
-    stage(key, items);
-    files.forEach((f, i) => VIDEO_EXT.test(f.name) && void addStill(key, items[i]!.id, pickedUrl(f.token)));
-    // Thumbnails for images; the webview can't load local paths directly.
-    for (const item of items.filter((i) => IMAGE_EXT.test(i.name))) {
-      backend.filePreview(item.path).then((bytes) => {
-        const preview = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
-        setStaged((s) => ({ ...s, [key]: (s[key] ?? []).map((a) => (a.id === item.id ? { ...a, preview } : a)) }));
-      }).catch(() => {});
-    }
-  };
-  const pickFiles = (key: string) =>
-    isLive ? void backend.pickFiles().then((files) => stagePaths(key, files)).catch((e) => setNotice(String(e))) : setNotice(t("desktopOnly.files"));
-  const addFiles = (key: string, files: File[]) => {
-    const items = files.map((file) => ({
-      id: crypto.randomUUID(),
-      name: file.name && file.name !== "image.png" ? file.name : `pasted-${new Date().toISOString().replace(/[:.]/g, "-")}.png`,
-      size: file.size,
-      file,
-      preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
-    }));
-    stage(key, items);
-    for (const item of items.filter((i) => i.file.type.startsWith("video/"))) {
-      const src = URL.createObjectURL(item.file);
-      void addStill(key, item.id, src).finally(() => URL.revokeObjectURL(src));
-    }
-  };
-  const removeStaged = (key: string, id: string) =>
-    setStaged((s) => {
-      const gone = s[key]?.find((a) => a.id === id);
-      if (gone?.preview) URL.revokeObjectURL(gone.preview);
-      return { ...s, [key]: (s[key] ?? []).filter((a) => a.id !== id) };
-    });
   const sendAttachments = async (key: string, items: Attachment[], caption: string, threadRoot?: string, replyTo?: string) => {
-    setStaged((s) => ({ ...s, [stagingKey(key, threadRoot)]: [] }));
+    clearStaged(stagingKey(key, threadRoot));
     if (!isLive) return setNotice(t("desktopOnly.files"));
     try {
       for (const [i, a] of items.entries()) {

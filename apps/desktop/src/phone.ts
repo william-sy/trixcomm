@@ -10,11 +10,12 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { backend, isLive } from "./backend";
-import { currentSettings, updateSettings, type PhoneSettings } from "./settings";
+import { currentSettings, updateSettings, type PhoneSettings, type Settings } from "./settings";
 import { canPickSpeaker } from "./SpeakerPicker";
 import { ringtoneWav } from "./ringtone";
 import type { Calls } from "./calls";
-import type { TalkCalls } from "./talkCallHost";
+import type { TalkCallHost, TalkCalls } from "./talkCallHost";
+import { t } from "./i18n";
 import type { Contact, Conversation, Org } from "./types";
 
 export interface PhoneStatus {
@@ -385,4 +386,62 @@ export async function soundThroughPhone(): Promise<boolean> {
     }
   }
   return done;
+}
+
+/**
+ * Everything the main window does with the desk phone: its settings and ringtone, Matrix calls
+ * on it (a Talk call's own window does its own), the phone book (synced once the chat list has
+ * settled for a bit), and numbers called on the phone (the person's chat opens, and the call
+ * starts there).
+ */
+export function useDeskPhone({ settings, convs, convsRef, orgs, calls, talkCalls, onNotice, openChat }: {
+  settings: Settings;
+  convs: Conversation[];
+  /** The current chat list, for work that finishes later. */
+  convsRef: { current: Conversation[] };
+  orgs: Org[];
+  calls: Calls;
+  talkCalls: Pick<TalkCallHost, "start">;
+  onNotice: (message: string) => void;
+  /** Shows a chat: `known` when it's in the list already, else it opens once it shows up. */
+  openChat: (id: string, known: boolean) => void;
+}) {
+  usePhoneSetup(settings.phone, settings.ringtone);
+  usePhoneForMatrixCalls(calls, convs);
+  const phoneStatus = usePhoneStatus();
+  const p = settings.phone;
+  const phoneBookKey = p.enabled && p.contacts && phoneStatus?.connected
+    ? JSON.stringify([orgs.map((o) => o.id), p.rooms, p.bookAccount, p.picked, p.onlyPicked,
+      convs.filter((c) => p.rooms || c.kind === "direct").map((c) => [c.id, c.name, c.avatar, c.favourite])])
+    : null;
+  useEffect(() => {
+    if (!phoneBookKey) return;
+    // Not on every change in the chat list: once it has settled for a bit.
+    const timer = window.setTimeout(() => void syncPhoneBook(convsRef.current, orgs).catch((e) => console.warn("phone book", e)), 5000);
+    return () => window.clearTimeout(timer);
+  }, [phoneBookKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePhoneEvents((e) => {
+    if (e.kind !== "dial") return;
+    void (async () => {
+      const who = await resolveDial(e.number, orgs).catch(() => null);
+      const org = who && orgs.find((o) => o.id === who.account);
+      if (!who || !org) {
+        phone.call(phoneKey.dial, "ended");
+        return onNotice(t("phone.unknownNumber", { number: e.number }));
+      }
+      phone.call(phoneKey.dial, "outgoing", who.name);
+      try {
+        const known = who.conversation ? convsRef.current.find((c) => c.id === who.conversation)
+          : convsRef.current.find((c) => c.orgId === who.account && c.kind === "direct" && c.dmUser === who.user);
+        const id = known?.id ?? (who.user ? (await backend.createChat(who.account, [who.user], null)).open : null);
+        if (!id) throw new Error(t("phone.cantCall", { name: who.name }));
+        openChat(id, !!known);
+        if (org.protocol === "matrix" && who.user) calls.start(id, who.account, who.user, false);
+        else talkCalls.start(id, false, false, true);
+      } catch (err) {
+        phone.call(phoneKey.dial, "ended");
+        onNotice(String(err));
+      }
+    })();
+  });
 }
