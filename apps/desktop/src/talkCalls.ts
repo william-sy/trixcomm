@@ -7,18 +7,15 @@
 //
 // Message shapes follow Talk's own web client: data { to, type, roomType, sid, payload }.
 // Every step is logged (backend.logUi) so problems can be traced on the real server.
-import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { backend, isLive } from "./backend";
-import { useCardInsets } from "./callCard";
-import { currentSettings, isMac, onSettingsChanged } from "./settings";
+import { backend } from "./backend";
+import { currentSettings } from "./settings";
 import { applyCameraLevel, cameraConstraints, cameraLevel, incomingLayer, openedAt, type CameraLevel } from "./videoQuality";
-import { openMic } from "./voice";
 import { currentEffect, processCamera, rawCamera, switchEffect, type CameraEffect } from "./cameraEffects";
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
 import { pickScreen, screenStopped } from "./screenShare";
 import { playCallCue } from "./ringtone";
 import { store, stored } from "./localStore";
+import { connected, engines, kb, level, log, logSpeaker, openMedia, playback, sentMeter, soundCheck, speakingMeter, watchMic } from "./callMedia";
 
 const API = "/ocs/v2.php/apps/spreed/api";
 /**
@@ -97,84 +94,6 @@ interface Peer extends TalkPeerView {
   toldSpeaking?: boolean;
   announceTimer?: number;
   meter?: () => void;
-}
-
-const log = (msg: string) => { console.info("[talk-call]", msg); void backend.logUi(`talk call: ${msg}`).catch(() => {}); };
-export const callLog = log;
-
-// Audio engines (speaking detection). WebKit can start one paused on a page nobody has clicked
-// yet (the call's own page, opened from the app): resumed now, and on the next click or key.
-const contexts = new Set<AudioContext>();
-/** In the log: whether the speaking meters' audio engines run ("suspended" ones hear nothing). */
-const engines = () => [...contexts].map((c) => c.state).join(", ") || "none";
-
-/** The media elements playing each stream (registered by the call screen), for the sound check. */
-const players = new Map<MediaStream, Set<HTMLMediaElement & { sinkId?: string }>>();
-export function registerPlayer(stream: MediaStream, el: HTMLMediaElement): () => void {
-  const set = players.get(stream) ?? new Set();
-  players.set(stream, set.add(el));
-  return () => { set.delete(el); if (!set.size) players.delete(stream); };
-}
-/** In the log, for "I can't hear them": is their sound playing, and where to. */
-function playback(stream?: MediaStream): string {
-  const els = [...(stream ? players.get(stream) ?? [] : [])];
-  const tracks = (stream?.getAudioTracks() ?? []).map((t) => `${t.readyState}${t.muted ? " muted" : ""}${t.enabled ? "" : " disabled"}`).join("/");
-  const shown = els.map((el) => `${el.paused ? "paused" : "playing"}${el.muted ? ", muted" : ""}${el.volume < 1 ? `, volume ${el.volume}` : ""}${el.sinkId ? ", to a picked speaker" : ""}`);
-  return `their sound ${shown.length ? shown.join(" / ") : "has no player"} (track ${tracks || "none"}); audio engines ${engines()}`;
-}
-export function resumeAudio() {
-  for (const ctx of contexts) if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-}
-for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, resumeAudio, true);
-
-/** Speaking detection: calls `on(true/false)` as the level crosses a threshold. */
-function speakingMeter(stream: MediaStream, on: (speaking: boolean) => void): () => void {
-  if (!stream.getAudioTracks().length) return () => {};
-  const ctx = new AudioContext();
-  contexts.add(ctx);
-  if (ctx.state !== "running") {
-    log(`audio engine ${ctx.state}; resuming`);
-    void ctx.resume().catch(() => {});
-  }
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 512;
-  ctx.createMediaStreamSource(stream).connect(analyser);
-  const data = new Float32Array(analyser.fftSize);
-  let speaking = false;
-  const timer = window.setInterval(() => {
-    analyser.getFloatTimeDomainData(data);
-    let sum = 0;
-    for (const v of data) sum += v * v;
-    const now = Math.sqrt(sum / data.length) > 0.02;
-    if (now !== speaking) { speaking = now; on(now); }
-  }, 150);
-  return () => { window.clearInterval(timer); contexts.delete(ctx); void ctx.close(); };
-}
-
-/**
- * Our own speaking during a call, from the microphone level the connection reports for what it
- * sends: WebKit stops feeding an audio engine from the microphone once a call sends it (the ring
- * on our tile stood still, and so did "speaking" for everyone else).
- */
-function sentMeter(pc: RTCPeerConnection, on: (speaking: boolean) => void): () => void {
-  let speaking = false;
-  let quiet = 0;
-  // In the log once, to tune the thresholds: how loud it got in the first 20 seconds.
-  let loudest = 0;
-  const started = Date.now();
-  const timer = window.setInterval(async () => {
-    const report = await pc.getStats().catch(() => null);
-    let level = 0;
-    report?.forEach((r) => {
-      if (r.type === "media-source" && (r.kind ?? r.mediaType) === "audio" && typeof r.audioLevel === "number") level = Math.max(level, r.audioLevel);
-    });
-    if (started && Date.now() - started < 20_000) loudest = Math.max(loudest, level);
-    else if (loudest >= 0) { log(`speaking meter: loudest sent level in 20 s ${loudest.toFixed(3)} (speaking above 0.03)`); loudest = -1; }
-    // On at once; off after a short quiet spell, so the ring doesn't flicker between words.
-    if (level > 0.03) { quiet = 0; if (!speaking) { speaking = true; on(true); } }
-    else if (speaking && level < 0.015 && ++quiet >= 3) { speaking = false; on(false); }
-  }, 200);
-  return () => window.clearInterval(timer);
 }
 
 interface Signaling {
@@ -1058,133 +977,6 @@ export class TalkCall {
   }
 }
 
-/** In the log, for "they can't hear me": which microphone, and whether the system muted it. */
-function watchMic(track: MediaStreamTrack) {
-  log(`microphone: ${track.label || "unnamed"} (${track.readyState}${track.muted ? ", muted by the system" : ""})`);
-  track.onmute = () => log(`microphone muted by the system: ${track.label}`);
-  track.onunmute = () => log(`microphone back: ${track.label}`);
-  track.onended = () => log(`microphone stopped: ${track.label}`);
-}
-
-/**
- * The camera picked now, or else the saved one (found by name if its id changed), at the quality
- * for a call just starting (videoQuality.ts); null: none.
- */
-async function openCamera(cameraId?: string | null, effect = false): Promise<MediaStream | null> {
-  const { cameraId: saved, deviceLabels } = currentSettings();
-  const id = cameraId ?? saved;
-  const level = cameraLevel({ videos: 0, audios: 0, speaking: false, effect });
-  try {
-    let stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(level, id ? { ideal: id } : undefined) });
-    const want = deviceLabels.videoinput;
-    if (!cameraId && saved && want && stream.getVideoTracks()[0]?.label !== want) {
-      const match = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "videoinput" && d.label === want);
-      if (match) {
-        log(`camera opened again: the saved one (${want}) had another id`);
-        stream.getTracks().forEach((t) => t.stop());
-        stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(level, { exact: match.deviceId }) });
-      }
-    }
-    openedAt(stream.getVideoTracks()[0], level);
-    return stream;
-  } catch (e) {
-    log(`no camera: ${String(e)}`);
-    return null;
-  }
-}
-
-/** Microphone and camera, opened side by side; `effects`: with the camera background. */
-async function openMedia(video: boolean, micId?: string | null, cameraId?: string | null, effects = true): Promise<MediaStream> {
-  const [mic, cam] = await Promise.all([
-    micId ? navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: micId } } }) : openMic(),
-    // No camera: audio only.
-    video ? openCamera(cameraId, effects && currentEffect() !== "none") : null,
-  ]);
-  for (const t of cam?.getVideoTracks() ?? []) mic.addTrack(effects ? await processCamera(t) : t);
-  const raw = mic.getAudioTracks()[0];
-  const cleaned = raw && effects ? await processMic(raw, currentNoise(), log) : raw;
-  if (raw && cleaned !== raw) { mic.removeTrack(raw); mic.addTrack(cleaned!); }
-  return mic;
-}
-
-/** In the log, for "I can't hear them": where their sound goes. */
-async function logSpeaker() {
-  // macOS: call sound follows the Mac's output (see SpeakerPicker).
-  const id = isMac ? null : currentSettings().speakerId;
-  const devices = id ? await navigator.mediaDevices.enumerateDevices().catch(() => []) : [];
-  log(`speaker: ${id ? devices.find((d) => d.kind === "audiooutput" && d.deviceId === id)?.label ?? "the one picked (not listed now)" : isMac ? "the Mac's sound output" : "system default"}`);
-}
-
-interface SoundStats { sent: number; received: number; outLevel?: number; inLevel?: number }
-
-/**
- * In the log, for "I can't hear them" / "they can't hear me": a few seconds after connecting,
- * how much sound went each way, and how loud (0–1) it was.
- */
-function soundCheck(pc: RTCPeerConnection, describe: (s: SoundStats) => string) {
-  window.setTimeout(async () => {
-    if (pc.connectionState === "closed") return;
-    const report = await pc.getStats().catch(() => null);
-    if (!report) return;
-    const s: SoundStats = { sent: 0, received: 0 };
-    report.forEach((r) => {
-      if ((r.kind ?? r.mediaType) !== "audio") return;
-      if (r.type === "outbound-rtp") s.sent += r.bytesSent ?? 0;
-      if (r.type === "inbound-rtp") { s.received += r.bytesReceived ?? 0; if (typeof r.audioLevel === "number") s.inLevel = r.audioLevel; }
-      if (r.type === "media-source" && typeof r.audioLevel === "number") s.outLevel = r.audioLevel;
-    });
-    log(describe(s));
-  }, 6000);
-}
-
-const kb = (bytes: number) => `${Math.round(bytes / 1024)} kB`;
-const level = (l?: number) => (l === undefined ? "" : `, level ${l.toFixed(2)}`);
-
-/** Resolves when `pc` is connected, fails or `ms` have passed. */
-function connected(pc: RTCPeerConnection | undefined, ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    if (!pc || pc.connectionState === "connected") return resolve();
-    const timer = window.setTimeout(done, ms);
-    function done() { window.clearTimeout(timer); pc!.removeEventListener("connectionstatechange", check); resolve(); }
-    function check() { if (pc!.connectionState !== "connecting" && pc!.connectionState !== "new") done(); }
-    pc.addEventListener("connectionstatechange", check);
-  });
-}
-
-export interface TalkCalls {
-  call: TalkCallState | null;
-  /** Opens the pre-join screen; `silent`: joining won't ring the others. */
-  start: (conversation: string, video: boolean, silent?: boolean) => void;
-  /** Joins straight away with these choices (a call moved between windows). */
-  join: () => void;
-  cancel: () => void;
-  /** Pre-join: switch camera on/off or devices (reopens the preview). */
-  reprepare: (video: boolean, micId?: string | null, cameraId?: string | null) => void;
-  /** In the call: another microphone or camera. */
-  switchDevice: (kind: "audioinput" | "videoinput", id: string | null) => void;
-  /** How wide each person's tile is (device pixels; 0: not on screen), for their video's size. */
-  setTileSizes: (sizes: Record<string, number>) => void;
-  /** `why`: for the log; you hanging up when left out. */
-  leave: (why?: string) => void;
-  setMuted: (muted: boolean) => void;
-  setCamera: (on: boolean) => void;
-  setSharing: (on: boolean) => void;
-  setBackground: (effect: CameraEffect) => void;
-  setNoise: (level: NoiseSuppression) => void;
-  /** Pre-join: you agree to the call being recorded (when joining asks it). */
-  setConsent: (agreed: boolean) => void;
-  /** Start recording the call (video, or sound only) or stop it (`null`); moderators. */
-  setRecording: (kind: "video" | "audio" | null) => void;
-  setHand: (raised: boolean) => void;
-  react: (emoji: string) => void;
-  setMinimized: (minimized: boolean) => void;
-  /** The sound check again, e.g. "after switching to speaker". */
-  recheckSound: (when: string) => void;
-  dismiss: () => void;
-}
-
-export const TalkCallsContext = createContext<TalkCallHost | null>(null);
-
 // ---- Calls in their own window ----
 
 const OWN_WINDOW = "trix.callOwnWindow";
@@ -1194,95 +986,3 @@ export const lastCameraOn = () => stored(CAMERA_ON) !== "0";
 const rememberCamera = (on: boolean) => store(CAMERA_ON, on ? "1" : "0");
 export const callsInOwnWindow = () => stored(OWN_WINDOW) === "1";
 export const setCallsInOwnWindow = (on: boolean) => store(OWN_WINDOW, on ? "1" : "0");
-
-/** What a call's webview gets to start with. */
-export interface CallWindowParams {
-  conversation: string;
-  account: string;
-  name: string;
-  avatar?: string;
-  /** You (your tile's name and picture). */
-  me?: { name: string; avatar?: string };
-  video: boolean;
-  /** Started silently: the others aren't rung. */
-  silent?: boolean;
-  /** Starts in the app, rather than in a window of its own. */
-  docked: boolean;
-  /** Picked up or called on the desk phone: joins straight away, without the camera. */
-  phone?: boolean;
-}
-
-/** What the rest of the app sees of a Talk call: the call itself runs in a webview of its own. */
-export interface TalkCallHost {
-  call: { conversation: string; phase: TalkCallState["phase"] } | null;
-  start: (conversation: string, video: boolean, silent?: boolean, phone?: boolean) => void;
-  /** Brings the call to the front (restored, when minimised). */
-  show: () => void;
-}
-
-/**
- * Starts Talk calls in their own webview (OwnCallWindow): docked in the app, or in a window of
- * their own if that's where you last had one. Moving between the two keeps the call connected.
- */
-export function useTalkCallHost(describe: (conversation: string) => Omit<CallWindowParams, "conversation" | "video" | "silent" | "docked">, onError: (message: string) => void): TalkCallHost {
-  const [inCall, setInCall] = useState<string | null>(null);
-  useEffect(() => {
-    if (!isLive) return;
-    const off = listen<string | null>("trix://call-window", (e) => setInCall(e.payload));
-    return () => void off.then((f) => f());
-  }, []);
-  // Minimised in the app, the call's card stays clear of the message box and headers.
-  useCardInsets(isLive && !!inCall, (insets) => void backend.callCardInsets(insets).catch(() => {}));
-  return {
-    call: inCall ? { conversation: inCall, phase: "connected" } : null,
-    start: (conversation, video, silent, phone) => {
-      if (inCall) return void backend.focusCallWindow();
-      setInCall(conversation);
-      const params: CallWindowParams = { conversation, ...describe(conversation), video, silent, docked: !callsInOwnWindow(), phone };
-      void backend.openCallWindow(JSON.stringify(params), params.name, params.docked).catch((e) => { setInCall(null); onError(String(e)); });
-    },
-    show: () => void backend.focusCallWindow(),
-  };
-}
-
-export const useTalkCalls = () => useContext(TalkCallsContext);
-
-export function useTalkCallEngine(onError: (message: string) => void): TalkCalls {
-  const [call, setCall] = useState<TalkCallState | null>(null);
-  const current = useRef<TalkCall | null>(null);
-  useEffect(() => () => void current.current?.leave("the call page closed"), []);
-  // Camera quality chosen in the settings (also from the call's own settings window).
-  useEffect(() => onSettingsChanged(() => { current.current?.adjustQuality(); current.current?.chooseLayers(); }), []);
-  useEffect(() => {
-    if (call?.error) onError(call.error);
-  }, [call?.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  return {
-    call,
-    start: (conversation, video, silent) => {
-      if (current.current && current.current.state.phase !== "ended") return;
-      const c = new TalkCall(conversation, (s) => setCall({ ...s }));
-      c.silent = !!silent;
-      current.current = c;
-      setCall(c.state);
-      void c.prepare(video);
-    },
-    join: () => void current.current?.start(),
-    cancel: () => current.current?.cancel(),
-    reprepare: (video, micId, cameraId) => void current.current?.prepare(video, micId, cameraId),
-    switchDevice: (kind, id) => void current.current?.switchDevice(kind, id),
-    setTileSizes: (sizes) => current.current?.setTileSizes(sizes),
-    leave: (why) => void current.current?.leave(why),
-    setMuted: (m) => current.current?.setMuted(m),
-    setCamera: (on) => current.current?.setCamera(on),
-    setSharing: (on) => void current.current?.setSharing(on).catch((e) => onError(String(e))),
-    setBackground: (effect) => void current.current?.setBackground(effect).catch((e) => onError(String(e))),
-    setNoise: (level) => void current.current?.setNoise(level).catch((e) => onError(String(e))),
-    setConsent: (agreed) => current.current?.setConsent(agreed),
-    setRecording: (kind) => void current.current?.setRecording(kind).catch((e) => onError(String(e))),
-    setHand: (raised) => current.current?.setHand(raised),
-    react: (emoji) => current.current?.react(emoji),
-    setMinimized: (m) => current.current?.setMinimized(m),
-    recheckSound: (when) => current.current?.recheckSound(when),
-    dismiss: () => { current.current = null; setCall(null); },
-  };
-}

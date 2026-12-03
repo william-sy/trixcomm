@@ -14,7 +14,7 @@ import { currentSettings, updateSettings, type PhoneSettings } from "./settings"
 import { canPickSpeaker } from "./SpeakerPicker";
 import { ringtoneWav } from "./ringtone";
 import type { Calls } from "./calls";
-import type { TalkCalls } from "./talkCalls";
+import type { TalkCalls } from "./talkCallHost";
 import type { Contact, Conversation, Org } from "./types";
 
 export interface PhoneStatus {
