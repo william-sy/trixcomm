@@ -7,6 +7,8 @@ export const capabilities: Record<Protocol, Capabilities> = {
   talk: { teams: false, calls: true },
   // ntfy: topics to watch (and publish to); no calls, no teams.
   ntfy: { teams: false, calls: false },
+  // Meshtastic: a radio's channels and direct messages; short texts only.
+  mesh: { teams: false, calls: false },
   xmpp: { teams: false, calls: false },
   irc: { teams: false, calls: false },
 };

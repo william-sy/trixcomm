@@ -1,0 +1,392 @@
+//! A Meshtastic radio as an account: plugged in over USB, or a node on the network (TCP, port
+//! 4403). The radio's channels are rooms, direct messages to a node are 1:1 chats, and the nodes
+//! it has heard are the people. Messages are short (200 bytes), text only; a reaction goes out as
+//! a Meshtastic tapback. The radio keeps no history: what you see arrived while Trixcomm was on.
+
+mod state;
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use async_trait::async_trait;
+use futures::stream::{BoxStream, StreamExt};
+use meshtastic::api::{state::Configured, ConnectedStreamApi, StreamApi};
+use meshtastic::packet::{PacketDestination, PacketReceiver, PacketRouter};
+use meshtastic::protobufs::{self, from_radio, PortNum};
+use meshtastic::types::{EncodedMeshPacketData, MeshChannel, NodeId};
+use meshtastic::utils;
+use rand::distr::{Alphanumeric, SampleString};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
+use trix_core::adapter::{AdapterError, Result};
+use trix_core::*;
+
+pub use state::MAX_TEXT;
+use state::{node_id, node_num, Mesh, Target};
+
+pub const PROTOCOL: &str = "mesh";
+/// Meshtastic's port for apps on the network.
+const TCP_PORT: u16 = 4403;
+/// How long the radio may take to send its node list and settings after connecting.
+const CONFIG_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How Trixcomm reaches the radio.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Link {
+    /// A USB serial port: "/dev/cu.usbmodem1101", "/dev/ttyACM0", "COM3".
+    Serial { port: String },
+    /// A node on the network: "192.168.1.20" or "meshtastic.local:4403".
+    Tcp { address: String },
+}
+
+impl Link {
+    fn describe(&self) -> String {
+        match self {
+            Link::Serial { port } => port.rsplit('/').next().unwrap_or(port).to_owned(),
+            Link::Tcp { address } => address.clone(),
+        }
+    }
+
+    /// Connects and asks the radio for its settings (which it then sends as packets).
+    async fn open(&self) -> Result<(PacketReceiver, ConnectedStreamApi<Configured>)> {
+        let api = StreamApi::new();
+        let (packets, api) = match self {
+            Link::Serial { port } => api.connect(utils::stream::build_serial_stream(port.clone(), None, None, None).map_err(err)?).await,
+            Link::Tcp { address } => {
+                let address = if address.contains(':') { address.trim().to_owned() } else { format!("{}:{TCP_PORT}", address.trim()) };
+                api.connect(utils::stream::build_tcp_stream(address).await.map_err(|e| AdapterError::Network(e.to_string()))?).await
+            }
+        };
+        let api = api.configure(utils::generate_rand_id()).await.map_err(err)?;
+        Ok((packets, api))
+    }
+}
+
+/// The USB serial ports that could be a radio (Bluetooth and debug ports left out).
+pub fn serial_ports() -> Vec<String> {
+    let ports = utils::stream::available_serial_ports().unwrap_or_default();
+    ports
+        .into_iter()
+        .filter(|p| {
+            let l = p.to_lowercase();
+            !l.contains("bluetooth") && !l.contains("debug-console") && !l.starts_with("/dev/tty.") && !l.contains("wlan")
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Session {
+    link: Link,
+    /// Our node number, as the radio said at sign-in.
+    node: u32,
+}
+
+fn err(e: impl std::fmt::Display) -> AdapterError {
+    AdapterError::Other(e.to_string())
+}
+
+fn now() -> Timestamp {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as Timestamp).unwrap_or(0)
+}
+
+/// Adds a radio: connects, waits for its node list and settings, and takes its name.
+pub async fn login(link: Link) -> Result<(Arc<MeshAdapter>, Vec<u8>)> {
+    let (mut packets, api) = link.open().await?;
+    let mut mesh = Mesh::new(AccountId(String::new()), 0);
+    let done = tokio::time::timeout(CONFIG_TIMEOUT, async {
+        while let Some(packet) = packets.recv().await {
+            let complete = matches!(packet.payload_variant, Some(from_radio::PayloadVariant::ConfigCompleteId(_)));
+            mesh.ingest(packet, now());
+            if complete {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    let _ = api.disconnect().await;
+    match done {
+        Ok(true) if mesh.me != 0 => {}
+        Ok(_) => return Err(err("the radio closed the connection; is it a Meshtastic radio?")),
+        Err(_) => return Err(AdapterError::Network("no answer from the radio; is it a Meshtastic radio, and not in use by another app?".into())),
+    }
+    let name = mesh.name_of(mesh.me);
+    let session = Session { link, node: mesh.me };
+    let blob = serde_json::to_vec(&session).map_err(err)?;
+    let account = Account {
+        id: AccountId(Alphanumeric.sample_string(&mut rand::rng(), 12)),
+        protocol: ProtocolId(PROTOCOL.into()),
+        org_name: format!("Meshtastic · {name}"),
+        user_id: node_id(mesh.me),
+        display_name: name,
+        avatar_url: None,
+    };
+    Ok((Arc::new(MeshAdapter::new(account, session)), blob))
+}
+
+/// Something to send, handed to the task that holds the connection.
+struct Outbound {
+    to: Target,
+    text: String,
+    reply_to: Option<u32>,
+    /// A tapback: `text` is the emoji, `reply_to` the message.
+    emoji: bool,
+    done: oneshot::Sender<Result<u32>>,
+}
+
+pub struct MeshAdapter {
+    account: Account,
+    session: Session,
+    mesh: Arc<Mutex<Mesh>>,
+    outbox: Mutex<Option<mpsc::UnboundedSender<Outbound>>>,
+    events: Mutex<Option<mpsc::UnboundedSender<AdapterEvent>>>,
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl MeshAdapter {
+    fn new(account: Account, session: Session) -> Self {
+        let mesh = Arc::new(Mutex::new(Mesh::new(account.id.clone(), session.node)));
+        Self { account, session, mesh, outbox: Mutex::new(None), events: Mutex::new(None), task: Mutex::new(None) }
+    }
+
+    pub fn restore(account: Account, blob: &[u8]) -> Result<Arc<Self>> {
+        let session: Session = serde_json::from_slice(blob).map_err(err)?;
+        Ok(Arc::new(Self::new(account, session)))
+    }
+
+    /// Queues a packet and waits until the radio took it; its packet id.
+    async fn transmit(&self, to: Target, text: String, reply_to: Option<u32>, emoji: bool) -> Result<u32> {
+        if text.len() > MAX_TEXT {
+            return Err(err(format!("too long for the mesh: {} of {MAX_TEXT} bytes", text.len())));
+        }
+        let outbox = self.outbox.lock().unwrap().clone().ok_or_else(|| err("not connected to the radio"))?;
+        let (done, answer) = oneshot::channel();
+        outbox.send(Outbound { to, text, reply_to, emoji, done }).map_err(|_| err("not connected to the radio"))?;
+        answer.await.map_err(|_| AdapterError::Network("the radio went away".into()))?
+    }
+}
+
+/// Catches the packet the library sends, so its id is known (and it shows as our message).
+struct Router {
+    me: u32,
+    sent: Option<protobufs::MeshPacket>,
+}
+
+impl PacketRouter<(), std::io::Error> for Router {
+    fn handle_packet_from_radio(&mut self, _packet: protobufs::FromRadio) -> std::result::Result<(), std::io::Error> {
+        Ok(())
+    }
+    fn handle_mesh_packet(&mut self, packet: protobufs::MeshPacket) -> std::result::Result<(), std::io::Error> {
+        self.sent = Some(packet);
+        Ok(())
+    }
+    fn source_node_id(&self) -> NodeId {
+        NodeId::new(self.me)
+    }
+}
+
+/// Holds the connection: passes on what the radio says, sends what's queued, and reconnects
+/// (the radio unplugged, the node rebooted) with growing pauses.
+async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<AdapterEvent>, mut outbox: mpsc::UnboundedReceiver<Outbound>) {
+    let mut up = None;
+    let mut wait = Duration::from_secs(2);
+    loop {
+        let reason = match link.open().await {
+            Err(e) => e.to_string(),
+            Ok((mut packets, mut api)) => {
+                mesh.lock().unwrap().reset_channels();
+                let reason = loop {
+                    tokio::select! {
+                        packet = packets.recv() => {
+                            let Some(packet) = packet else { break "the radio went away".to_owned() };
+                            for event in mesh.lock().unwrap().ingest(packet, now()) {
+                                if matches!(event, AdapterEvent::Connected) {
+                                    if up == Some(true) {
+                                        continue;
+                                    }
+                                    up = Some(true);
+                                    wait = Duration::from_secs(2);
+                                }
+                                let _ = events.send(event);
+                            }
+                        }
+                        out = outbox.recv() => {
+                            let Some(out) = out else {
+                                let _ = api.disconnect().await;
+                                return;
+                            };
+                            let result = send(&mut api, &mesh, &events, &out).await;
+                            let _ = out.done.send(result);
+                        }
+                    }
+                };
+                let _ = api.disconnect().await;
+                reason
+            }
+        };
+        if events.is_closed() {
+            return;
+        }
+        if up.replace(false) != Some(false) {
+            log::warn!("meshtastic ({}): {reason}", link.describe());
+            let _ = events.send(AdapterEvent::ConnectionLost { reason });
+        }
+        // Messages queued meanwhile fail now, instead of waiting for a radio that's gone.
+        while let Ok(out) = outbox.try_recv() {
+            let _ = out.done.send(Err(AdapterError::Network("not connected to the radio".into())));
+        }
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(Duration::from_secs(30));
+    }
+}
+
+async fn send(api: &mut ConnectedStreamApi<Configured>, mesh: &Mutex<Mesh>, events: &mpsc::UnboundedSender<AdapterEvent>, out: &Outbound) -> Result<u32> {
+    let mut router = Router { me: mesh.lock().unwrap().me, sent: None };
+    let (destination, channel) = match out.to {
+        Target::Channel(index) => (PacketDestination::Broadcast, index),
+        Target::Node(num) => (PacketDestination::Node(NodeId::new(num)), 0),
+    };
+    let data = EncodedMeshPacketData::new(out.text.as_bytes().to_vec());
+    let channel = MeshChannel::new(channel).map_err(err)?;
+    // Acknowledged by the mesh; a reply or tapback names the message it's about.
+    api.send_mesh_packet(&mut router, data, PortNum::TextMessageApp, destination, channel, true, false, true, out.reply_to, out.emoji.then_some(1))
+        .await
+        .map_err(err)?;
+    let packet = router.sent.ok_or_else(|| err("the radio didn't take the message"))?;
+    let id = packet.id;
+    // Shown as our own message (the radio doesn't echo what we send).
+    let echo = protobufs::FromRadio { id: 0, payload_variant: Some(from_radio::PayloadVariant::Packet(packet)) };
+    for event in mesh.lock().unwrap().ingest(echo, now()) {
+        let _ = events.send(event);
+    }
+    Ok(id)
+}
+
+#[async_trait]
+impl ProtocolAdapter for MeshAdapter {
+    fn account(&self) -> Account {
+        self.account.clone()
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { reactions: true, ..Capabilities::default() }
+    }
+
+    async fn start(&self) -> Result<BoxStream<'static, AdapterEvent>> {
+        let (events, stream) = mpsc::unbounded_channel();
+        // After a restart: the chats from before show right away, the radio fills in the rest.
+        for conversation in self.mesh.lock().unwrap().conversations() {
+            let _ = events.send(AdapterEvent::ConversationUpserted(conversation));
+        }
+        let (outbox, queued) = mpsc::unbounded_channel();
+        *self.outbox.lock().unwrap() = Some(outbox);
+        *self.events.lock().unwrap() = Some(events.clone());
+        let task = tokio::spawn(run(self.session.link.clone(), self.mesh.clone(), events, queued));
+        if let Some(old) = self.task.lock().unwrap().replace(task) {
+            old.abort();
+        }
+        Ok(ReceiverStream(stream).boxed())
+    }
+
+    async fn stop(&self) -> Result<()> {
+        // Dropping the outbox lets the task disconnect cleanly (the serial port is freed).
+        *self.outbox.lock().unwrap() = None;
+        *self.events.lock().unwrap() = None;
+        if let Some(task) = self.task.lock().unwrap().take() {
+            let abort = task.abort_handle();
+            tokio::spawn(async move {
+                if tokio::time::timeout(Duration::from_secs(3), task).await.is_err() {
+                    abort.abort();
+                }
+            });
+        }
+        Ok(())
+    }
+
+    async fn send(&self, conversation: &ConversationId, message: Outgoing) -> Result<MessageId> {
+        let to = Target::of(&conversation.remote).ok_or_else(|| err("not a Meshtastic chat"))?;
+        let reply_to = message.reply_to.as_ref().and_then(|r| r.0.parse().ok());
+        let text = if message.emote { format!("* {}", message.text) } else { message.text };
+        Ok(MessageId(self.transmit(to, text, reply_to, false).await?.to_string()))
+    }
+
+    /// A Meshtastic tapback (it can't be taken back).
+    async fn react(&self, conversation: &ConversationId, target: &MessageId, key: &str) -> Result<()> {
+        let to = Target::of(&conversation.remote).ok_or_else(|| err("not a Meshtastic chat"))?;
+        let target = target.0.parse().map_err(|_| err("can't react to that message"))?;
+        self.transmit(to, key.to_owned(), Some(target), true).await.map(drop)
+    }
+
+    /// The mesh has no read receipts; what you've read is kept here only.
+    async fn send_read_receipt(&self, _conversation: &ConversationId, _thread_root: Option<&MessageId>, _up_to: &MessageId) -> Result<()> {
+        Ok(())
+    }
+
+    /// A channel: every node heard (the radio doesn't know who has the channel); a chat: that node.
+    async fn members(&self, conversation: &ConversationId) -> Result<Vec<Member>> {
+        let mesh = self.mesh.lock().unwrap();
+        Ok(match Target::of(&conversation.remote) {
+            Some(Target::Node(num)) => vec![Member { user_id: node_id(num), name: mesh.name_of(num), avatar: None }],
+            _ => mesh.members(),
+        })
+    }
+
+    /// Nodes heard, by name, short name or id: to start a chat with.
+    async fn search_users(&self, term: &str) -> Result<Vec<Member>> {
+        let term = term.trim().to_lowercase();
+        let mesh = self.mesh.lock().unwrap();
+        Ok(mesh
+            .members()
+            .into_iter()
+            .filter(|m| term.is_empty() || m.name.to_lowercase().contains(&term) || m.user_id.contains(&term))
+            .take(50)
+            .collect())
+    }
+
+    /// A 1:1 chat with a node (the mesh has no group chats).
+    async fn create_chat(&self, users: &[String], _name: Option<&str>) -> Result<CommandOutput> {
+        let [user] = users else { return Err(err("Meshtastic chats are with one node; use a channel for more")) };
+        let num = node_num(user).ok_or_else(|| err(format!("{user} isn't a node id")))?;
+        let opened = self.mesh.lock().unwrap().open_chat(num);
+        let chat = opened.clone().unwrap_or_else(|| self.mesh.lock().unwrap().chat(num));
+        if let (Some(chat), Some(events)) = (opened, &*self.events.lock().unwrap()) {
+            let _ = events.send(AdapterEvent::ConversationUpserted(chat));
+        }
+        let key = chat.id.key();
+        Ok(CommandOutput { message: format!("Chat with {}", chat.name), open: Some(key), text: None })
+    }
+}
+
+struct ReceiverStream<T>(mpsc::UnboundedReceiver<T>);
+
+impl<T> futures::Stream for ReceiverStream<T> {
+    type Item = T;
+    fn poll_next(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<T>> {
+        self.0.poll_recv(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_are_stored_readably() {
+        let session = Session { link: Link::Tcp { address: "192.168.1.20".into() }, node: 7 };
+        let json = serde_json::to_string(&session).unwrap();
+        assert_eq!(json, r#"{"link":{"kind":"tcp","address":"192.168.1.20"},"node":7}"#);
+        let back: Session = serde_json::from_str(r#"{"link":{"kind":"serial","port":"/dev/ttyACM0"},"node":1}"#).unwrap();
+        assert_eq!(back.link, Link::Serial { port: "/dev/ttyACM0".into() });
+        assert_eq!(back.link.describe(), "ttyACM0");
+    }
+
+    #[tokio::test]
+    async fn too_long_is_refused_before_the_radio() {
+        let account = Account { id: AccountId("a".into()), protocol: ProtocolId(PROTOCOL.into()), org_name: String::new(), user_id: String::new(), display_name: String::new(), avatar_url: None };
+        let adapter = MeshAdapter::new(account, Session { link: Link::Tcp { address: "x".into() }, node: 1 });
+        let e = adapter.transmit(Target::Channel(0), "x".repeat(MAX_TEXT + 1), None, false).await.unwrap_err();
+        assert!(e.to_string().contains("too long"), "{e}");
+    }
+}

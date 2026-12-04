@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { backend, type LoginMethods } from "./backend";
 import { t } from "./i18n";
 
 type Step = { kind: "server" } | { kind: "method"; methods: LoginMethods } | { kind: "sso"; methods: LoginMethods } | { kind: "talk" };
-type Protocol = "matrix" | "talk" | "ntfy";
+type Protocol = "matrix" | "talk" | "ntfy" | "mesh";
 
 interface Props {
   /** Shown as a dialog over the app (adding a 2nd account) instead of full screen. */
@@ -21,6 +21,10 @@ export function Login({ dialog, onDone, onCancel }: Props) {
   // ntfy: the topics to watch, and an optional access token.
   const [topics, setTopics] = useState("");
   const [token, setToken] = useState("");
+  // Meshtastic: a radio on a USB port, or a node on the network.
+  const [via, setVia] = useState<"serial" | "tcp">("serial");
+  const [ports, setPorts] = useState<string[] | null>(null);
+  const [port, setPort] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,8 +40,20 @@ export function Login({ dialog, onDone, onCancel }: Props) {
     }
   };
 
+  const findPorts = () => {
+    setPorts(null);
+    backend.meshPorts().then((found) => { setPorts(found); setPort((p) => (found.includes(p) ? p : found[0] ?? "")); }, () => setPorts([]));
+  };
+  useEffect(() => { if (protocol === "mesh" && via === "serial") findPorts(); }, [protocol, via]);
+
   const discover = (e: FormEvent) => {
     e.preventDefault();
+    if (protocol === "mesh") {
+      return run(async () => {
+        await backend.loginMesh(via === "serial" ? { kind: "serial", port } : { kind: "tcp", address: server.trim() });
+        onDone();
+      });
+    }
     if (protocol === "ntfy") {
       return run(async () => {
         await backend.loginNtfy(server, topics.split(/[\s,]+/).filter(Boolean), token.trim() || null);
@@ -94,18 +110,40 @@ export function Login({ dialog, onDone, onCancel }: Props) {
           <form onSubmit={discover}>
             <h1>{t("login.title")}</h1>
             <div className="segmented protocol-pick" role="radiogroup">
-              {(["matrix", "talk", "ntfy"] as Protocol[]).map((p) => (
+              {(["matrix", "talk", "ntfy", "mesh"] as Protocol[]).map((p) => (
                 <button type="button" key={p} role="radio" aria-checked={protocol === p} className={protocol === p ? "on" : ""} onClick={() => pickProtocol(p)}>
                   {t(`login.protocol.${p}`)}
                 </button>
               ))}
             </div>
-            <p className="muted">{protocol === "talk" ? t("login.introTalk") : protocol === "ntfy" ? t("login.introNtfy") : t("login.intro")}</p>
+            <p className="muted">{protocol === "talk" ? t("login.introTalk") : protocol === "ntfy" ? t("login.introNtfy") : protocol === "mesh" ? t("login.introMesh") : t("login.intro")}</p>
+            {protocol === "mesh" && (
+              <div className="segmented" role="radiogroup" aria-label={t("login.meshVia")}>
+                {(["serial", "tcp"] as const).map((v) => (
+                  <button type="button" key={v} role="radio" aria-checked={via === v} className={via === v ? "on" : ""} onClick={() => setVia(v)}>{t(`login.meshVia.${v}`)}</button>
+                ))}
+              </div>
+            )}
+            {protocol === "mesh" && via === "serial" ? (
+              <label>
+                {t("login.meshPort")}
+                <span className="field-row">
+                  <select value={port} onChange={(e) => setPort(e.target.value)} disabled={!ports?.length}>
+                    {ports === null && <option value="">{t("login.meshLooking")}</option>}
+                    {ports?.length === 0 && <option value="">{t("login.meshNoPorts")}</option>}
+                    {ports?.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <button type="button" className="btn small" onClick={findPorts}>{t("login.meshRefresh")}</button>
+                </span>
+              </label>
+            ) : (
             <label>
-              {t("login.server")}
+              {protocol === "mesh" ? t("login.meshAddress") : t("login.server")}
               <input autoFocus value={server} onChange={(e) => setServer(e.target.value)}
-                placeholder={protocol === "talk" ? t("login.talkPlaceholder") : protocol === "ntfy" ? "https://ntfy.sh" : t("login.serverPlaceholder")} />
+                placeholder={protocol === "talk" ? t("login.talkPlaceholder") : protocol === "ntfy" ? "https://ntfy.sh" : protocol === "mesh" ? t("login.meshAddressPlaceholder") : t("login.serverPlaceholder")} />
             </label>
+            )}
+            {protocol === "mesh" && <p className="hint">{t("login.meshHint")}</p>}
             {protocol === "ntfy" && (
               <>
                 <label>
@@ -118,8 +156,8 @@ export function Login({ dialog, onDone, onCancel }: Props) {
                 </label>
               </>
             )}
-            <button className="btn primary wide" disabled={busy || !server.trim() || (protocol === "ntfy" && !topics.trim())}>
-              {busy ? t("login.checking") : protocol === "ntfy" ? t("login.ntfyAdd") : t("login.continue")}
+            <button className="btn primary wide" disabled={busy || (protocol === "mesh" && via === "serial" ? !port : !server.trim()) || (protocol === "ntfy" && !topics.trim())}>
+              {busy ? (protocol === "mesh" ? t("login.meshConnecting") : t("login.checking")) : protocol === "ntfy" ? t("login.ntfyAdd") : protocol === "mesh" ? t("login.meshAdd") : t("login.continue")}
             </button>
           </form>
         );

@@ -36,6 +36,9 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
   const isMatrix = orgs.find((o) => o.id === account)?.protocol === "matrix";
   // ntfy: a "room" is a topic to watch.
   const isNtfy = orgs.find((o) => o.id === account)?.protocol === "ntfy";
+  // Meshtastic: the channels come from the radio, and a chat is with one node.
+  const isMesh = orgs.find((o) => o.id === account)?.protocol === "mesh";
+  useEffect(() => { if (isMesh && mode === "room") setMode("chat"); }, [isMesh, mode]);
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<Member[]>([]);
   const [picked, setPicked] = useState<Member[]>([]);
@@ -60,7 +63,7 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
   const shown = [...(typedUser ? [typedUser] : []), ...results].filter((r) => !picked.some((p) => p.userId === r.userId));
 
   const pick = (m: Member) => {
-    setPicked([...picked, m]);
+    setPicked(isMesh ? [m] : [...picked, m]);
     setTerm("");
   };
 
@@ -91,7 +94,7 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
       <div className="login-card new-chat">
         <button className="icon-btn close" onClick={onClose} title={t("common.closeEsc")}>✕</button>
         <h1>{formTitle}</h1>
-        {mode !== "team" && !team && !isNtfy && (
+        {mode !== "team" && !team && !isNtfy && !isMesh && (
           <div className="segmented" role="radiogroup">
             {(["chat", "room"] as const).map((m) => (
               <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{t(`newChat.mode.${m}`)}</button>

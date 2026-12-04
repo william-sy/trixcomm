@@ -590,6 +590,10 @@ export const backend = {
   loginTalk: (server: string) => invoke<AccountWire>("login_talk", { server }),
   /** ntfy: watch these topics on the server; the token is optional. */
   loginNtfy: (server: string, topics: string[], token: string | null) => invoke<AccountWire>("login_ntfy", { server, topics, token }),
+  /** Meshtastic: a radio on a USB port, or a node on the network ("192.168.1.20", port 4403). */
+  loginMesh: (link: { kind: "serial"; port: string } | { kind: "tcp"; address: string }) => invoke<AccountWire>("login_mesh", { link }),
+  /** The USB serial ports a Meshtastic radio could be on. */
+  meshPorts: () => invoke<string[]>("mesh_ports"),
   signOut: (account: string) => invoke<void>("sign_out", { account }),
   /** Resolves to the new message's id. */
   send: (key: string, m: Outgoing) =>
