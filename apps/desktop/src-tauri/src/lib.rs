@@ -1,5 +1,6 @@
 mod audio_out;
 mod links;
+mod mesh;
 mod nextcloud;
 mod ntfy;
 mod phone;
@@ -2047,6 +2048,13 @@ pub fn run() {
             login_ntfy,
             login_mesh,
             mesh_ports,
+            mesh::mesh_settings,
+            mesh::mesh_set_lora,
+            mesh::mesh_save_channel,
+            mesh::mesh_remove_channel,
+            mesh::mesh_share_channel,
+            mesh::mesh_preview_link,
+            mesh::mesh_join_link,
             sign_out,
             conversations,
             teams,

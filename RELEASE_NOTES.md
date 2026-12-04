@@ -9,7 +9,9 @@
   counter of what's left of the 200 bytes. A message shows as sent once the mesh confirms it,
   or as failed with the reason (no route, no answer) to try again. The radio keeps no history,
   so Trixcomm does, encrypted on this computer. Click a node for its battery, signal and when
-  it was last heard; rename your radio in Settings → Accounts.
+  it was last heard. In Settings → Accounts: rename your radio, set its region, preset and hops,
+  add, rename, re-key or remove channels, share one as a link or QR code, and join a channel
+  from a link someone sent you (`meshtastic.org/e/…`).
 - **Files, much more of it:**
   - **Views:** list, small or large icons, a tree that opens folders in place, and a **map**
     of what takes the space: every file and folder as a block sized by how much it takes,

@@ -234,10 +234,10 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        encrypted on this computer (with read marks), node details in the profile (battery,
        signal, hops, last heard), renaming the radio (Settings → Accounts), reconnecting. Still
        to try: the network connection and the Store build (serial port access)
-24d. [ ] M. Meshtastic radio settings (2026-12-04): region, preset, channels and their keys, display;
+24d. [x] M. Meshtastic radio settings (2026-12-04, done the same day; not yet tried on the radio): region, preset, channels and their keys, display;
        what's set shown first, a confirmation before anything that could cut the radio off from
        the mesh, and a note when the radio restarts to apply it
-24e. [ ] S–M. Meshtastic: join a channel from a link or QR code (`meshtastic.org/e/#…`, how groups
+24e. [x] S–M. Meshtastic (done 2026-12-04; not yet tried on the radio): join a channel from a link or QR code (`meshtastic.org/e/#…`, how groups
        share a channel), and share one of yours the same way; on top of 24d
 24c. [ ] M. MeshCore (asked 2026-12-04: what's used in the Netherlands): a second LoRa mesh next to
        Meshtastic, its own firmware on the same radios (a Heltec V4 runs one or the other). Its

@@ -79,6 +79,9 @@ pub struct Mesh {
     channels: BTreeMap<u32, String>,
     /// The LoRa preset ("LongFast"): the primary channel's name when it has none.
     preset: Option<i32>,
+    /// The radio's LoRa settings and its channels' full settings, for Settings → Accounts.
+    pub lora: Option<protobufs::config::LoRaConfig>,
+    pub settings: BTreeMap<u32, protobufs::ChannelSettings>,
     /// Nodes we have a 1:1 chat with (shown since a message went either way).
     chats: HashSet<u32>,
     /// (from, packet id) seen: the radio can pass a packet on twice.
@@ -88,7 +91,7 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn new(account: AccountId, me: u32) -> Self {
-        Self { account, me, nodes: HashMap::new(), channels: BTreeMap::new(), preset: None, chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
+        Self { account, me, nodes: HashMap::new(), channels: BTreeMap::new(), preset: None, lora: None, settings: BTreeMap::new(), chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
     }
 
     fn id(&self, remote: String) -> ConversationId {
@@ -158,6 +161,7 @@ impl Mesh {
     /// The radio is sending its configuration again (after connecting): channels as it has them now.
     pub fn reset_channels(&mut self) {
         self.channels.clear();
+        self.settings.clear();
     }
 
     /// One packet from the radio, as what changes in Trixcomm. `now` in milliseconds.
@@ -171,6 +175,7 @@ impl Mesh {
             Some(from_radio::PayloadVariant::Channel(channel)) => self.channel_info(channel),
             Some(from_radio::PayloadVariant::Config(protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Lora(lora)) })) => {
                 self.preset = lora.use_preset.then_some(lora.modem_preset);
+                self.lora = Some(lora);
                 // The primary channel without a name is called after the preset.
                 match self.channels.get(&0) {
                     Some(name) if name.is_empty() => vec![AdapterEvent::ConversationUpserted(self.channel(0))],
@@ -211,12 +216,15 @@ impl Mesh {
     fn channel_info(&mut self, channel: protobufs::Channel) -> Vec<AdapterEvent> {
         let index = channel.index.clamp(0, 7) as u32;
         if channel.role == protobufs::channel::Role::Disabled as i32 {
+            self.settings.remove(&index);
             return match self.channels.remove(&index) {
                 Some(_) => vec![AdapterEvent::ConversationRemoved(self.id(channel_remote(index)))],
                 None => vec![],
             };
         }
-        self.channels.insert(index, channel.settings.map(|s| s.name).unwrap_or_default());
+        let settings = channel.settings.unwrap_or_default();
+        self.channels.insert(index, settings.name.clone());
+        self.settings.insert(index, settings);
         vec![AdapterEvent::ConversationUpserted(self.channel(index))]
     }
 

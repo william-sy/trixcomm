@@ -1821,3 +1821,26 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .kind-back { align-self: flex-start; margin: -6px 0 2px; }
 .kind-title { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 420px) { .kind-tiles { grid-template-columns: 1fr; } }
+
+/* A Meshtastic radio's settings on its account card. */
+.radio-settings { margin-top: 10px; }
+.radio-settings h3 { font-size: 13px; margin: 16px 0 6px; }
+.radio-settings select { height: 30px; }
+.radio-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.radio-confirm { margin: 8px 0; padding: 10px 12px; border-radius: 6px; background: var(--bg-hover); font-size: 13px; }
+.radio-confirm p { margin: 0 0 4px; }
+.radio-channel { padding: 8px 0; border-top: 1px solid var(--border); }
+.radio-channel-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.radio-key { font-size: 11px; padding: 0 6px; border-radius: 3px; background: var(--bg-hover); color: var(--text-muted); }
+.radio-key.key-private { color: var(--accent); }
+.radio-key.key-none { color: var(--danger); }
+.link.danger { color: var(--danger); }
+.radio-inline { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.radio-inline input { flex: 1; min-width: 0; height: 30px; }
+.radio-add { margin-top: 10px; }
+.radio-share { margin-top: 6px; }
+.radio-join input { width: 100%; height: 30px; }
+.radio-preview { margin-top: 6px; font-size: 13px; }
+.radio-preview p { margin: 4px 0; }
+.radio-theirs { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 8px; }
+.radio-notice { margin-top: 10px; }

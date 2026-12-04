@@ -5,11 +5,12 @@
 
 mod acks;
 mod history;
+pub mod radio;
 mod state;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
@@ -144,7 +145,9 @@ pub async fn login(link: Link, data_dir: &Path) -> Result<(Arc<MeshAdapter>, Vec
         display_name: name,
         avatar_url: None,
     };
-    Ok((Arc::new(MeshAdapter::new(account, session, data_dir)), blob))
+    let adapter = Arc::new(MeshAdapter::new(account, session, data_dir));
+    register(&adapter);
+    Ok((adapter, blob))
 }
 
 /// What the task that holds the connection is asked to do.
@@ -152,6 +155,26 @@ enum Command {
     Send(Outbound),
     /// The radio's own name (its "owner"), as other nodes see it.
     Rename { long: String, short: String, done: oneshot::Sender<Result<()>> },
+    /// A setting (LoRa: region, preset, hops); the radio restarts to apply it.
+    Config { config: protobufs::Config, done: oneshot::Sender<Result<()>> },
+    /// A channel slot: added, changed, or turned off.
+    Channel { channel: protobufs::Channel, done: oneshot::Sender<Result<()>> },
+}
+
+/// The radios signed in, so the host can reach one's settings (they aren't part of the
+/// protocol-neutral adapter interface).
+static RADIOS: Mutex<Vec<(String, Weak<MeshAdapter>)>> = Mutex::new(Vec::new());
+
+fn register(adapter: &Arc<MeshAdapter>) {
+    let id = adapter.account().id.0;
+    let mut radios = RADIOS.lock().unwrap();
+    radios.retain(|(a, w)| *a != id && w.strong_count() > 0);
+    radios.push((id, Arc::downgrade(adapter)));
+}
+
+/// The radio of a signed-in Meshtastic account.
+pub fn radio(account: &str) -> Option<Arc<MeshAdapter>> {
+    RADIOS.lock().unwrap().iter().find(|(a, _)| a == account).and_then(|(_, w)| w.upgrade())
 }
 
 /// Something to send, handed to the task that holds the connection.
@@ -196,7 +219,9 @@ impl MeshAdapter {
 
     pub fn restore(account: Account, blob: &[u8], data_dir: &Path) -> Result<Arc<Self>> {
         let session: Session = serde_json::from_slice(blob).map_err(err)?;
-        Ok(Arc::new(Self::new(account, session, data_dir)))
+        let adapter = Arc::new(Self::new(account, session, data_dir));
+        register(&adapter);
+        Ok(adapter)
     }
 
     /// Opens the history (a key is made and stored first if the account has none yet) and puts
@@ -261,6 +286,114 @@ impl MeshAdapter {
         let (done, answer) = oneshot::channel();
         outbox.send(Command::Send(Outbound { to, text, reply_to, emoji, done })).map_err(|_| err("not connected to the radio"))?;
         answer.await.map_err(|_| AdapterError::Network("the radio went away".into()))?
+    }
+}
+
+/// The radio's settings (Settings → Accounts): read from what it sent at connecting, changed
+/// through the connection.
+impl MeshAdapter {
+    async fn command(&self, make: impl FnOnce(oneshot::Sender<Result<()>>) -> Command) -> Result<()> {
+        let outbox = self.outbox.lock().unwrap().clone().ok_or_else(|| err("not connected to the radio"))?;
+        let (done, answer) = oneshot::channel();
+        outbox.send(make(done)).map_err(|_| err("not connected to the radio"))?;
+        answer.await.map_err(|_| AdapterError::Network("the radio went away".into()))?
+    }
+
+    pub fn radio_settings(&self) -> radio::RadioSettings {
+        let mesh = self.mesh.lock().unwrap();
+        radio::settings(mesh.lora.as_ref(), &mesh.settings, 0)
+    }
+
+    /// Region, preset and hops; the radio restarts to apply them.
+    pub async fn set_lora(&self, region: &str, preset: &str, hop_limit: u32) -> Result<()> {
+        let lora = radio::changed_lora(self.mesh.lock().unwrap().lora.as_ref(), region, preset, hop_limit).map_err(err)?;
+        let config = protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Lora(lora)) };
+        self.command(|done| Command::Config { config, done }).await
+    }
+
+    /// Adds a channel (index None: the first free slot) or changes one: its name, and a new
+    /// private key when asked (`new_key`), or the default public one (`public`).
+    pub async fn save_channel(&self, index: Option<u32>, name: &str, new_key: bool, public: bool) -> Result<u32> {
+        let name = name.trim();
+        if name.len() > radio::MAX_CHANNEL_NAME {
+            return Err(err(format!("a channel's name is at most {} bytes", radio::MAX_CHANNEL_NAME)));
+        }
+        let (index, mut settings) = {
+            let mesh = self.mesh.lock().unwrap();
+            match index {
+                Some(i) => (i, mesh.settings.get(&i).cloned().ok_or_else(|| err("no such channel"))?),
+                None => {
+                    let free = (1..8).find(|i| !mesh.settings.contains_key(i)).ok_or_else(|| err("the radio has no free channel (8 at most)"))?;
+                    (free, protobufs::ChannelSettings { psk: radio::new_key(), ..Default::default() })
+                }
+            }
+        };
+        if index > 0 && name.is_empty() {
+            return Err(err("a channel needs a name"));
+        }
+        settings.name = name.to_owned();
+        if new_key {
+            settings.psk = radio::new_key();
+        } else if public {
+            settings.psk = vec![1];
+        }
+        let channel = radio::channel(index, Some(settings));
+        self.command(|done| Command::Channel { channel, done }).await?;
+        Ok(index)
+    }
+
+    /// Turns a channel off (not the primary one).
+    pub async fn remove_channel(&self, index: u32) -> Result<()> {
+        if index == 0 {
+            return Err(err("the primary channel stays"));
+        }
+        let channel = radio::channel(index, None);
+        self.command(|done| Command::Channel { channel, done }).await
+    }
+
+    /// A link (and its QR code) that adds this channel to another radio, with the LoRa settings.
+    pub fn share_channel(&self, index: u32) -> Result<(String, Option<String>)> {
+        let mesh = self.mesh.lock().unwrap();
+        let settings = mesh.settings.get(&index).cloned().ok_or_else(|| err("no such channel"))?;
+        let url = radio::link(&[settings], mesh.lora.as_ref(), true);
+        let svg = radio::qr_svg(&url);
+        Ok((url, svg))
+    }
+
+    /// What joining a channel link would add, and whether the radio's settings differ.
+    pub fn preview_link(&self, url: &str) -> Result<radio::LinkPreview> {
+        let set = radio::parse_link(url).ok_or_else(|| err("that isn't a Meshtastic channel link"))?;
+        let mesh = self.mesh.lock().unwrap();
+        Ok(radio::preview(&mesh.settings, mesh.lora.as_ref(), &set))
+    }
+
+    /// Adds the link's channels in free slots; `use_its_radio_settings`: also take its preset
+    /// and region (the radio then restarts). The names added.
+    pub async fn join_link(&self, url: &str, use_its_radio_settings: bool) -> Result<Vec<String>> {
+        let set = radio::parse_link(url).ok_or_else(|| err("that isn't a Meshtastic channel link"))?;
+        let (add, _, full) = radio::plan_join(&self.mesh.lock().unwrap().settings, &set);
+        if add.is_empty() && full {
+            return Err(err("the radio has no free channel (8 at most)"));
+        }
+        let mut names = vec![];
+        for (index, settings) in add {
+            names.push(settings.name.clone());
+            let channel = radio::channel(index, Some(settings));
+            self.command(|done| Command::Channel { channel, done }).await?;
+        }
+        if use_its_radio_settings {
+            if let Some(theirs) = set.lora_config {
+                let mut lora = self.mesh.lock().unwrap().lora.clone().unwrap_or_default();
+                lora.use_preset = theirs.use_preset;
+                lora.modem_preset = theirs.modem_preset;
+                if theirs.region != 0 {
+                    lora.region = theirs.region;
+                }
+                let config = protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Lora(lora)) };
+                self.command(|done| Command::Config { config, done }).await?;
+            }
+        }
+        Ok(names)
     }
 }
 
@@ -392,6 +525,30 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
                                     let user = protobufs::User { long_name: long, short_name: short, ..Default::default() };
                                     let _ = done.send(api.update_user(&mut router, user).await.map_err(err));
                                 }
+                                Command::Config { config, done } => {
+                                    let mut router = Router { me: mesh.lock().unwrap().me, sent: None };
+                                    let result = api.update_config(&mut router, config.clone()).await.map_err(err);
+                                    if result.is_ok() {
+                                        // Known at once; the radio confirms after its restart.
+                                        let update = protobufs::FromRadio { id: 0, payload_variant: Some(from_radio::PayloadVariant::Config(config)) };
+                                        for event in mesh.lock().unwrap().ingest(update, now()) {
+                                            out.send(event);
+                                        }
+                                    }
+                                    let _ = done.send(result);
+                                }
+                                Command::Channel { channel, done } => {
+                                    let mut router = Router { me: mesh.lock().unwrap().me, sent: None };
+                                    let result = api.update_channel_config(&mut router, channel.clone()).await.map_err(err);
+                                    if result.is_ok() {
+                                        // The channel's chat shows up (or goes) right away.
+                                        let update = protobufs::FromRadio { id: 0, payload_variant: Some(from_radio::PayloadVariant::Channel(channel)) };
+                                        for event in mesh.lock().unwrap().ingest(update, now()) {
+                                            out.send(event);
+                                        }
+                                    }
+                                    let _ = done.send(result);
+                                }
                             }
                         }
                         _ = tick.tick() => {
@@ -424,7 +581,7 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
             let gone = || AdapterError::Network("not connected to the radio".into());
             match queued {
                 Command::Send(q) => drop(q.done.send(Err(gone()))),
-                Command::Rename { done, .. } => drop(done.send(Err(gone()))),
+                Command::Rename { done, .. } | Command::Config { done, .. } | Command::Channel { done, .. } => drop(done.send(Err(gone()))),
             }
         }
         tokio::time::sleep(wait).await;

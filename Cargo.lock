@@ -7150,10 +7150,12 @@ name = "trix-mesh"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "futures",
  "log",
  "matrix-sdk-store-encryption",
  "meshtastic",
+ "qrcode",
  "rand 0.9.5",
  "serde",
  "serde_json",

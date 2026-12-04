@@ -163,6 +163,27 @@ export interface Profile {
   radio?: { shortName: string; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null } | null;
 }
 
+/** A Meshtastic radio's settings, as Settings → Accounts shows them. */
+export interface MeshSettings {
+  /** False until the radio is connected and has sent its settings. */
+  known: boolean;
+  region: string;
+  preset: string;
+  hopLimit: number;
+  regions: string[];
+  presets: string[];
+  channels: { index: number; name: string; primary: boolean; key: "none" | "default" | "private" }[];
+}
+
+/** What joining a Meshtastic channel link would add. */
+export interface MeshLinkPreview {
+  channels: string[];
+  known: string[];
+  preset: string | null;
+  region: string | null;
+  full: boolean;
+}
+
 export interface RoomDetails {
   name: string;
   topic: string | null;
@@ -596,6 +617,18 @@ export const backend = {
   loginMesh: (link: { kind: "serial"; port: string } | { kind: "tcp"; address: string }) => invoke<AccountWire>("login_mesh", { link }),
   /** The USB serial ports a Meshtastic radio could be on. */
   meshPorts: () => invoke<string[]>("mesh_ports"),
+  /** A Meshtastic radio's settings: region, preset, hops and channels. */
+  meshSettings: (account: string) => invoke<MeshSettings>("mesh_settings", { account }),
+  /** Region, preset and hops; the radio restarts to apply them. */
+  meshSetLora: (account: string, region: string, preset: string, hopLimit: number) => invoke<void>("mesh_set_lora", { account, region, preset, hopLimit }),
+  /** Adds a channel (index null: first free slot) or changes one; a new private or the public key on request. */
+  meshSaveChannel: (account: string, index: number | null, name: string, newKey: boolean, publicKey: boolean) =>
+    invoke<number>("mesh_save_channel", { account, index, name, newKey, public: publicKey }),
+  meshRemoveChannel: (account: string, index: number) => invoke<void>("mesh_remove_channel", { account, index }),
+  /** A link (and QR code as SVG) that adds this channel to another radio. */
+  meshShareChannel: (account: string, index: number) => invoke<[string, string | null]>("mesh_share_channel", { account, index }),
+  meshPreviewLink: (account: string, url: string) => invoke<MeshLinkPreview>("mesh_preview_link", { account, url }),
+  meshJoinLink: (account: string, url: string, useItsRadioSettings: boolean) => invoke<string[]>("mesh_join_link", { account, url, useItsRadioSettings }),
   signOut: (account: string) => invoke<void>("sign_out", { account }),
   /** Resolves to the new message's id. */
   send: (key: string, m: Outgoing) =>

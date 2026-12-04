@@ -19,5 +19,10 @@ matrix-sdk-store-encryption = "0.19"
 # The Meshtastic project's own library (serial and TCP, the radio's protobufs).
 meshtastic = { version = "0.1.9", default-features = false, features = ["tokio"] }
 
+# Channel links (the radio's settings as base64) and their QR codes; the versions trix-matrix
+# and the desktop host already use.
+base64 = "0.22"
+qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

@@ -4,6 +4,7 @@ import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
 import { backend, isLive, type DeviceInfo, type Profile } from "./backend";
 import { RadioNote } from "./Profile";
+import { RadioSettings } from "./RadioSettings";
 import { dateLocale, languages, t, t as tr, type Clock } from "./i18n";
 import { accents, customColors, isMac, macSounds, type Contrast, type FontSize, type Motion, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
 import { Group, Row, Toggle } from "./SettingsRows";
@@ -290,6 +291,7 @@ function RadioCard({ org }: { org: Org }) {
     <div className="radio-card">
       <p className="hint">{t("settings.accounts.radioHint")}</p>
       {radio && <RadioNote node={radio} />}
+      <RadioSettings account={org.id} />
     </div>
   );
 }
