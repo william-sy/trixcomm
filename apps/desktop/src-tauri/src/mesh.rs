@@ -1,4 +1,4 @@
-// Commands for a Meshtastic radio's settings (Settings → Accounts): region, preset and hops,
+// Commands for a Meshtastic or MeshCore radio's settings (Settings → Accounts): region, preset and hops,
 // its channels, and channel links to share or join. Signing in and messages go through the
 // usual account commands; these reach the radio itself.
 
@@ -49,4 +49,31 @@ pub async fn mesh_preview_link(account: String, url: String) -> CmdResult<LinkPr
 #[tauri::command]
 pub async fn mesh_join_link(account: String, url: String, use_its_radio_settings: bool) -> CmdResult<Vec<String>> {
     radio(&account)?.join_link(&url, use_its_radio_settings).await.map_err(|e| e.to_string())
+}
+
+fn core(account: &str) -> CmdResult<Arc<trix_mesh::core::MeshCoreAdapter>> {
+    trix_mesh::core::radio(account).ok_or_else(|| "not a MeshCore account".to_owned())
+}
+
+/// A MeshCore radio's channels.
+#[tauri::command]
+pub async fn meshcore_settings(account: String) -> CmdResult<trix_mesh::core::CoreSettings> {
+    Ok(core(&account)?.radio_settings())
+}
+
+/// Adds a channel: "#name" (a hashtag channel), with a key someone gave you (hex), or a new private one.
+#[tauri::command]
+pub async fn meshcore_add_channel(account: String, name: String, secret: Option<String>) -> CmdResult<u8> {
+    core(&account)?.add_channel(&name, secret.as_deref()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn meshcore_remove_channel(account: String, index: u8) -> CmdResult<()> {
+    core(&account)?.remove_channel(index).await.map_err(|e| e.to_string())
+}
+
+/// Announces the radio on the mesh, so others can add it as a contact.
+#[tauri::command]
+pub async fn meshcore_advert(account: String) -> CmdResult<()> {
+    core(&account)?.advert().await.map_err(|e| e.to_string())
 }

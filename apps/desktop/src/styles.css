@@ -1817,6 +1817,7 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .kind-talk { --kind: #0a7cc2; }
 .kind-ntfy { --kind: #3f7f6e; }
 .kind-mesh { --kind: #5b9a2f; }
+.kind-meshcore { --kind: #b0602a; }
 /* Step 2: the chosen kind's settings, with the way back above. */
 .kind-back { align-self: flex-start; margin: -6px 0 2px; }
 .kind-title { display: flex; align-items: center; gap: 10px; }

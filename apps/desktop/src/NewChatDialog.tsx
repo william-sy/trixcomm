@@ -37,7 +37,7 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
   // ntfy: a "room" is a topic to watch.
   const isNtfy = orgs.find((o) => o.id === account)?.protocol === "ntfy";
   // Meshtastic: the channels come from the radio, and a chat is with one node.
-  const isMesh = orgs.find((o) => o.id === account)?.protocol === "mesh";
+  const isMesh = ["mesh", "meshcore"].includes(orgs.find((o) => o.id === account)?.protocol ?? "");
   useEffect(() => { if (isMesh && mode === "room") setMode("chat"); }, [isMesh, mode]);
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<Member[]>([]);

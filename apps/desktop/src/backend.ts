@@ -160,7 +160,7 @@ export interface Profile {
   /** Out of office now (Nextcloud). */
   absence: { until: number | null; shortMessage: string; message: string; replacement: string | null } | null;
   /** A Meshtastic node: how it's doing, as last heard. */
-  radio?: { shortName: string; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null } | null;
+  radio?: { shortName: string; role: "repeater" | "room" | null; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null } | null;
 }
 
 /** A Meshtastic radio's settings, as Settings → Accounts shows them. */
@@ -173,6 +173,12 @@ export interface MeshSettings {
   regions: string[];
   presets: string[];
   channels: { index: number; name: string; primary: boolean; key: "none" | "default" | "private" }[];
+}
+
+/** A MeshCore radio's channels. */
+export interface MeshCoreSettings {
+  known: boolean;
+  channels: { index: number; name: string; kind: "public" | "hashtag" | "private"; secret: string }[];
 }
 
 /** What joining a Meshtastic channel link would add. */
@@ -615,6 +621,15 @@ export const backend = {
   loginNtfy: (server: string, topics: string[], token: string | null) => invoke<AccountWire>("login_ntfy", { server, topics, token }),
   /** Meshtastic: a radio on a USB port, or a node on the network ("192.168.1.20", port 4403). */
   loginMesh: (link: { kind: "serial"; port: string } | { kind: "tcp"; address: string }) => invoke<AccountWire>("login_mesh", { link }),
+  /** MeshCore: a radio with MeshCore's companion firmware, on USB or the network (port 5000). */
+  loginMeshcore: (link: { kind: "serial"; port: string } | { kind: "tcp"; address: string }) => invoke<AccountWire>("login_meshcore", { link }),
+  /** A MeshCore radio's channels. */
+  meshcoreSettings: (account: string) => invoke<MeshCoreSettings>("meshcore_settings", { account }),
+  /** Adds "#name" (a hashtag channel), a channel with a key you were given (hex), or a new private one. */
+  meshcoreAddChannel: (account: string, name: string, secret: string | null) => invoke<number>("meshcore_add_channel", { account, name, secret }),
+  meshcoreRemoveChannel: (account: string, index: number) => invoke<void>("meshcore_remove_channel", { account, index }),
+  /** Announces the radio on the mesh, so others can add it as a contact. */
+  meshcoreAdvert: (account: string) => invoke<void>("meshcore_advert", { account }),
   /** The USB serial ports a Meshtastic radio could be on. */
   meshPorts: () => invoke<string[]>("mesh_ports"),
   /** A Meshtastic radio's settings: region, preset, hops and channels. */

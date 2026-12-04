@@ -4,6 +4,7 @@
 //! a Meshtastic tapback. The radio keeps no history: what you see arrived while Trixcomm was on.
 
 mod acks;
+pub mod core;
 mod history;
 pub mod radio;
 mod state;
@@ -97,19 +98,19 @@ struct Session {
     history_key: Option<String>,
 }
 
-fn new_key() -> String {
+pub(crate) fn new_key() -> String {
     (0..32).map(|_| format!("{:02x}", rand::random::<u8>())).collect()
 }
 
-fn key_bytes(hex: &str) -> Vec<u8> {
+pub(crate) fn key_bytes(hex: &str) -> Vec<u8> {
     (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()).collect()
 }
 
-fn err(e: impl std::fmt::Display) -> AdapterError {
+pub(crate) fn err(e: impl std::fmt::Display) -> AdapterError {
     AdapterError::Other(e.to_string())
 }
 
-fn now() -> Timestamp {
+pub(crate) fn now() -> Timestamp {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as Timestamp).unwrap_or(0)
 }
 
@@ -417,21 +418,21 @@ impl PacketRouter<(), std::io::Error> for Router {
 }
 
 /// Where events go: on to Trixcomm, and what's worth keeping into the history.
-struct Out {
-    events: mpsc::UnboundedSender<AdapterEvent>,
-    history: Mutex<Option<Arc<History>>>,
+pub(crate) struct Out {
+    pub(crate) events: mpsc::UnboundedSender<AdapterEvent>,
+    pub(crate) history: Mutex<Option<Arc<History>>>,
     /// Channel names as last kept (written again only when one changes).
-    chans: Mutex<HashMap<u32, String>>,
+    pub(crate) chans: Mutex<HashMap<u32, String>>,
 }
 
 impl Out {
     /// Passes an event on, without keeping it (the history's own replay).
-    fn forward(&self, event: AdapterEvent) {
+    pub(crate) fn forward(&self, event: AdapterEvent) {
         let _ = self.events.send(event);
     }
 
     /// Passes an event on and keeps it.
-    fn send(&self, event: AdapterEvent) {
+    pub(crate) fn send(&self, event: AdapterEvent) {
         if let Some(record) = self.record(&event) {
             if let Some(history) = &*self.history.lock().unwrap() {
                 history.append(&record);
@@ -450,7 +451,11 @@ impl Out {
                 Record::React { conv: conversation.remote.clone(), target: target.0.clone(), id: id.0.clone(), from: sender.clone(), name: sender_name.clone(), key: key.clone(), at: *at, me: *from_me }
             }
             AdapterEvent::ConversationUpserted(c) => {
-                let Some(Target::Channel(index)) = Target::of(&c.id.remote) else { return None };
+                // A channel ("ch2" on Meshtastic, "c2" on MeshCore): its slot after the letters.
+                if c.kind != ConversationKind::Room {
+                    return None;
+                }
+                let index: u32 = c.id.remote.trim_start_matches(|ch: char| ch.is_ascii_alphabetic()).parse().ok()?;
                 if self.chans.lock().unwrap().insert(index, c.name.clone()).as_ref() == Some(&c.name) {
                     return None;
                 }
@@ -772,7 +777,7 @@ impl ProtocolAdapter for MeshAdapter {
     }
 }
 
-struct ReceiverStream<T>(mpsc::UnboundedReceiver<T>);
+pub(crate) struct ReceiverStream<T>(pub(crate) mpsc::UnboundedReceiver<T>);
 
 impl<T> futures::Stream for ReceiverStream<T> {
     type Item = T;

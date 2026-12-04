@@ -140,6 +140,8 @@ pub struct Profile {
 #[serde(rename_all = "camelCase")]
 pub struct RadioNode {
     pub short_name: String,
+    /// What kind of node, when it isn't a person's radio ("Repeater", "Room server").
+    pub role: Option<String>,
     /// When it was last heard, Unix milliseconds.
     pub last_heard: Option<i64>,
     /// Battery percentage; above 100 means it runs on external power.

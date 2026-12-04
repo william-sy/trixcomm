@@ -35,5 +35,7 @@ export function dateTime(d: Date | string | number | undefined | null): string {
 
 /** What one Meshtastic message may hold, in bytes (as the radio counts: UTF-8). */
 export const MESH_MAX_TEXT = 200;
+/** The same for MeshCore (its firmware takes 160; some room is kept). */
+export const MESHCORE_MAX_TEXT = 150;
 /** The size of `text` as sent (UTF-8 bytes: an emoji takes 4). */
 export const utf8Length = (text: string) => new TextEncoder().encode(text).length;

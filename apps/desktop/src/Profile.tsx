@@ -154,6 +154,7 @@ function AbsenceNote({ absence }: { absence: NonNullable<Profile["absence"]> }) 
 /** A Meshtastic node: short name, when last heard, battery, signal and how far away. */
 export function RadioNote({ node }: { node: NonNullable<Profile["radio"]> }) {
   const rows: [string, string][] = [];
+  if (node.role) rows.push([t("profile.radio.role"), t(`profile.radio.role.${node.role}`)]);
   if (node.shortName) rows.push([t("profile.radio.short"), node.shortName]);
   if (node.lastHeard) rows.push([t("profile.radio.heard"), listDate(node.lastHeard)]);
   if (node.battery !== null) rows.push([t("profile.radio.battery"), node.battery > 100 ? t("profile.radio.powered") : `${node.battery}%`]);

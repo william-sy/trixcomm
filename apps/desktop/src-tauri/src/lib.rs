@@ -474,6 +474,14 @@ async fn login_mesh(app: AppHandle, link: trix_mesh::Link) -> CmdResult<Account>
     finish_login(&app, result).await
 }
 
+/// MeshCore: a radio with MeshCore's companion firmware, over USB or on the network.
+#[tauri::command]
+async fn login_meshcore(app: AppHandle, link: trix_mesh::Link) -> CmdResult<Account> {
+    let data_dir = app.state::<AppState>().data_dir.clone();
+    let result = trix_mesh::core::login(link, &data_dir).await;
+    finish_login(&app, result).await
+}
+
 /// The USB serial ports a Meshtastic radio could be on.
 #[tauri::command]
 async fn mesh_ports() -> Vec<String> {
@@ -1895,6 +1903,7 @@ async fn restore_all(app: AppHandle) {
                 trix_talk::PROTOCOL => trix_talk::TalkAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_ntfy::PROTOCOL => trix_ntfy::NtfyAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_mesh::PROTOCOL => trix_mesh::MeshAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
+                trix_mesh::core::PROTOCOL => trix_mesh::core::MeshCoreAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
                 _ => MatrixAdapter::restore(&data_dir, account.clone(), &blob).await.map_err(|e| e.to_string())?,
             };
             start(app.clone(), adapter).await
@@ -2047,6 +2056,11 @@ pub fn run() {
             login_talk,
             login_ntfy,
             login_mesh,
+            login_meshcore,
+            mesh::meshcore_settings,
+            mesh::meshcore_add_channel,
+            mesh::meshcore_remove_channel,
+            mesh::meshcore_advert,
             mesh_ports,
             mesh::mesh_settings,
             mesh::mesh_set_lora,

@@ -4,7 +4,7 @@ import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
 import { backend, isLive, type DeviceInfo, type Profile } from "./backend";
 import { RadioNote } from "./Profile";
-import { RadioSettings } from "./RadioSettings";
+import { MeshCoreCard, RadioSettings } from "./RadioSettings";
 import { dateLocale, languages, t, t as tr, type Clock } from "./i18n";
 import { accents, customColors, isMac, macSounds, type Contrast, type FontSize, type Motion, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
 import { Group, Row, Toggle } from "./SettingsRows";
@@ -247,7 +247,7 @@ function AccountCard({ org, settings, set }: { org: Org } & Section) {
   return (
     <section className="account-card">
       <div className="account-head">
-        <button className="room-avatar editable" title={org.protocol === "mesh" ? undefined : t("settings.accounts.changePicture")} disabled={!isLive || org.protocol === "mesh"} onClick={() => setCropping(true)}>
+        <button className="room-avatar editable" title={org.protocol === "mesh" || org.protocol === "meshcore" ? undefined : t("settings.accounts.changePicture")} disabled={!isLive || org.protocol === "mesh" || org.protocol === "meshcore"} onClick={() => setCropping(true)}>
           <Avatar account={org.id} media={org.avatar} name={org.displayName} className="big" />
         </button>
         <div className="account-text">
@@ -276,7 +276,7 @@ function AccountCard({ org, settings, set }: { org: Org } & Section) {
       {error && <p className="error">{error}</p>}
       {cropping && <ImageCropper title={t("settings.accounts.changePicture")} onCrop={(png) => backend.setAvatar(org.id, png)} onClose={() => setCropping(false)} />}
       {org.protocol === "matrix" && <ContactInfos org={org} />}
-      {org.protocol === "mesh" ? <RadioCard org={org} /> : <Sessions org={org} />}
+      {org.protocol === "mesh" ? <RadioCard org={org} /> : org.protocol === "meshcore" ? <MeshCoreCard account={org.id} /> : <Sessions org={org} />}
     </section>
   );
 }

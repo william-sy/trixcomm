@@ -32,7 +32,7 @@ import { parseQuery, queryMatches, senderMatches } from "./searchQuery";
 import { useOpenProfile } from "./Profile";
 import { summarize } from "./roomEvents";
 import { capabilities } from "./mock";
-import { MESH_MAX_TEXT } from "./sizes";
+import { MESH_MAX_TEXT, MESHCORE_MAX_TEXT, utf8Length } from "./sizes";
 import { useEscape, usePaneWidth, useSelectingText, useStickToBottom } from "./hooks";
 import { draftKey, draftOf, keepDraft } from "./drafts";
 import { chatLinkText } from "./chatLinks";
@@ -99,7 +99,9 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   // "#" in the message box links to chats on this account (Matrix and Talk).
   const org = useOrg(conv.orgId);
   // Meshtastic: short texts only (no files, voice or sending later; the radio must be there).
-  const mesh = org.protocol === "mesh";
+  const mesh = org.protocol === "mesh" || org.protocol === "meshcore";
+  // MeshCore: 150 bytes, and a channel message carries our name in front ("Name: …").
+  const meshMax = org.protocol === "meshcore" ? MESHCORE_MAX_TEXT - (posts || conv.kind === "room" ? utf8Length(org.displayName) + 2 : 0) : MESH_MAX_TEXT;
   const chatLinks = useMemo(() => (org.protocol === "matrix" || org.protocol === "talk"
     ? { list: allConvs.filter((c) => c.orgId === conv.orgId && !c.invitedBy), link: (c: Conversation) => chatLinkText(c, org) }
     : undefined), [allConvs, conv.orgId, org]);
@@ -625,7 +627,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             onCommand(name, args);
           }} getMembers={getMembers} chats={chatLinks}
           attachments={mesh ? undefined : attachments} onPickFiles={onPickFiles} onPickCloud={cloudAccounts.length && !isInvite && !mesh ? () => setCloudPicker(true) : undefined} onAddFiles={onAddFiles} onRemoveAttachment={onRemoveAttachment}
-          maxBytes={mesh ? MESH_MAX_TEXT : undefined}
+          maxBytes={mesh ? meshMax : undefined}
           onSend={(m) => { send({ ...m, replyTo: replyTo?.id }); setReplyTo(null); }} onNotice={onNotice}
           onSchedule={isLive && !mesh ? (m, at) => {
             backend.scheduleMessage(conv.id, { ...m, replyTo: replyTo?.id }, at).catch((e) => onNotice(String(e)));

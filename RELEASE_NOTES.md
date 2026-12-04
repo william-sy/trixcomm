@@ -12,6 +12,12 @@
   it was last heard. In Settings → Accounts: rename your radio, set its region, preset and hops,
   add, rename, re-key or remove channels, share one as a link or QR code, and join a channel
   from a link someone sent you (`meshtastic.org/e/…`).
+- **MeshCore (early):** the LoRa mesh much used in the Netherlands, next to Meshtastic (+ Add
+  account → MeshCore; a radio with MeshCore's companion firmware, over USB or the network).
+  Channels are rooms, messages to your contacts are chats, and a direct message shows as sent
+  once the other radio confirms it. Join hashtag channels by name (`#nl`) or make a private
+  one, announce your radio so others can add you, rename it; the same counter and encrypted
+  history as Meshtastic.
 - **Files, much more of it:**
   - **Views:** list, small or large icons, a tree that opens folders in place, and a **map**
     of what takes the space: every file and folder as a block sized by how much it takes,

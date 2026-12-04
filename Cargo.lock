@@ -3683,6 +3683,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "meshcore-rs"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d54efb1ab62a0452c82dec34a39db419ac6a525773eae4da835cbf77a233b2ae"
+dependencies = [
+ "bytes",
+ "futures",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-serial",
+ "tokio-stream",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "meshtastic"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7154,11 +7170,13 @@ dependencies = [
  "futures",
  "log",
  "matrix-sdk-store-encryption",
+ "meshcore-rs",
  "meshtastic",
  "qrcode",
  "rand 0.9.5",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "trix-core",
 ]

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { backend, isLive, type MeshLinkPreview, type MeshSettings } from "./backend";
+import { backend, isLive, type MeshCoreSettings, type MeshLinkPreview, type MeshSettings } from "./backend";
 import { t } from "./i18n";
 import { Row } from "./SettingsRows";
 
@@ -198,6 +198,99 @@ function JoinLink({ account, run }: { account: string; run: Run }) {
           <button className="btn primary small" disabled={!preview.channels.length && !useTheirs} onClick={() => void join()}>{t("radio.joinButton")}</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A MeshCore radio on its account card: rename it (above), announce it, its channels. */
+export function MeshCoreCard({ account }: { account: string }) {
+  const [s, setS] = useState<MeshCoreSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [secret, setSecret] = useState("");
+  const [withKey, setWithKey] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const load = () => backend.meshcoreSettings(account).then(setS, (e) => setError(String(e)));
+  useEffect(() => { if (isLive) void load(); }, [account]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = (p: Promise<unknown>, done?: string) => {
+    setError(null);
+    setNotice(null);
+    return p.then(() => { if (done) setNotice(done); return load(); }).catch((e) => setError(String(e)));
+  };
+  if (!s) return error ? <p className="error">{error}</p> : null;
+  const typed = name.trim();
+  // A hashtag channel's key follows from its name; MeshCore's apps write them in lower case.
+  const hashtag = typed.startsWith("#");
+  const add = () => run(backend.meshcoreAddChannel(account, hashtag ? typed.toLowerCase() : typed, withKey && !hashtag ? secret.trim() : null), t("radio.added", { name: typed }))
+    .then(() => { setName(""); setSecret(""); setWithKey(false); });
+  return (
+    <div className="radio-card radio-settings">
+      <p className="hint">{t("settings.accounts.radioHint")}</p>
+      <div className="radio-actions">
+        <button className="btn small" disabled={!s.known} onClick={() => void run(backend.meshcoreAdvert(account), t("meshcore.advertSent"))}>{t("meshcore.advert")}</button>
+      </div>
+      <p className="hint">{t("meshcore.advertHint")}</p>
+      {!s.known && (
+        <>
+          <p className="hint">{t("radio.notConnected")}</p>
+          <button className="btn small" onClick={() => void load()}>{t("radio.lookAgain")}</button>
+        </>
+      )}
+      {s.known && (
+        <>
+          <h3>{t("radio.channels")}</h3>
+          {s.channels.map((c) => (
+            <div key={c.index} className="radio-channel">
+              <div className="radio-channel-head">
+                <b>{c.name}</b>
+                <span className={`radio-key key-${c.kind === "private" ? "private" : "default"}`} title={t(`meshcore.kindHint.${c.kind}`)}>{t(`meshcore.kind.${c.kind}`)}</span>
+                <span className="spacer" />
+                {c.kind === "private" && <button className="link small" onClick={() => setOpen(open === c.index ? null : c.index)}>{t("radio.share")}</button>}
+                {c.index !== 0 && <button className="link small danger" onClick={() => setRemoving(removing === c.index ? null : c.index)}>{t("radio.remove")}</button>}
+              </div>
+              {open === c.index && (
+                <div className="radio-share">
+                  <p className="hint">{t("meshcore.shareKey", { name: c.name })}</p>
+                  <div className="radio-inline">
+                    <input readOnly value={c.secret} onFocus={(e) => e.currentTarget.select()} />
+                    <button className="btn small" onClick={() => navigator.clipboard.writeText(c.secret).catch(() => {})}>{t("radio.copy")}</button>
+                  </div>
+                </div>
+              )}
+              {removing === c.index && (
+                <div className="radio-confirm">
+                  <p>{t("radio.removeWarning", { name: c.name })}</p>
+                  <div className="radio-actions">
+                    <button className="btn danger small" onClick={() => { setRemoving(null); void run(backend.meshcoreRemoveChannel(account, c.index)); }}>{t("radio.remove")}</button>
+                    <button className="btn small" onClick={() => setRemoving(null)}>{t("common.cancel")}</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+          <h3>{t("meshcore.addTitle")}</h3>
+          <p className="hint">{t("meshcore.addHint")}</p>
+          <form className="radio-inline" onSubmit={(e) => { e.preventDefault(); if (typed) void add(); }}>
+            <input value={name} maxLength={31} placeholder={t("meshcore.addPlaceholder")} onChange={(e) => setName(e.target.value)} />
+            <button className="btn small" disabled={!typed || (withKey && !hashtag && secret.trim().length !== 32)}>{hashtag ? t("radio.joinButton") : t("radio.add")}</button>
+          </form>
+          {!hashtag && (
+            <label className="radio-theirs">
+              <input type="checkbox" checked={withKey} onChange={(e) => setWithKey(e.target.checked)} />
+              <span>{t("meshcore.withKey")}</span>
+            </label>
+          )}
+          {withKey && !hashtag && (
+            <div className="radio-inline">
+              <input value={secret} maxLength={32} placeholder={t("meshcore.keyPlaceholder")} spellCheck={false} onChange={(e) => setSecret(e.target.value.replace(/[^0-9a-fA-F]/g, ""))} />
+            </div>
+          )}
+        </>
+      )}
+      {notice && <p className="hint radio-notice">{notice}</p>}
+      {error && <p className="error">{error}</p>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 [package]
 name = "trix-mesh"
-description = "A Meshtastic radio (USB or network) as a Trixcomm account: channels and direct messages"
+description = "LoRa mesh radios (Meshtastic, MeshCore) over USB or the network as Trixcomm accounts: channels and direct messages"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -23,6 +23,11 @@ meshtastic = { version = "0.1.9", default-features = false, features = ["tokio"]
 # and the desktop host already use.
 base64 = "0.22"
 qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
+
+# MeshCore's companion radio protocol (a port of the project's Python library); hashtag
+# channels' keys are a SHA-256 of their name.
+meshcore-rs = { version = "0.2.0", default-features = false, features = ["serial", "tcp"] }
+sha2 = "0.10"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

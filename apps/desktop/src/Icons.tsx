@@ -67,3 +67,5 @@ export const TalkBadge = () => <Badge><path d="M7 17H6a4 4 0 0 1-.6-7.96A6 6 0 0
 export const NtfyBadge = () => <Badge><path d="M6 16v-5a6 6 0 0 1 9-5.2" /><path d="M18 11v5l1.5 2h-15" /><path d="M10 20a2 2 0 0 0 4 0" /><circle cx="18.5" cy="5.5" r="2.5" /></Badge>;
 /** Meshtastic: a radio with its signal going out. */
 export const MeshBadge = () => <Badge><rect x="8" y="10" width="8" height="11" rx="1.5" /><path d="M12 10V5" /><path d="M8.5 4.5a5 5 0 0 1 7 0M6 2.5a8.5 8.5 0 0 1 12 0" /><path d="M10.5 14h3M10.5 17h3" /></Badge>;
+/** MeshCore: radios linked to each other, a message passing along. */
+export const MeshCoreBadge = () => <Badge><circle cx="5" cy="17" r="2" /><circle cx="12" cy="6" r="2" /><circle cx="19" cy="17" r="2" /><path d="M6.2 15.3 10.8 7.7M13.2 7.7l4.6 7.6M7 17h10" /><path d="M10 13.5h4" /></Badge>;

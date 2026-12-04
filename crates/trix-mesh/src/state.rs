@@ -367,6 +367,7 @@ impl Mesh {
             absence: None,
             radio: node.map(|n| RadioNode {
                 short_name: n.short_name.clone(),
+                role: None,
                 last_heard: (n.last_heard > 0).then(|| n.last_heard as i64 * 1000),
                 battery: n.battery.filter(|b| *b > 0),
                 snr: (n.snr != 0.0).then_some(n.snr),
