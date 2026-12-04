@@ -159,6 +159,8 @@ export interface Profile {
   ignored: boolean;
   /** Out of office now (Nextcloud). */
   absence: { until: number | null; shortMessage: string; message: string; replacement: string | null } | null;
+  /** A Meshtastic node: how it's doing, as last heard. */
+  radio?: { shortName: string; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null } | null;
 }
 
 export interface RoomDetails {

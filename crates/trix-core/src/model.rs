@@ -131,6 +131,23 @@ pub struct Profile {
     pub ignored: bool,
     /// They're out of office now (Nextcloud's absence setting).
     pub absence: Option<Absence>,
+    /// A node on a Meshtastic mesh: how it's doing, as last heard.
+    pub radio: Option<RadioNode>,
+}
+
+/// What a Meshtastic radio knows of another node.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioNode {
+    pub short_name: String,
+    /// When it was last heard, Unix milliseconds.
+    pub last_heard: Option<i64>,
+    /// Battery percentage; above 100 means it runs on external power.
+    pub battery: Option<u32>,
+    /// Signal to noise of what we last heard from it, in dB.
+    pub snr: Option<f32>,
+    /// How many nodes passed its packets on to reach us (0: heard directly).
+    pub hops_away: Option<u32>,
 }
 
 /// An out of office notice.

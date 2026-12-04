@@ -345,6 +345,28 @@ impl Mesh {
         Some(())
     }
 
+    /// A node's profile: its name and how it's doing, as last heard.
+    pub fn profile(&self, num: u32) -> Profile {
+        let node = self.nodes.get(&num);
+        let chat = self.chats.contains(&num).then(|| self.id(node_id(num)).key());
+        Profile {
+            user_id: node_id(num),
+            name: self.name_of(num),
+            avatar: None,
+            verified: None,
+            shared: chat.into_iter().collect(),
+            ignored: false,
+            absence: None,
+            radio: node.map(|n| RadioNode {
+                short_name: n.short_name.clone(),
+                last_heard: (n.last_heard > 0).then(|| n.last_heard as i64 * 1000),
+                battery: n.battery.filter(|b| *b > 0),
+                snr: (n.snr != 0.0).then_some(n.snr),
+                hops_away: n.hops_away,
+            }),
+        }
+    }
+
     /// Nodes for the member list and for finding someone to write to (not ourselves).
     pub fn members(&self) -> Vec<Member> {
         let mut nodes: Vec<(&u32, &Node)> = self.nodes.iter().filter(|(n, _)| **n != self.me).collect();

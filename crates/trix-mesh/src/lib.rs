@@ -530,6 +530,12 @@ impl ProtocolAdapter for MeshAdapter {
         })
     }
 
+    /// A node: its names and how it's doing (battery, signal, hops, when last heard).
+    async fn profile(&self, user_id: &str) -> Result<Profile> {
+        let num = node_num(user_id).ok_or_else(|| err(format!("{user_id} isn't a node id")))?;
+        Ok(self.mesh.lock().unwrap().profile(num))
+    }
+
     /// Nodes heard, by name, short name or id: to start a chat with.
     async fn search_users(&self, term: &str) -> Result<Vec<Member>> {
         let term = term.trim().to_lowercase();

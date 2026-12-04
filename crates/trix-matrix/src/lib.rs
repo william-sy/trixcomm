@@ -1449,6 +1449,7 @@ impl ProtocolAdapter for MatrixAdapter {
             verified,
             shared,
             absence: None,
+            radio: None,
         })
     }
 

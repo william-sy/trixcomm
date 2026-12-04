@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { listDate } from "./sizes";
 import { Avatar } from "./Avatar";
 import { backend, isLive, type DeviceInfo, type Profile } from "./backend";
 import { dateLocale, t } from "./i18n";
@@ -100,6 +101,7 @@ export function ProfileCard({ account, userId, at, convs, onClose, onOpen, onNot
         </div>
       </div>
       {profile?.absence && <AbsenceNote absence={profile.absence} />}
+      {profile?.radio && <RadioNote node={profile.radio} />}
       <div className="profile-actions">
         <button className="btn primary small" onClick={chat}>{t("profile.chat")}</button>
         <button className="btn small" onClick={() => navigator.clipboard.writeText(userId).catch(() => {})}>{t("profile.copyId")}</button>
@@ -146,5 +148,21 @@ function AbsenceNote({ absence }: { absence: NonNullable<Profile["absence"]> }) 
       {text && <span className="profile-absence-text">{text}</span>}
       {absence.replacement && <span className="muted">{t("profile.absentReplacement", { name: absence.replacement })}</span>}
     </div>
+  );
+}
+
+/** A Meshtastic node: short name, when last heard, battery, signal and how far away. */
+function RadioNote({ node }: { node: NonNullable<Profile["radio"]> }) {
+  const rows: [string, string][] = [];
+  if (node.shortName) rows.push([t("profile.radio.short"), node.shortName]);
+  if (node.lastHeard) rows.push([t("profile.radio.heard"), listDate(node.lastHeard)]);
+  if (node.battery !== null) rows.push([t("profile.radio.battery"), node.battery > 100 ? t("profile.radio.powered") : `${node.battery}%`]);
+  if (node.snr !== null) rows.push([t("profile.radio.signal"), `${node.snr.toFixed(1)} dB`]);
+  if (node.hopsAway !== null) rows.push([t("profile.radio.hops"), node.hopsAway === 0 ? t("profile.radio.direct") : String(node.hopsAway)]);
+  if (!rows.length) return null;
+  return (
+    <dl className="profile-radio">
+      {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
   );
 }

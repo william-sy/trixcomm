@@ -1625,6 +1625,7 @@ impl ProtocolAdapter for TalkAdapter {
         });
         Ok(Profile {
             absence,
+            radio: None,
             name: data["displayname"].as_str().unwrap_or(user_id).to_owned(),
             avatar: Some(format!("user:{user_id}")),
             user_id: user_id.to_owned(),

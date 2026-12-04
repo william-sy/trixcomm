@@ -1795,3 +1795,9 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .composer-count { font-size: 11px; color: var(--text-muted); min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
 .composer-count.low { color: var(--warning, #c98a00); }
 .composer-count.over { color: var(--danger, #d13438); font-weight: 600; }
+
+/* A Meshtastic node in its profile card: label and value per line. */
+.profile-radio { margin: 8px 0 0; display: grid; gap: 2px; font-size: 12px; }
+.profile-radio div { display: flex; gap: 8px; }
+.profile-radio dt { color: var(--text-muted); min-width: 96px; }
+.profile-radio dd { margin: 0; }
