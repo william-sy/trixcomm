@@ -460,9 +460,9 @@ body.resizing.resizing-rows, body.resizing.resizing-rows * { cursor: row-resize 
 .thread-summary:hover { text-decoration: underline; }
 .bubble-wrap { position: relative; display: flex; min-width: 0; max-width: 100%; }
 .msg.mine .bubble-wrap { justify-content: flex-end; }
-/* Straddles the bubble's top edge (like Teams): it reaches no further up than the
-   previous bubble's padding, so it doesn't cover that message's text. */
-.msg-actions { display: none; position: absolute; top: -12px; left: 8px; z-index: 5; white-space: nowrap; gap: 2px; background: var(--bg-menu); border: 1px solid var(--border); border-radius: 6px; padding: 1px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+/* Sits on the bubble's top edge (like Teams), overlapping only its top padding: the message you
+   hover stays readable and selectable, even one line long; the bar covers the one above instead. */
+.msg-actions { display: none; position: absolute; top: -25px; left: 8px; z-index: 5; white-space: nowrap; gap: 2px; background: var(--bg-menu); border: 1px solid var(--border); border-radius: 6px; padding: 1px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
 .msg.mine .msg-actions { left: auto; right: 8px; }
 .msg-actions .icon-btn { width: 28px; height: 28px; font-size: 14px; }
 /* A message reached with the keyboard: framed, with its actions showing (Tab reaches them). */
