@@ -225,17 +225,16 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        cancellation and noise suppression). Contacts' numbers call through it. Not for emergency
        numbers (no reliable location)
 24b. [~] M–L. Meshtastic (idea 2026-12-03; basics 2026-12-04, tried the same day with a Heltec V4
-       over USB: sending and receiving work): a radio as an account (crate `trix-mesh`, on the Meshtastic project's own
-       Rust library), over USB or the network (TCP 4403). Done: sign in (pick the USB port or
-       type an address; takes the radio's name), channels as rooms (named as on the radio, the
-       default one after its preset, "LongFast"), direct messages as 1:1 chats, nodes heard as
-       the people (members, and New chat finds them by name or !id), replies, tapbacks both ways
-       as reactions, 200-byte limit, reconnects when the radio is unplugged or reboots. Next: the network
-       connection and the Store build reaching a serial port;
-       delivery ticks (the mesh's ack, "no route" as failed); a counter in the message box;
-       history kept on this computer (the radio keeps none, so chats are empty after a restart);
-       node details in the profile (battery, signal, hops, last heard); later positions on a map
-       and Bluetooth
+       over USB: sending and receiving work). A radio as an account (crate `trix-mesh`, on the
+       Meshtastic project's own Rust library), over USB or the network (TCP 4403). Done: sign
+       in (USB port or address; takes the radio's name), channels as rooms (named as on the
+       radio, the default one after its preset), direct messages as 1:1 chats, nodes as the
+       people (members; New chat finds them), replies, tapbacks both ways, a 200-byte counter,
+       delivery from the mesh's acknowledgement (failed with the reason, to retry), history kept
+       encrypted on this computer (with read marks), node details in the profile (battery,
+       signal, hops, last heard), renaming the radio (Settings → Accounts), reconnecting. Next:
+       try the network connection and the Store build (serial port access); later the radio's
+       settings (region, preset, channels), positions on a map, Bluetooth
 25. [ ] XL each. Zulip and Mattermost (own lists below)
 26. [ ] XL. Mobile (Tauri mobile or UniFFI)
 

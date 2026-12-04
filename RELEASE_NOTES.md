@@ -5,8 +5,11 @@
 ### New
 - **Meshtastic (early):** connect a Meshtastic radio over USB or the network (+ Add account →
   Meshtastic). Its channels show up as rooms and direct messages as chats, next to your other
-  accounts; replies and reactions (tapbacks) go both ways. Messages are short (200 bytes) and
-  text only, and the radio keeps no history, so a chat shows what arrived while Trixcomm was on.
+  accounts; replies and reactions (tapbacks) go both ways. Messages are text only, with a
+  counter of what's left of the 200 bytes. A message shows as sent once the mesh confirms it,
+  or as failed with the reason (no route, no answer) to try again. The radio keeps no history,
+  so Trixcomm does, encrypted on this computer. Click a node for its battery, signal and when
+  it was last heard; rename your radio in Settings → Accounts.
 - **Files, much more of it:**
   - **Views:** list, small or large icons, a tree that opens folders in place, and a **map**
     of what takes the space: every file and folder as a block sized by how much it takes,
