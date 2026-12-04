@@ -58,6 +58,7 @@ import { commandText, dateLocale, friendlyError, rustTexts, t } from "./i18n";
 import { hasCalendar, useAccountsWith } from "./accountFeatures";
 import { useStagedFiles } from "./stagedFiles";
 import { QuickSwitcher } from "./QuickSwitcher";
+import { listen } from "@tauri-apps/api/event";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -101,6 +102,12 @@ export function App() {
     const me = state.orgs.find((o) => o.id === account);
     return { account, name: conv?.name ?? "", avatar: conv?.avatar, me: me && { name: me.displayName, avatar: me.avatar } };
   }, (e) => setNotice(e));
+  // You added people to a 1:1 call: it carries on in the new group conversation.
+  useEffect(() => {
+    if (!isLive) return;
+    const off = listen<string>("trix://call-extend", (e) => { setView("chat"); setPendingOpen(e.payload); talkCalls.move(e.payload, true); });
+    return () => void off.then((f) => f());
+  }, [talkCalls.call?.conversation]); // eslint-disable-line react-hooks/exhaustive-deps
   const calls = useMatrixCalls((e) => setNotice(String(e)), (conversation, peer, video) => {
     const name = convsRef.current.find((c) => c.id === conversation)?.name ?? peer;
     backend.notifyCall(name, video ? t("mxcall.incomingVideo") : t("mxcall.incomingVoice")).catch(() => {});

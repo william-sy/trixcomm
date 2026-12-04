@@ -76,6 +76,10 @@ export interface TalkCallState {
   recording?: "starting" | "on" | "stopping" | "failed";
   /** You may start and stop recording: a moderator, on a server with Talk's recording server. */
   canRecord?: boolean;
+  /** You may add people to this conversation: a moderator, or anyone in a 1:1 (it becomes a new group). */
+  canAdd?: boolean;
+  /** A 1:1 conversation: adding people carries the call on in a new group conversation. */
+  direct?: boolean;
   /** Joining needs your consent to the call being recorded (the server or conversation asks it), and whether you gave it. */
   consent?: boolean;
   consented?: boolean;
@@ -770,6 +774,11 @@ export class TalkCall {
     const started = Number(room?.callStartTime ?? 0) * 1000;
     const startedAt = started > 0 ? Math.min(started, this.state.connectedAt ?? Date.now()) : undefined;
     if (recording !== this.state.recording || canRecord !== !!this.state.canRecord || startedAt !== this.state.startedAt) this.set({ recording, canRecord, startedAt });
+    // Type 1: one-to-one. Owners, moderators and guest moderators may add people elsewhere.
+    const direct = Number(room?.type) === 1;
+    if (direct) this.partner = { id: String(room?.name ?? ""), name: String(room?.displayName ?? room?.name ?? "") };
+    const canAdd = !room?.remoteServer && (direct || [1, 2, 6].includes(Number(room?.participantType)));
+    if (direct !== !!this.state.direct || canAdd !== !!this.state.canAdd) this.set({ direct, canAdd });
   }
 
   /** Has Talk's recording server record the call (with video, or only the sound), or stop (moderators). */
@@ -818,6 +827,41 @@ export class TalkCall {
     const id = ++this.reactionId;
     this.set({ reactions: [...this.state.reactions, { id, emoji: emoji.slice(0, 8), name }].slice(-12) });
     window.setTimeout(() => this.set({ reactions: this.state.reactions.filter((r) => r.id !== id) }), 4000);
+  }
+
+  /** The other person in a 1:1 (its room name is their user id). */
+  private partner: { id: string; name: string } | null = null;
+
+  /**
+   * Adds people to the call. In a group conversation they're added to it and rung (moderators).
+   * In a 1:1 a new group conversation is made for everyone, linked to this one as Talk's own app
+   * does it, and its key returned: the call carries on there, where joining rings them all.
+   */
+  async addPeople(people: { userId: string; name: string }[]): Promise<string | null> {
+    if (!people.length) return null;
+    if (!this.state.direct) {
+      for (const p of people) await this.api("POST", `/v4/room/${this.token}/participants`, { newParticipant: p.userId, source: "users" });
+      log(`added ${people.length} to the conversation`);
+      const list: Any[] = await this.api("GET", `/v4/room/${this.token}/participants`).catch(() => []);
+      for (const p of people) {
+        const attendee = list.find((a) => a.actorType === "users" && a.actorId === p.userId);
+        if (attendee?.attendeeId) await this.api("POST", `/v4/call/${this.token}/ring/${attendee.attendeeId}`).catch((e) => log(`couldn't ring ${p.name}: ${String(e)}`));
+      }
+      return null;
+    }
+    const partner = this.partner;
+    if (!partner?.id) throw new Error("the other person in this call isn't known");
+    const roomName = [partner.name, ...people.map((p) => p.name)].join(", ").slice(0, 255);
+    const create = (linked: boolean) => this.api("POST", "/v4/room", { roomType: "2", roomName, ...(linked ? { objectType: "extended_conversation", objectId: this.token } : {}) });
+    // Linked to this 1:1 where the server knows that (Talk 20 on); else a plain group.
+    const room = await create(true).catch((e) => { log(`couldn't link the new conversation (${String(e)}); a plain group instead`); return create(false); });
+    const token = String(room?.token ?? "");
+    if (!token) throw new Error("Talk made no conversation");
+    for (const id of [partner.id, ...people.map((p) => p.userId)]) {
+      await this.api("POST", `/v4/room/${token}/participants`, { newParticipant: id, source: "users" }).catch((e) => log(`couldn't add ${id}: ${String(e)}`));
+    }
+    log(`new group conversation for ${people.length + 2}; the call moves there`);
+    return `${this.state.account}|${token}`;
   }
 
   setHand(raised: boolean) {

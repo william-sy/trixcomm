@@ -203,6 +203,12 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        tested with VoiceOver (and NVDA on Windows if possible)
 20. [ ] L. (When someone asks: Talk is used most.) Matrix 1:1 calls in their own window (signalling lives in the main window; needs a
        hand-over, as Talk calls have)
+20b. [ ] M–L. A chat in its own window (idea 2026-12-04): "Open in new window" in a chat's ⋯ and
+       right-click menu, to keep an eye on one chat while typing in another; the full chat view
+       (threads, search, pictures, message box with files). Needs the sending, editing and
+       reactions moved out of App.tsx into a hook both windows use (also what #15 waits for);
+       profile, chat links, hashtags, dates and calls go to the main window; read status per
+       window that has your attention; windows remembered. About 1–1.5 days
 21. [ ] L. Tabs in chats: Matrix room widgets (a website, a shared notepad, a dashboard) as tabs that
        sync with Element, "Add website tab"; for Talk a linked note or a Nextcloud Deck board
 22. [ ] L. Mini games, not during calls; our own designs. Matrix: two players in a direct chat with

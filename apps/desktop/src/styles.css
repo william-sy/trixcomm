@@ -1779,3 +1779,12 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .quick-switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-switcher-row small { flex: none; }
 .quick-switcher-hint { padding: 6px 16px 8px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); }
+
+/* Add people to a Talk call: a small panel above the call bar. */
+.add-people { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 12px; z-index: 30; }
+.add-people input { width: 100%; box-sizing: border-box; }
+.add-people-picked { display: flex; flex-wrap: wrap; gap: 4px; }
+.add-people-picked .chip { padding: 2px 8px; border-radius: 12px; background: var(--bg-hover); font-size: 12px; }
+.add-people-found { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; }
+.add-people-found .menu-item { display: flex; align-items: center; gap: 8px; }
+.add-people-found .avatar { width: 24px; height: 24px; font-size: 11px; }

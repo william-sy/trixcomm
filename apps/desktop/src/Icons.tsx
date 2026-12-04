@@ -41,6 +41,7 @@ export const MicOffIcon = ({ size }: { size?: number }) => <Svg size={size}><pat
 export const CameraIcon = () => <Svg><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Svg>;
 export const CameraOffIcon = () => <Svg><path d="M8 6h6a2 2 0 0 1 2 2v6M16 16.5V16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2" /><path d="m16 10 5-3v10l-3-1.8M3 3l18 18" /></Svg>;
 export const ShareScreenIcon = () => <Svg><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4M12 14V8M9 10.5 12 7.5l3 3" /></Svg>;
+export const AddPersonIcon = () => <Svg><circle cx="9" cy="8" r="3.5" /><path d="M3 20a6 6 0 0 1 12 0M18 8v6M15 11h6" /></Svg>;
 export const HandIcon = () => <Svg><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3.5 16a1.5 1.5 0 0 1 2.3-2L8 16" /></Svg>;
 export const SparkleIcon = () => <Svg><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></Svg>;
 export const PinIcon = ({ size }: { size?: number }) => <Svg size={size}><path d="M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7" /></Svg>;

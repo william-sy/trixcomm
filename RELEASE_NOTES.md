@@ -26,6 +26,10 @@
   `from:"Anna de Vries"` for a full name, `from:me` for your own (in Dutch `van:` and
   `van:mij`). On its own, `from:anna` lists Anna's messages. Works in the search across all
   chats and in the search inside a chat.
+- **Add people to a Talk call** (the person-plus button in the call): search people on your
+  Nextcloud, pick one or more, *Add and call*. In a group call they're added to the conversation
+  and rung (moderators); in a 1:1 call a new group conversation is made for all of you and the
+  call carries on there, as in Talk's own app.
 - **Pictures in a chat:** ‹ › and the arrow keys go through the rest of a set sent together,
   and on through the chat's other pictures.
 - **A sound when someone joins or leaves a call:** a soft rising or falling tone in Talk group

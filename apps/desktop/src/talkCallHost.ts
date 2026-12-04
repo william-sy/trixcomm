@@ -35,6 +35,8 @@ export interface TalkCalls {
   /** Start recording the call (video, or sound only) or stop it (`null`); moderators. */
   setRecording: (kind: "video" | "audio" | null) => void;
   setHand: (raised: boolean) => void;
+  /** Adds people (see TalkCall.addPeople); a 1:1 call then moves to a new group conversation. */
+  addPeople: (people: { userId: string; name: string }[]) => Promise<void>;
   react: (emoji: string) => void;
   setMinimized: (minimized: boolean) => void;
   /** The sound check again, e.g. "after switching to speaker". */
@@ -69,8 +71,8 @@ export interface TalkCallHost {
   call: { conversation: string; phase: TalkCallState["phase"] } | null;
   start: (conversation: string, video: boolean, silent?: boolean, phone?: boolean) => void;
   /** Carries the call on in `to` (it continues the conversation the call is in): leaves this
-   *  one, then joins there straight away. */
-  move: (to: string) => void;
+   *  one, then joins there straight away; `ring`: joining rings the others (you made it). */
+  move: (to: string, ring?: boolean) => void;
   /** Brings the call to the front (restored, when minimised). */
   show: () => void;
 }
@@ -87,7 +89,7 @@ export function useTalkCallHost(describe: (conversation: string) => Omit<CallWin
     return () => void off.then((f) => f());
   }, []);
   // A move under way: once the old call's window has gone, the call opens in the new conversation.
-  const moving = useRef<{ to: string; video: boolean } | null>(null);
+  const moving = useRef<{ to: string; video: boolean; ring: boolean } | null>(null);
   const open = (conversation: string, video: boolean, silent?: boolean, phone?: boolean, moved?: boolean) => {
     setInCall(conversation);
     const params: CallWindowParams = { conversation, ...describe(conversation), video, silent, docked: !callsInOwnWindow(), phone, moved };
@@ -97,8 +99,9 @@ export function useTalkCallHost(describe: (conversation: string) => Omit<CallWin
     const m = moving.current;
     if (inCall || !m) return;
     moving.current = null;
-    // Silently: the others are in the call there already (or on their way).
-    open(m.to, m.video, true, false, true);
+    // Silently when the others are in the call there already (or on their way); ringing them
+    // when you added them.
+    open(m.to, m.video, !m.ring, false, true);
   }, [inCall]); // eslint-disable-line react-hooks/exhaustive-deps
   // Minimised in the app, the call's card stays clear of the message box and headers.
   useCardInsets(isLive && !!inCall, (insets) => void backend.callCardInsets(insets).catch(() => {}));
@@ -108,9 +111,9 @@ export function useTalkCallHost(describe: (conversation: string) => Omit<CallWin
       if (inCall) return void backend.focusCallWindow();
       open(conversation, video, silent, phone);
     },
-    move: (to) => {
+    move: (to, ring) => {
       if (!inCall || inCall === to || moving.current) return;
-      moving.current = { to, video: lastCameraOn() };
+      moving.current = { to, video: lastCameraOn(), ring: !!ring };
       void emit("trix://call-move", to);
       // Should the old call not answer (its page stuck), its window is closed after a while.
       window.setTimeout(() => { if (moving.current?.to === to) void backend.closeCallWindow().catch(() => {}); }, 6000);
@@ -154,6 +157,11 @@ export function useTalkCallEngine(onError: (message: string) => void): TalkCalls
     setConsent: (agreed) => current.current?.setConsent(agreed),
     setRecording: (kind) => void current.current?.setRecording(kind).catch((e) => onError(String(e))),
     setHand: (raised) => current.current?.setHand(raised),
+    addPeople: async (people) => {
+      const to = await current.current?.addPeople(people);
+      // The app moves the call there (and opens the conversation); joining there rings everyone.
+      if (to) await emit("trix://call-extend", to);
+    },
     react: (emoji) => current.current?.react(emoji),
     setMinimized: (m) => current.current?.setMinimized(m),
     recheckSound: (when) => current.current?.recheckSound(when),

@@ -8,13 +8,13 @@ import { Avatar } from "./Avatar";
 import { usePaneSize } from "./hooks";
 import { backend } from "./backend";
 import { dndActive } from "./dnd";
-import { CallIcon, CameraIcon, CameraOffIcon, EmojiIcon, ExpandIcon, GearIcon, HandIcon, LayoutIcon, MicIcon, MicOffIcon, PinIcon, RecordIcon, ShareScreenIcon, SparkleIcon, NewWindowIcon } from "./Icons";
+import { AddPersonIcon, CallIcon, CameraIcon, CameraOffIcon, EmojiIcon, ExpandIcon, GearIcon, HandIcon, LayoutIcon, MicIcon, MicOffIcon, PinIcon, RecordIcon, ShareScreenIcon, SparkleIcon, NewWindowIcon } from "./Icons";
 import { dateLocale, t } from "./i18n";
 import { currentSettings, onSettingsChanged, updateSettings } from "./settings";
 import { callLog, registerPlayer } from "./callMedia";
 import type { TalkCalls } from "./talkCallHost";
 import type { TalkPeerView } from "./talkCalls";
-import type { Conversation } from "./types";
+import type { Conversation, Member } from "./types";
 import { formatDuration } from "./voice";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { currentNoise, MIC_GAIN, NOISE_LEVELS, offeredNoise, rawMic, type NoiseSuppression } from "./noiseSuppression";
@@ -486,6 +486,7 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
       <button className={`call-btn ${call.sharing ? "on" : ""}`} title={call.sharing ? t("mxcall.stopShare") : t("mxcall.share")} disabled={call.phase !== "connected"} onClick={() => calls.setSharing(!call.sharing)}><ShareScreenIcon /></button>
       <button className={`call-btn ${call.handRaised ? "on" : ""}`} title={call.handRaised ? t("talkcall.lowerHand") : t("talkcall.raiseHand")} disabled={call.phase !== "connected"} onClick={() => calls.setHand(!call.handRaised)}><HandIcon /></button>
       {!call.minimized && <ReactButton onReact={calls.react} disabled={call.phase !== "connected"} />}
+      {!call.minimized && call.canAdd && <AddPeopleButton calls={calls} />}
       <button className="call-btn decline" title={t("talkcall.leave")} disabled={call.phase === "ended"} onClick={() => calls.leave()}><CallIcon /></button>
     </div>
   );
@@ -745,6 +746,71 @@ export function TalkRing({ convs, talkOrgs, busy, onJoin, onMove }: {
       </div>
       <button className="call-btn decline" title={t("talkcall.dismiss")} onClick={() => setRinging(null)}><CallIcon /></button>
       <button className="call-btn accept" title={t("talkcall.joinNow")} onClick={() => { setRinging(null); onJoin(conv.id); }}><CallIcon /></button>
+    </div>
+  );
+}
+
+/**
+ * Add people to the call: search the server's people, pick one or more, then add and ring them.
+ * In a 1:1 this makes a new group conversation for everyone, and the call moves there.
+ */
+function AddPeopleButton({ calls }: { calls: TalkCalls }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="bg-anchor">
+      <button className={`call-btn ${open ? "on" : ""}`} title={t("talkcall.addPeople")} disabled={calls.call?.phase !== "connected"} onClick={() => setOpen(!open)}><AddPersonIcon /></button>
+      {open && calls.call && <AddPeople account={calls.call.account} direct={!!calls.call.direct} inCall={calls.call.peers.map((p) => p.userId).filter((u): u is string => !!u)}
+        onAdd={(people) => calls.addPeople(people)} onClose={() => setOpen(false)} />}
+    </span>
+  );
+}
+
+function AddPeople({ account, direct, inCall, onAdd, onClose }: {
+  account: string; direct: boolean; inCall: string[];
+  onAdd: (people: Member[]) => Promise<void>; onClose: () => void;
+}) {
+  const [term, setTerm] = useState("");
+  const [found, setFound] = useState<Member[]>([]);
+  const [picked, setPicked] = useState<Member[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const q = term.trim();
+    if (q.length < 2) return setFound([]);
+    let live = true;
+    const timer = window.setTimeout(() => backend.searchUsers(account, q).then((list) => live && setFound(list), () => live && setFound([])), 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [term, account]);
+  const add = () => {
+    setBusy(true);
+    setError(null);
+    onAdd(picked).then(onClose, (e) => { setError(String(e)); setBusy(false); });
+  };
+  const shown = found.filter((m) => !picked.some((p) => p.userId === m.userId) && !inCall.includes(m.userId));
+  return (
+    <div className="menu add-people" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <b>{t("talkcall.addPeople")}</b>
+      {direct && <p className="hint">{t("talkcall.addPeopleDirect")}</p>}
+      {picked.length > 0 && (
+        <div className="add-people-picked">
+          {picked.map((m) => <button key={m.userId} className="chip" title={t("common.remove")} onClick={() => setPicked(picked.filter((p) => p !== m))}>{m.name} ✕</button>)}
+        </div>
+      )}
+      <input autoFocus value={term} placeholder={t("talkcall.addPeopleSearch")} aria-label={t("talkcall.addPeopleSearch")}
+        spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />
+      <div className="add-people-found">
+        {shown.map((m) => (
+          <button key={m.userId} className="menu-item" onClick={() => { setPicked([...picked, m]); setTerm(""); }}>
+            <Avatar account={account} media={m.avatar ?? undefined} name={m.name} /> {m.name}
+          </button>
+        ))}
+        {term.trim().length >= 2 && shown.length === 0 && <p className="empty">{t("talkcall.addPeopleNone")}</p>}
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="edit-actions">
+        <button className="btn small" onClick={onClose}>{t("common.cancel")}</button>
+        <button className="btn primary small" disabled={!picked.length || busy} onClick={add}>{busy ? t("talkcall.adding") : t("talkcall.addAndCall")}</button>
+      </div>
     </div>
   );
 }
