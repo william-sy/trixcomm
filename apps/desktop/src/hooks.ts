@@ -1,6 +1,21 @@
 // Small behaviours many dialogs and menus share.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DependencyList, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
+/** While text in the messages is being selected (or is selected), `selecting-text` is on the
+ * page, so the hover bar over a message gets out of the way of what you're copying. */
+export function useSelectingText() {
+  useEffect(() => {
+    const check = () => {
+      const sel = document.getSelection();
+      const node = sel && !sel.isCollapsed ? sel.anchorNode : null;
+      const el = node instanceof Element ? node : node?.parentElement;
+      document.documentElement.classList.toggle("selecting-text", !!el?.closest(".messages"));
+    };
+    document.addEventListener("selectionchange", check);
+    return () => { document.removeEventListener("selectionchange", check); document.documentElement.classList.remove("selecting-text"); };
+  }, []);
+}
+
 /** Escape closes it. */
 export function useEscape(onClose: () => void) {
   useEffect(() => {

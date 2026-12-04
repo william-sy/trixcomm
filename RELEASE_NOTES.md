@@ -41,6 +41,8 @@
   always on the phone; *Only my own list* (Settings → External devices) leaves the others off.
 
 ### Fixed
+- **Copying text from a message:** the bar with reactions and actions gets out of the way while
+  you select, instead of sitting over a one-line message.
 - **Talk: people added to a 1:1 call.** Nextcloud carries the call on in a new group
   conversation; Trixcomm now moves you there by itself, as Talk's own app does, instead of
   ringing with a second call you couldn't pick up.

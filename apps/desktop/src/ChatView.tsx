@@ -32,7 +32,7 @@ import { parseQuery, queryMatches, senderMatches } from "./searchQuery";
 import { useOpenProfile } from "./Profile";
 import { summarize } from "./roomEvents";
 import { capabilities } from "./mock";
-import { useEscape, usePaneWidth, useStickToBottom } from "./hooks";
+import { useEscape, usePaneWidth, useSelectingText, useStickToBottom } from "./hooks";
 import { draftKey, draftOf, keepDraft } from "./drafts";
 import { chatLinkText } from "./chatLinks";
 import { PinnedBar, PinnedDialog, usePinned } from "./Pinned";
@@ -75,6 +75,7 @@ interface Props {
 export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLoadThread, onCommand, attachments, threadAttachments, onPickFiles, onAddFiles, onRemoveAttachment, onAccept, onDecline, onLeave, focusMessage, onFocused, upload, onPreview, allConvs }: Props) {
   const posts = conv.kind === "channel";
   const openProfile = useOpenProfile();
+  useSelectingText();
   // Send later: what's waiting here, and a scheduled message put back in the composer to edit.
   const scheduled = useScheduled(conv.id);
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null);
