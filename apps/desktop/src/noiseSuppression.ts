@@ -60,6 +60,8 @@ export function warmUpNoise() {
 const engines = new Set<AudioContext>();
 const resume = () => engines.forEach((ctx) => { if (ctx.state === "suspended") void ctx.resume().catch(() => {}); });
 for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, resume, true);
+/** Wakes the microphone's audio engines (after the screen picker, which can pause them). */
+export const resumeMicEngines = resume;
 
 interface Pipeline {
   raw: MediaStreamTrack;
@@ -132,6 +134,14 @@ export async function processMic(raw: MediaStreamTrack, level = currentNoise(), 
     chain.connect(limiter).connect(out);
     engines.add(ctx);
     if (ctx.state !== "running") void ctx.resume().catch(() => {});
+    // Paused by the system later on (the screen picker, another app taking the audio): the
+    // cleaned microphone would go silent for the others, so it's started again at once.
+    const live = ctx;
+    live.onstatechange = () => {
+      if (live.state === "running" || live.state === "closed") return;
+      onError?.(`microphone audio engine ${live.state}; resuming`);
+      void live.resume().catch(() => {});
+    };
     const track = out.stream.getAudioTracks()[0]!;
     const engine = ctx;
     const nativeStop = track.stop.bind(track);

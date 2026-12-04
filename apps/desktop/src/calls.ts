@@ -103,7 +103,14 @@ class Call {
     pc.ontrack = (e) => {
       const stream = e.streams[0];
       if (!stream) return;
-      if (this.remoteMeta[stream.id]?.purpose === "m.screenshare") this.set({ remoteScreen: stream });
+      const purpose = this.remoteMeta[stream.id]?.purpose;
+      log(`their stream ${stream.id.slice(0, 8)}: ${purpose ?? "no description"}, ${stream.getTracks().map((tr) => tr.kind).join(" + ")}`);
+      // Without a description, a second stream with no sound next to the one we hear is their
+      // screen: it may never take the place of their voice.
+      const current = this.state.remote;
+      const screen = purpose === "m.screenshare"
+        || (!purpose && !!current && current.id !== stream.id && current.getAudioTracks().length > 0 && stream.getAudioTracks().length === 0);
+      if (screen) this.set({ remoteScreen: stream });
       else this.set({ remote: stream });
       stream.onremovetrack = () => {
         if (stream.getTracks().length === 0 && this.state.remoteScreen?.id === stream.id) this.set({ remoteScreen: undefined });
@@ -177,7 +184,7 @@ class Call {
   async onSignal(type: string, c: Json, fromMe: boolean) {
     const party = c.party_id as string | undefined;
     const meta = c[METADATA] as Call["remoteMeta"] | undefined;
-    if (meta) {
+    if (meta && !fromMe) {
       this.remoteMeta = { ...this.remoteMeta, ...meta };
       const usermedia = Object.values(meta).find((m) => m.purpose === "m.usermedia");
       if (usermedia) this.set({ remoteMuted: !!usermedia.audio_muted });
@@ -270,7 +277,7 @@ class Call {
 
   /** Background noise out of your microphone, or back in. */
   async setNoise(level: NoiseSuppression) {
-    await switchNoise(this.state.local, [this.pc], level, (why) => console.warn(why));
+    await switchNoise(this.state.local, [this.pc], level, log);
     this.set({ local: this.state.local });
   }
 
@@ -318,7 +325,7 @@ async function openMedia(video: boolean): Promise<MediaStream> {
   ]);
   for (const t of cam?.getVideoTracks() ?? []) mic.addTrack(await processCamera(t, currentEffect(), EFFECT_FPS));
   const raw = mic.getAudioTracks()[0];
-  const cleaned = raw && await processMic(raw, currentNoise(), (why) => console.warn(why));
+  const cleaned = raw && await processMic(raw, currentNoise(), log);
   if (raw && cleaned !== raw) { mic.removeTrack(raw); mic.addTrack(cleaned!); }
   return mic;
 }

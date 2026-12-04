@@ -41,6 +41,9 @@
   always on the phone; *Only my own list* (Settings → External devices) leaves the others off.
 
 ### Fixed
+- **Matrix calls: sharing your screen** could leave the other person without your voice. The
+  microphone keeps going while you pick what to share, and their screen can no longer take the
+  place of their voice on your side.
 - **Copying text from a message:** the bar with reactions and actions sits higher, over the
   message above rather than the one you point at, and hides while you select text.
 - **Talk: people added to a 1:1 call.** Nextcloud carries the call on in a new group

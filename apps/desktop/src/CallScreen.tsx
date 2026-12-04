@@ -23,7 +23,8 @@ function Media({ stream, muted, className, audioOnly }: { stream?: MediaStream; 
     el.srcObject = stream ?? null;
     const speaker = currentSettings().speakerId;
     if (canPickSpeaker && !muted && speaker && el.setSinkId) void el.setSinkId(speaker).catch(() => {});
-  }, [stream, muted]);
+    // audioOnly swaps <audio> for <video> (their screen arriving): the new element needs the stream too.
+  }, [stream, muted, audioOnly]);
   // A speaker picked during the call applies at once.
   useEffect(() => onSettingsChanged((st) => { const el = ref.current; if (canPickSpeaker && !muted && st.speakerId && el?.setSinkId) void el.setSinkId(st.speakerId).catch(() => {}); }), [muted]);
   if (audioOnly) return <audio ref={ref as React.RefObject<HTMLAudioElement>} autoPlay muted={muted} />;
