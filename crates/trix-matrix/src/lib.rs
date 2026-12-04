@@ -2300,6 +2300,7 @@ async fn conversation_for(client: &Client, account: &AccountId, room_id: &RoomId
         team_id,
         call_active: false,
         call_silent: false,
+        extends: None,
         can_pin: match (room.power_levels().await, client.user_id()) {
             (Ok(levels), Some(me)) => levels.user_can_send_state(me, matrix_sdk::ruma::events::StateEventType::RoomPinnedEvents),
             _ => false,

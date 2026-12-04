@@ -682,7 +682,11 @@ function PreJoin({ calls, name, onPopOut }: { calls: TalkCalls; name: string; on
  * Someone started a Talk call: a ringing pop-up (in group chats too; muted conversations stay
  * quiet), and the Dock icon bounces. Talk has no "decline"; dismissing just stops the ringing here.
  */
-export function TalkRing({ convs, talkOrgs, busy, onJoin }: { convs: Conversation[]; talkOrgs: Set<string>; busy: string | null; onJoin: (key: string, phone?: boolean) => void }) {
+export function TalkRing({ convs, talkOrgs, busy, onJoin, onMove }: {
+  convs: Conversation[]; talkOrgs: Set<string>; busy: string | null; onJoin: (key: string, phone?: boolean) => void;
+  /** A call started in a conversation that continues the one you're in a call in: go there. */
+  onMove?: (key: string) => void;
+}) {
   const known = useRef<Map<string, boolean> | null>(null);
   const [ringing, setRinging] = useState<string | null>(null);
   useEffect(() => {
@@ -691,6 +695,10 @@ export function TalkRing({ convs, talkOrgs, busy, onJoin }: { convs: Conversatio
     // The first list (calls already going at start-up) doesn't ring.
     known.current = now.size ? now : before;
     if (!before) return;
+    // Someone added people to the 1:1 call you're in: Talk carries the call on in a new group
+    // conversation. That one doesn't ring; the call moves there (as in Talk's own app).
+    const moved = busy ? convs.find((c) => c.extends === busy && now.get(c.id) && before.get(c.id) !== true) : undefined;
+    if (moved && onMove) return onMove(moved.id);
     // A call started silently doesn't ring, unless silent calls should ring too (Settings).
     const started = convs.find((c) => now.get(c.id) && before.get(c.id) === false && c.id !== busy && !c.muted && (!c.callSilent || currentSettings().notify.silentCalls));
     if (started && currentSettings().notify.calls) {

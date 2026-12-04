@@ -900,7 +900,8 @@ export function App() {
       {isLive && (
         <TalkRing convs={state.convs} talkOrgs={new Set(state.orgs.filter((o) => o.protocol === "talk").map((o) => o.id))}
           busy={talkCalls.call && talkCalls.call.phase !== "ended" ? talkCalls.call.conversation : null}
-          onJoin={(id, fromPhone) => { setView("chat"); act({ type: "select", id }); talkCalls.start(id, fromPhone ? false : lastCameraOn(), false, fromPhone); }} />
+          onJoin={(id, fromPhone) => { setView("chat"); act({ type: "select", id }); talkCalls.start(id, fromPhone ? false : lastCameraOn(), false, fromPhone); }}
+          onMove={(id) => { setView("chat"); act({ type: "select", id }); talkCalls.move(id); }} />
       )}
     </TalkCallsContext.Provider>
     </CallsContext.Provider>

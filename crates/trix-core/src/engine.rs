@@ -224,6 +224,8 @@ pub struct ConversationView {
     pub dm_user: Option<String>,
     pub call_active: bool,
     pub call_silent: bool,
+    /// The conversation this one continues (a 1:1 call extended with more people).
+    pub extends: Option<String>,
     pub can_pin: bool,
     pub pins: Option<String>,
 }
@@ -973,6 +975,7 @@ impl Engine {
             dm_user: conv.dm_user.clone(),
             call_active: conv.call_active,
             call_silent: conv.call_silent,
+            extends: conv.extends.clone(),
             can_pin: conv.can_pin,
             pins: conv.pins.clone(),
             presence: conv.dm_user.as_ref().and_then(|u| self.presence.get(u)).map(|(p, _)| *p),
@@ -1112,6 +1115,7 @@ mod tests {
             team_id: None,
             call_active: false,
             call_silent: false,
+            extends: None,
             can_pin: false,
             pins: None,
             encrypted: true,

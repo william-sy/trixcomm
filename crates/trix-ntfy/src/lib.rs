@@ -139,6 +139,7 @@ impl NtfyAdapter {
             team_id: None,
             call_active: false,
             call_silent: false,
+            extends: None,
             can_pin: false,
             pins: None,
             encrypted: false,

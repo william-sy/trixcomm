@@ -40,11 +40,11 @@ export function CallWindow() {
   callsRef.current = calls;
   // The desk phone shows the call, and its handset and Mute key work in it.
   usePhoneForTalkCall(calls, p?.name ?? "", p?.conversation ?? "");
-  // Picked up or called on the phone: joined as soon as the microphone is ready (unless joining
-  // needs your consent to recording first).
+  // Picked up or called on the phone, or moved here from another conversation: joined as soon as
+  // the microphone is ready (unless joining needs your consent to recording first).
   const autoJoined = useRef(false);
   useEffect(() => {
-    if (!p?.phone || autoJoined.current || call?.phase !== "prejoin" || !call.local || call.starting || (call.consent && !call.consented)) return;
+    if (!(p?.phone || p?.moved) || autoJoined.current || call?.phase !== "prejoin" || !call.local || call.starting || (call.consent && !call.consented)) return;
     autoJoined.current = true;
     calls.join();
   }, [call?.phase, call?.local, call?.starting, call?.consented]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,6 +59,15 @@ export function CallWindow() {
         else c.leave("its window was closed");
       }),
       listen<boolean>("trix://call-docked", (e) => setDocked(e.payload)),
+      // The call carries on in a new conversation (people were added to this 1:1 call there):
+      // leave here; the app opens it there.
+      listen<string>("trix://call-move", (e) => {
+        const c = callsRef.current;
+        log(`the call moves to ${e.payload}`);
+        if (!c.call || c.call.phase === "ended") void backend.closeCallWindow().catch(() => {});
+        else if (c.call.phase === "prejoin") c.cancel();
+        else c.leave("it moved to a new conversation");
+      }),
       // "Show" in the app while minimised.
       listen("trix://call-expand", () => callsRef.current.setMinimized(false)),
     ];

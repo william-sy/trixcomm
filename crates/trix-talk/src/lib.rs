@@ -561,6 +561,11 @@ impl TalkAdapter {
             call_silent: room["hasCall"].as_bool().unwrap_or(false)
                 && room["lastMessage"]["systemMessage"].as_str() == Some("call_started")
                 && room["lastMessage"]["silent"].as_bool().unwrap_or(false),
+            // Someone added people to a 1:1 call: this new group conversation carries it on.
+            extends: (room["objectType"].as_str() == Some("extended_conversation"))
+                .then(|| room["objectId"].as_str().filter(|t| !t.is_empty()))
+                .flatten()
+                .map(|previous| self.conv_id(previous).key()),
             encrypted: false,
             // Talk 23 and later: the conversation says which message was pinned last.
             can_pin: room.get("lastPinnedId").is_some(),

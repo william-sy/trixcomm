@@ -2,13 +2,13 @@
 // share, starting and moving a call between the main window and a window of its own, and the
 // engine hook that runs one call in this webview.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { backend, isLive } from "./backend";
 import { useCardInsets } from "./callCard";
 import { onSettingsChanged } from "./settings";
 import { type CameraEffect } from "./cameraEffects";
 import { type NoiseSuppression } from "./noiseSuppression";
-import { TalkCall, callsInOwnWindow, type TalkCallState } from "./talkCalls";
+import { TalkCall, callsInOwnWindow, lastCameraOn, type TalkCallState } from "./talkCalls";
 
 export interface TalkCalls {
   call: TalkCallState | null;
@@ -59,12 +59,18 @@ export interface CallWindowParams {
   docked: boolean;
   /** Picked up or called on the desk phone: joins straight away, without the camera. */
   phone?: boolean;
+  /** The call moved here from another conversation (people were added to a 1:1 call): joins
+   *  straight away, the camera as it was. */
+  moved?: boolean;
 }
 
 /** What the rest of the app sees of a Talk call: the call itself runs in a webview of its own. */
 export interface TalkCallHost {
   call: { conversation: string; phase: TalkCallState["phase"] } | null;
   start: (conversation: string, video: boolean, silent?: boolean, phone?: boolean) => void;
+  /** Carries the call on in `to` (it continues the conversation the call is in): leaves this
+   *  one, then joins there straight away. */
+  move: (to: string) => void;
   /** Brings the call to the front (restored, when minimised). */
   show: () => void;
 }
@@ -80,15 +86,34 @@ export function useTalkCallHost(describe: (conversation: string) => Omit<CallWin
     const off = listen<string | null>("trix://call-window", (e) => setInCall(e.payload));
     return () => void off.then((f) => f());
   }, []);
+  // A move under way: once the old call's window has gone, the call opens in the new conversation.
+  const moving = useRef<{ to: string; video: boolean } | null>(null);
+  const open = (conversation: string, video: boolean, silent?: boolean, phone?: boolean, moved?: boolean) => {
+    setInCall(conversation);
+    const params: CallWindowParams = { conversation, ...describe(conversation), video, silent, docked: !callsInOwnWindow(), phone, moved };
+    void backend.openCallWindow(JSON.stringify(params), params.name, params.docked).catch((e) => { setInCall(null); onError(String(e)); });
+  };
+  useEffect(() => {
+    const m = moving.current;
+    if (inCall || !m) return;
+    moving.current = null;
+    // Silently: the others are in the call there already (or on their way).
+    open(m.to, m.video, true, false, true);
+  }, [inCall]); // eslint-disable-line react-hooks/exhaustive-deps
   // Minimised in the app, the call's card stays clear of the message box and headers.
   useCardInsets(isLive && !!inCall, (insets) => void backend.callCardInsets(insets).catch(() => {}));
   return {
     call: inCall ? { conversation: inCall, phase: "connected" } : null,
     start: (conversation, video, silent, phone) => {
       if (inCall) return void backend.focusCallWindow();
-      setInCall(conversation);
-      const params: CallWindowParams = { conversation, ...describe(conversation), video, silent, docked: !callsInOwnWindow(), phone };
-      void backend.openCallWindow(JSON.stringify(params), params.name, params.docked).catch((e) => { setInCall(null); onError(String(e)); });
+      open(conversation, video, silent, phone);
+    },
+    move: (to) => {
+      if (!inCall || inCall === to || moving.current) return;
+      moving.current = { to, video: lastCameraOn() };
+      void emit("trix://call-move", to);
+      // Should the old call not answer (its page stuck), its window is closed after a while.
+      window.setTimeout(() => { if (moving.current?.to === to) void backend.closeCallWindow().catch(() => {}); }, 6000);
     },
     show: () => void backend.focusCallWindow(),
   };

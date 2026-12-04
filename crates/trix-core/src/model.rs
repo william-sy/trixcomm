@@ -94,6 +94,10 @@ pub struct Conversation {
     /// user asks for silent calls to ring too.
     #[serde(default)]
     pub call_silent: bool,
+    /// Talk: this conversation continues another (someone added people to a 1:1 call there, and
+    /// the call moved here): that conversation's key.
+    #[serde(default)]
+    pub extends: Option<String>,
     pub encrypted: bool,
     /// Messages can be pinned here (Matrix; Talk 23 and later).
     #[serde(default)]
