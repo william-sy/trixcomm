@@ -239,12 +239,14 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        the mesh, and a note when the radio restarts to apply it
 24e. [x] S–M. Meshtastic (done 2026-12-04; not yet tried on the radio): join a channel from a link or QR code (`meshtastic.org/e/#…`, how groups
        share a channel), and share one of yours the same way; on top of 24d
-24c. [ ] M. MeshCore (asked 2026-12-04: what's used in the Netherlands): a second LoRa mesh next to
-       Meshtastic, its own firmware on the same radios (a Heltec V4 runs one or the other). Its
-       companion radio protocol over USB serial, with the `meshcore-rs` crate (check how mature
-       first) or our own; channels and direct messages map like Meshtastic's, and the counter,
-       history and delivery code can be shared. Needs a radio flashed with MeshCore's companion
-       firmware to test
+24c. [x] M. MeshCore (asked 2026-12-04: what's used in the Netherlands; built the same day, not
+       yet tried on a radio): in `trix-mesh` next to Meshtastic, on the `meshcore-rs` crate (a port
+       of MeshCore's Python library). A companion radio over USB or the network (TCP 5000):
+       channels as rooms, contacts' direct messages as chats (delivered on the radio's ack),
+       contacts as people (repeaters and room servers marked), hashtag channels joined by name
+       (key = SHA-256 of the name, to check against MeshCore's apps), private channels with a
+       key to share, announce, rename, the shared counter and encrypted history. Not yet: radio
+       settings (frequency, preset), room servers' logins, sharing channels as QR
 25. [ ] XL each. Zulip and Mattermost (own lists below)
 26. [ ] XL. Mobile (Tauri mobile or UniFFI)
 
