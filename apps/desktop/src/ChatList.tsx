@@ -71,6 +71,7 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
     .sort((a, b) => b.sortKey - a.sortKey);
   // The open chat's draft is what you're typing: it counts once you leave the chat.
   const drafts = visible.filter((c) => c.draft && c.id !== selectedId);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const invites = visible.filter((c) => c.invitedBy);
   // Archived chats come back into view while they have something unread (or are open).
   const tuckedAway = (c: Conversation) => !!c.archived && !isUnread(c) && c.id !== selectedId;
@@ -160,7 +161,17 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
             <button className="section-head" onClick={() => setCollapsed({ ...collapsed, quick: !collapsed.quick })}>
               <ChevronIcon open={!collapsed.quick} /> {t("chat.quickViews")}
             </button>
-            {!collapsed.quick && <div className="quick-row"><DraftIcon /> {t("chat.drafts")} <span className="count subtle">{drafts.length}</span></div>}
+            {!collapsed.quick && (
+              <button className={`quick-row ${draftsOpen ? "on" : ""}`} aria-expanded={draftsOpen} onClick={() => setDraftsOpen(!draftsOpen)}>
+                <DraftIcon /> {t("chat.drafts")} <span className="count subtle">{drafts.length}</span>
+              </button>
+            )}
+            {/* The chats with something typed but not sent, to go back and finish it. */}
+            {!collapsed.quick && draftsOpen && drafts.map((c) => (
+              <Row key={c.id} conv={c} selected={false} showOrg={showOrgBadge}
+                onClick={() => dispatch({ type: "select", id: c.id })}
+                onMenu={(x, y) => setMenu({ id: c.id, x, y })} />
+            ))}
           </div>
         )}
         {invites.length > 0 && (

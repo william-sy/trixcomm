@@ -306,7 +306,9 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .list-scroll { flex: 1; overflow-y: auto; padding: 6px 8px; }
 .section { margin-bottom: 6px; }
 .section-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; color: var(--text-muted); font-size: 13px; }
-.quick-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 22px; border-radius: 6px; color: var(--text-muted); }
+.quick-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px 8px 22px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
+.quick-row:hover, .quick-row.on { background: var(--bg-hover); color: var(--text); }
+.quick-row .count { margin-left: auto; }
 .row { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 6px; cursor: pointer; }
 .row:hover { background: var(--bg-hover); }
 .row.selected { background: var(--bg-selected); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
