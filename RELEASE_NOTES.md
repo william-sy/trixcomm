@@ -37,6 +37,9 @@
   always on the phone; *Only my own list* (Settings → External devices) leaves the others off.
 
 ### Fixed
+- **Talk: people added to a 1:1 call.** Nextcloud carries the call on in a new group
+  conversation; Trixcomm now moves you there by itself, as Talk's own app does, instead of
+  ringing with a second call you couldn't pick up.
 - Picking an emoji (a reaction, or in the message box) works on the first click, also from
   search results; it sometimes took two or three.
 - After editing a message with ↑, leaving the chat and coming back no longer opens the
