@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Trixcomm",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "identifier": "nl.mstrix.app",
   "build": {
     "frontendDist": "../dist",

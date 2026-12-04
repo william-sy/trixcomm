@@ -232,9 +232,13 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        people (members; New chat finds them), replies, tapbacks both ways, a 200-byte counter,
        delivery from the mesh's acknowledgement (failed with the reason, to retry), history kept
        encrypted on this computer (with read marks), node details in the profile (battery,
-       signal, hops, last heard), renaming the radio (Settings → Accounts), reconnecting. Next:
-       try the network connection and the Store build (serial port access); later the radio's
-       settings (region, preset, channels), positions on a map, Bluetooth
+       signal, hops, last heard), renaming the radio (Settings → Accounts), reconnecting. Still
+       to try: the network connection and the Store build (serial port access)
+24d. [ ] M. Meshtastic radio settings (2026-12-04): region, preset, channels and their keys, display;
+       what's set shown first, a confirmation before anything that could cut the radio off from
+       the mesh, and a note when the radio restarts to apply it
+24e. [ ] S–M. Meshtastic: join a channel from a link or QR code (`meshtastic.org/e/#…`, how groups
+       share a channel), and share one of yours the same way; on top of 24d
 24c. [ ] M. MeshCore (asked 2026-12-04: what's used in the Netherlands): a second LoRa mesh next to
        Meshtastic, its own firmware on the same radios (a Heltec V4 runs one or the other). Its
        companion radio protocol over USB serial, with the `meshcore-rs` crate (check how mature
@@ -481,6 +485,8 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       Klipy or Giphy, privacy notice); sending/receiving GIF files already works and animates
 
 ## 4. Beyond
+- [ ] Meshtastic backlog (2026-12-04, when someone asks): nodes' positions on a map (optional:
+      map tiles come from the internet), Bluetooth as a third way to reach the radio
 - [x] Calls step B: Talk calls in Trixcomm's own call screen (1:1 video with a Talk client works on a real server).
       Talk REST for membership + signalling settings; signalling over the HPB (WebSocket, MCU or
       mesh) or Talk's built-in signalling; WebRTC here. Teams-like grid with speaker ring, own tile

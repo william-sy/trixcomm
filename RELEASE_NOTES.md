@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.9.3 (unreleased)
+## 1.9.3 (2026-12-04)
 
 ### New
 - **Meshtastic (early):** connect a Meshtastic radio over USB or the network (+ Add account →
