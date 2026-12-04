@@ -235,6 +235,12 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        signal, hops, last heard), renaming the radio (Settings → Accounts), reconnecting. Next:
        try the network connection and the Store build (serial port access); later the radio's
        settings (region, preset, channels), positions on a map, Bluetooth
+24c. [ ] M. MeshCore (asked 2026-12-04: what's used in the Netherlands): a second LoRa mesh next to
+       Meshtastic, its own firmware on the same radios (a Heltec V4 runs one or the other). Its
+       companion radio protocol over USB serial, with the `meshcore-rs` crate (check how mature
+       first) or our own; channels and direct messages map like Meshtastic's, and the counter,
+       history and delivery code can be shared. Needs a radio flashed with MeshCore's companion
+       firmware to test
 25. [ ] XL each. Zulip and Mattermost (own lists below)
 26. [ ] XL. Mobile (Tauri mobile or UniFFI)
 

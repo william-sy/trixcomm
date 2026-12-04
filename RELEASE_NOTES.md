@@ -47,6 +47,12 @@
 - **Desk phone: your own list.** In a chat, ⋯ → *Add to desk phone*. People you add are
   always on the phone; *Only my own list* (Settings → External devices) leaves the others off.
 
+### Changed
+- **Add account** starts with a choice of what to add, as tiles with a picture and a line on
+  each (Matrix, Nextcloud Talk, ntfy, Meshtastic); its settings come on the next step.
+- **Drafts** in the chat list's Quick views opens to the chats with something typed but not
+  sent.
+
 ### Fixed
 - **Matrix calls: sharing your screen** could leave the other person without your voice. The
   microphone keeps going while you pick what to share, and their screen can no longer take the

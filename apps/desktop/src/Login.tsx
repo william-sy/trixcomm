@@ -1,9 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { backend, type LoginMethods } from "./backend";
 import { t } from "./i18n";
+import { MatrixBadge, MeshBadge, NtfyBadge, TalkBadge } from "./Icons";
 
-type Step = { kind: "server" } | { kind: "method"; methods: LoginMethods } | { kind: "sso"; methods: LoginMethods } | { kind: "talk" };
+type Step = { kind: "pick" } | { kind: "server" } | { kind: "method"; methods: LoginMethods } | { kind: "sso"; methods: LoginMethods } | { kind: "talk" };
 type Protocol = "matrix" | "talk" | "ntfy" | "mesh";
+
+/** The kinds of account, as tiles: what to add first, its settings on the next step. */
+const KINDS: { id: Protocol; badge: () => JSX.Element }[] = [
+  { id: "matrix", badge: MatrixBadge },
+  { id: "talk", badge: TalkBadge },
+  { id: "ntfy", badge: NtfyBadge },
+  { id: "mesh", badge: MeshBadge },
+];
 
 interface Props {
   /** Shown as a dialog over the app (adding a 2nd account) instead of full screen. */
@@ -13,7 +22,7 @@ interface Props {
 }
 
 export function Login({ dialog, onDone, onCancel }: Props) {
-  const [step, setStep] = useState<Step>({ kind: "server" });
+  const [step, setStep] = useState<Step>({ kind: "pick" });
   const [protocol, setProtocol] = useState<Protocol>("matrix");
   const [server, setServer] = useState("matrix.org");
   const [username, setUsername] = useState("");
@@ -105,17 +114,28 @@ export function Login({ dialog, onDone, onCancel }: Props) {
 
   const body = (() => {
     switch (step.kind) {
-      case "server":
+      case "pick":
         return (
-          <form onSubmit={discover}>
-            <h1>{t("login.title")}</h1>
-            <div className="segmented protocol-pick" role="radiogroup">
-              {(["matrix", "talk", "ntfy", "mesh"] as Protocol[]).map((p) => (
-                <button type="button" key={p} role="radio" aria-checked={protocol === p} className={protocol === p ? "on" : ""} onClick={() => pickProtocol(p)}>
-                  {t(`login.protocol.${p}`)}
+          <div>
+            <h1>{t("login.pickTitle")}</h1>
+            <p className="muted">{t("login.pickIntro")}</p>
+            <div className="kind-tiles">
+              {KINDS.map(({ id, badge: Badge }) => (
+                <button key={id} className={`kind-tile kind-${id}`} onClick={() => { pickProtocol(id); setStep({ kind: "server" }); }}>
+                  <span className="kind-badge"><Badge /></span>
+                  <b>{t(`login.protocol.${id}`)}</b>
+                  <span className="kind-text">{t(`login.pick.${id}`)}</span>
                 </button>
               ))}
             </div>
+          </div>
+        );
+      case "server": {
+        const Badge = KINDS.find((k) => k.id === protocol)!.badge;
+        return (
+          <form onSubmit={discover}>
+            <button type="button" className="link back kind-back" onClick={() => { setError(null); setStep({ kind: "pick" }); }}>{t("login.otherKind")}</button>
+            <h1 className="kind-title"><span className={`kind-badge small kind-${protocol}`}><Badge /></span>{t(`login.protocol.${protocol}`)}</h1>
             <p className="muted">{protocol === "talk" ? t("login.introTalk") : protocol === "ntfy" ? t("login.introNtfy") : protocol === "mesh" ? t("login.introMesh") : t("login.intro")}</p>
             {protocol === "mesh" && (
               <div className="segmented" role="radiogroup" aria-label={t("login.meshVia")}>
@@ -161,6 +181,7 @@ export function Login({ dialog, onDone, onCancel }: Props) {
             </button>
           </form>
         );
+      }
       case "method": {
         const m = step.methods;
         const idps = m.identity_providers;

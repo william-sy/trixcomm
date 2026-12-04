@@ -52,3 +52,18 @@ export const PopInIcon = () => <Svg><rect x="3" y="4" width="18" height="16" rx=
 export const NewWindowIcon = () => <Svg><rect x="3" y="7" width="13" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3" /></Svg>;
 export const GearIcon = () => <Svg><path d="M19 10.1L21.4 10.7L21.4 13.3L19 13.9L18.2 15.6L19.6 17.7L17.7 19.6L15.6 18.2L13.9 19L13.3 21.4L10.7 21.4L10.1 19L8.4 18.2L6.3 19.6L4.4 17.7L5.8 15.6L5 13.9L2.6 13.3L2.6 10.7L5 10.1L5.8 8.4L4.4 6.3L6.3 4.4L8.4 5.8L10.1 5L10.7 2.6L13.3 2.6L13.9 5L15.6 5.8L17.7 4.4L19.6 6.3L18.2 8.4Z" /><circle cx="12" cy="12" r="3" /></Svg>;
 export const SpeakerIcon = () => <Svg><path d="M4 9h4l5-4v14l-5-4H4V9Z" /><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></Svg>;
+
+/** The kinds of account, for the Add account picker (drawn for Trixcomm, not the projects' logos). */
+const Badge = ({ children }: { children: ReactNode }) => (
+  <svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {children}
+  </svg>
+);
+/** Matrix: conversations linked across servers. */
+export const MatrixBadge = () => <Badge><path d="M3 5h10v7H7l-4 3V5Z" /><path d="M11 15v1h6l4 3v-9h-4" /><circle cx="18.5" cy="5.5" r="1.5" /><path d="M13 8.5h4l1-1.5" /></Badge>;
+/** Nextcloud Talk: a chat bubble on a cloud. */
+export const TalkBadge = () => <Badge><path d="M7 17H6a4 4 0 0 1-.6-7.96A6 6 0 0 1 17 7.5a4.5 4.5 0 0 1 1 8.9" /><path d="M10 13h8v5h-4l-3 2v-2h-1v-5Z" /></Badge>;
+/** ntfy: a bell with a message arriving. */
+export const NtfyBadge = () => <Badge><path d="M6 16v-5a6 6 0 0 1 9-5.2" /><path d="M18 11v5l1.5 2h-15" /><path d="M10 20a2 2 0 0 0 4 0" /><circle cx="18.5" cy="5.5" r="2.5" /></Badge>;
+/** Meshtastic: a radio with its signal going out. */
+export const MeshBadge = () => <Badge><rect x="8" y="10" width="8" height="11" rx="1.5" /><path d="M12 10V5" /><path d="M8.5 4.5a5 5 0 0 1 7 0M6 2.5a8.5 8.5 0 0 1 12 0" /><path d="M10.5 14h3M10.5 17h3" /></Badge>;
