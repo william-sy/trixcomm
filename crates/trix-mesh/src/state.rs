@@ -8,6 +8,8 @@ use meshtastic::protobufs::{self, from_radio, mesh_packet, PortNum};
 use meshtastic::Message as _;
 use trix_core::*;
 
+use crate::history::Record;
+
 /// The broadcast address: a packet "to everyone" on a channel.
 pub const BROADCAST: u32 = u32::MAX;
 /// What Meshtastic's own apps allow in one text message, in bytes (the radio takes 233).
@@ -296,6 +298,51 @@ impl Mesh {
             from_me,
         }));
         events
+    }
+
+    /// What the history kept, back as it was (in order; read marks are the caller's).
+    pub fn replay(&mut self, record: &Record) -> Option<AdapterEvent> {
+        match record {
+            Record::Chan { index, name } => {
+                self.channels.entry(*index).or_insert_with(|| name.clone());
+                None
+            }
+            Record::Read { .. } => None,
+            Record::Msg { conv, id, from, name, at, text, reply, me } => {
+                self.remember(conv, id, from)?;
+                self.pos += 1;
+                Some(AdapterEvent::Message(Message {
+                    id: MessageId(id.clone()),
+                    conversation: self.id(conv.clone()),
+                    pos: self.pos,
+                    sender: from.clone(),
+                    sender_name: name.clone(),
+                    sent_at: *at,
+                    body: MessageBody::Text { plain: text.clone(), html: None },
+                    thread_root: None,
+                    reply_to: reply.clone().map(MessageId),
+                    sender_avatar: None,
+                    mentions_me: false,
+                    from_me: *me,
+                }))
+            }
+            Record::React { conv, target, id, from, name, key, at, me } => {
+                self.remember(conv, id, from)?;
+                Some(AdapterEvent::Reaction { conversation: self.id(conv.clone()), target: MessageId(target.clone()), id: MessageId(id.clone()), key: key.clone(), sender: from.clone(), sender_name: name.clone(), from_me: *me, at: *at })
+            }
+        }
+    }
+
+    /// A kept message: seen (not shown twice when the radio still had it), its chat open.
+    fn remember(&mut self, conv: &str, id: &str, from: &str) -> Option<()> {
+        let (from, id) = (node_num(from)?, id.parse().ok()?);
+        if !self.seen.insert((from, id)) {
+            return None;
+        }
+        if let Some(Target::Node(num)) = Target::of(conv) {
+            self.chats.insert(num);
+        }
+        Some(())
     }
 
     /// Nodes for the member list and for finding someone to write to (not ourselves).

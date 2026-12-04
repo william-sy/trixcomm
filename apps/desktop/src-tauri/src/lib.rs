@@ -468,7 +468,8 @@ async fn login_ntfy(app: AppHandle, server: String, topics: Vec<String>, token: 
 /// Meshtastic: a radio over USB or on the network.
 #[tauri::command]
 async fn login_mesh(app: AppHandle, link: trix_mesh::Link) -> CmdResult<Account> {
-    let result = trix_mesh::login(link).await;
+    let data_dir = app.state::<AppState>().data_dir.clone();
+    let result = trix_mesh::login(link, &data_dir).await;
     finish_login(&app, result).await
 }
 
@@ -1892,7 +1893,7 @@ async fn restore_all(app: AppHandle) {
             let adapter: Arc<dyn ProtocolAdapter> = match account.protocol.0.as_str() {
                 trix_talk::PROTOCOL => trix_talk::TalkAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_ntfy::PROTOCOL => trix_ntfy::NtfyAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
-                trix_mesh::PROTOCOL => trix_mesh::MeshAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
+                trix_mesh::PROTOCOL => trix_mesh::MeshAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
                 _ => MatrixAdapter::restore(&data_dir, account.clone(), &blob).await.map_err(|e| e.to_string())?,
             };
             start(app.clone(), adapter).await

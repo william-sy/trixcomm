@@ -4,9 +4,11 @@
 //! a Meshtastic tapback. The radio keeps no history: what you see arrived while Trixcomm was on.
 
 mod acks;
+mod history;
 mod state;
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -25,6 +27,7 @@ use trix_core::adapter::{AdapterError, Result};
 use trix_core::*;
 
 pub use state::MAX_TEXT;
+use history::{History, Record};
 use state::{node_id, node_num, Mesh, Target};
 
 pub const PROTOCOL: &str = "mesh";
@@ -86,6 +89,17 @@ struct Session {
     link: Link,
     /// Our node number, as the radio said at sign-in.
     node: u32,
+    /// The key of the history kept on this computer (hex; made on first start when missing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history_key: Option<String>,
+}
+
+fn new_key() -> String {
+    (0..32).map(|_| format!("{:02x}", rand::random::<u8>())).collect()
+}
+
+fn key_bytes(hex: &str) -> Vec<u8> {
+    (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()).collect()
 }
 
 fn err(e: impl std::fmt::Display) -> AdapterError {
@@ -97,7 +111,7 @@ fn now() -> Timestamp {
 }
 
 /// Adds a radio: connects, waits for its node list and settings, and takes its name.
-pub async fn login(link: Link) -> Result<(Arc<MeshAdapter>, Vec<u8>)> {
+pub async fn login(link: Link, data_dir: &Path) -> Result<(Arc<MeshAdapter>, Vec<u8>)> {
     let (mut packets, api) = link.open().await?;
     let mut mesh = Mesh::new(AccountId(String::new()), 0);
     let done = tokio::time::timeout(CONFIG_TIMEOUT, async {
@@ -118,7 +132,7 @@ pub async fn login(link: Link) -> Result<(Arc<MeshAdapter>, Vec<u8>)> {
         Err(_) => return Err(AdapterError::Network("no answer from the radio; is it a Meshtastic radio, and not in use by another app?".into())),
     }
     let name = mesh.name_of(mesh.me);
-    let session = Session { link, node: mesh.me };
+    let session = Session { link, node: mesh.me, history_key: Some(new_key()) };
     let blob = serde_json::to_vec(&session).map_err(err)?;
     let account = Account {
         id: AccountId(Alphanumeric.sample_string(&mut rand::rng(), 12)),
@@ -128,7 +142,7 @@ pub async fn login(link: Link) -> Result<(Arc<MeshAdapter>, Vec<u8>)> {
         display_name: name,
         avatar_url: None,
     };
-    Ok((Arc::new(MeshAdapter::new(account, session)), blob))
+    Ok((Arc::new(MeshAdapter::new(account, session, data_dir)), blob))
 }
 
 /// Something to send, handed to the task that holds the connection.
@@ -143,7 +157,12 @@ struct Outbound {
 
 pub struct MeshAdapter {
     account: Account,
-    session: Session,
+    session: Mutex<Session>,
+    /// Where the history is kept ("…/mesh").
+    dir: PathBuf,
+    history: Mutex<Option<Arc<History>>>,
+    /// The last read mark kept per chat (not written again for the same message).
+    reads: Mutex<HashMap<String, String>>,
     mesh: Arc<Mutex<Mesh>>,
     outbox: Mutex<Option<mpsc::UnboundedSender<Outbound>>>,
     events: Mutex<Option<mpsc::UnboundedSender<AdapterEvent>>>,
@@ -151,14 +170,76 @@ pub struct MeshAdapter {
 }
 
 impl MeshAdapter {
-    fn new(account: Account, session: Session) -> Self {
+    fn new(account: Account, session: Session, data_dir: &Path) -> Self {
         let mesh = Arc::new(Mutex::new(Mesh::new(account.id.clone(), session.node)));
-        Self { account, session, mesh, outbox: Mutex::new(None), events: Mutex::new(None), task: Mutex::new(None) }
+        Self {
+            account,
+            session: Mutex::new(session),
+            dir: data_dir.join("mesh"),
+            history: Mutex::new(None),
+            reads: Mutex::default(),
+            mesh,
+            outbox: Mutex::new(None),
+            events: Mutex::new(None),
+            task: Mutex::new(None),
+        }
     }
 
-    pub fn restore(account: Account, blob: &[u8]) -> Result<Arc<Self>> {
+    pub fn restore(account: Account, blob: &[u8], data_dir: &Path) -> Result<Arc<Self>> {
         let session: Session = serde_json::from_slice(blob).map_err(err)?;
-        Ok(Arc::new(Self::new(account, session)))
+        Ok(Arc::new(Self::new(account, session, data_dir)))
+    }
+
+    /// Opens the history (a key is made and stored first if the account has none yet) and puts
+    /// what it kept back on screen: chats, messages, tapbacks, how far each chat was read.
+    fn replay(&self, out: &Out) {
+        let key = {
+            let mut session = self.session.lock().unwrap();
+            if session.history_key.is_none() {
+                session.history_key = Some(new_key());
+                if let Ok(blob) = serde_json::to_vec(&*session) {
+                    out.forward(AdapterEvent::SessionChanged { account: self.account.id.clone(), session: blob });
+                }
+            }
+            key_bytes(session.history_key.as_deref().unwrap_or_default())
+        };
+        let (history, records) = match History::open(&self.dir, &self.account.id.0, &key) {
+            Ok(opened) => opened,
+            Err(e) => return log::warn!("meshtastic: no history kept: {e}"),
+        };
+        let history = Arc::new(history);
+        *self.history.lock().unwrap() = Some(history.clone());
+        let mut mesh = self.mesh.lock().unwrap();
+        let replayed: Vec<AdapterEvent> = records.iter().filter_map(|r| mesh.replay(r)).collect();
+        for conversation in mesh.conversations() {
+            out.forward(AdapterEvent::ConversationUpserted(conversation));
+        }
+        drop(mesh);
+        let mut positions = HashMap::new();
+        for event in replayed {
+            if let AdapterEvent::Message(m) = &event {
+                positions.insert((m.conversation.remote.clone(), m.id.0.clone()), m.pos);
+            }
+            out.forward(event);
+        }
+        let mut reads = self.reads.lock().unwrap();
+        for record in &records {
+            match record {
+                Record::Read { conv, id } => {
+                    reads.insert(conv.clone(), id.clone());
+                }
+                Record::Chan { index, name } => {
+                    out.chans.lock().unwrap().insert(*index, name.clone());
+                }
+                _ => {}
+            }
+        }
+        for (conv, id) in reads.iter() {
+            if let Some(pos) = positions.get(&(conv.clone(), id.clone())) {
+                out.forward(AdapterEvent::OwnReadReceipt { conversation: ConversationId { account: self.account.id.clone(), remote: conv.clone() }, thread_root: None, pos: *pos, at: now(), all_threads: true });
+            }
+        }
+        *out.history.lock().unwrap() = Some(history);
     }
 
     /// Queues a packet and waits until the mesh has it (acknowledged, or no answer for a while);
@@ -193,6 +274,51 @@ impl PacketRouter<(), std::io::Error> for Router {
     }
 }
 
+/// Where events go: on to Trixcomm, and what's worth keeping into the history.
+struct Out {
+    events: mpsc::UnboundedSender<AdapterEvent>,
+    history: Mutex<Option<Arc<History>>>,
+    /// Channel names as last kept (written again only when one changes).
+    chans: Mutex<HashMap<u32, String>>,
+}
+
+impl Out {
+    /// Passes an event on, without keeping it (the history's own replay).
+    fn forward(&self, event: AdapterEvent) {
+        let _ = self.events.send(event);
+    }
+
+    /// Passes an event on and keeps it.
+    fn send(&self, event: AdapterEvent) {
+        if let Some(record) = self.record(&event) {
+            if let Some(history) = &*self.history.lock().unwrap() {
+                history.append(&record);
+            }
+        }
+        self.forward(event);
+    }
+
+    fn record(&self, event: &AdapterEvent) -> Option<Record> {
+        Some(match event {
+            AdapterEvent::Message(m) => {
+                let MessageBody::Text { plain, .. } = &m.body else { return None };
+                Record::Msg { conv: m.conversation.remote.clone(), id: m.id.0.clone(), from: m.sender.clone(), name: m.sender_name.clone(), at: m.sent_at, text: plain.clone(), reply: m.reply_to.as_ref().map(|r| r.0.clone()), me: m.from_me }
+            }
+            AdapterEvent::Reaction { conversation, target, id, key, sender, sender_name, from_me, at } => {
+                Record::React { conv: conversation.remote.clone(), target: target.0.clone(), id: id.0.clone(), from: sender.clone(), name: sender_name.clone(), key: key.clone(), at: *at, me: *from_me }
+            }
+            AdapterEvent::ConversationUpserted(c) => {
+                let Some(Target::Channel(index)) = Target::of(&c.id.remote) else { return None };
+                if self.chans.lock().unwrap().insert(index, c.name.clone()).as_ref() == Some(&c.name) {
+                    return None;
+                }
+                Record::Chan { index, name: c.name.clone() }
+            }
+            _ => return None,
+        })
+    }
+}
+
 /// A message handed to the radio, waiting for the mesh to acknowledge it.
 struct Waiting {
     to: Target,
@@ -204,7 +330,7 @@ struct Waiting {
 
 /// Holds the connection: passes on what the radio says, sends what's queued, and reconnects
 /// (the radio unplugged, the node rebooted) with growing pauses.
-async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<AdapterEvent>, mut outbox: mpsc::UnboundedReceiver<Outbound>) {
+async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc::UnboundedReceiver<Outbound>) {
     let mut up = None;
     let mut wait = Duration::from_secs(2);
     let mut waiting: HashMap<u32, Waiting> = HashMap::new();
@@ -222,7 +348,7 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
                                 if let Some((id, from, code)) = acks::routing(p) {
                                     if let Some(outcome) = waiting.get(&id).and_then(|w| acks::outcome(w.to, from, code)) {
                                         if let Some(w) = waiting.remove(&id) {
-                                            settle(&mesh, &events, w, outcome);
+                                            settle(&mesh, &out, w, outcome);
                                         }
                                     }
                                 }
@@ -235,20 +361,20 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
                                     up = Some(true);
                                     wait = Duration::from_secs(2);
                                 }
-                                let _ = events.send(event);
+                                out.send(event);
                             }
                         }
-                        out = outbox.recv() => {
-                            let Some(out) = out else {
+                        queued = outbox.recv() => {
+                            let Some(queued) = queued else {
                                 let _ = api.disconnect().await;
                                 return;
                             };
-                            match send(&mut api, &mesh, &out).await {
+                            match send(&mut api, &mesh, &queued).await {
                                 Ok(packet) => {
-                                    waiting.insert(packet.id, Waiting { to: out.to, packet, done: out.done, since: Instant::now() });
+                                    waiting.insert(packet.id, Waiting { to: queued.to, packet, done: queued.done, since: Instant::now() });
                                 }
                                 Err(e) => {
-                                    let _ = out.done.send(Err(e));
+                                    let _ = queued.done.send(Err(e));
                                 }
                             }
                         }
@@ -256,7 +382,7 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
                             let late: Vec<u32> = waiting.iter().filter(|(_, w)| w.since.elapsed() > ACK_TIMEOUT).map(|(id, _)| *id).collect();
                             for id in late {
                                 if let Some(w) = waiting.remove(&id) {
-                                    settle(&mesh, &events, w, acks::Outcome::Delivered);
+                                    settle(&mesh, &out, w, acks::Outcome::Delivered);
                                 }
                             }
                         }
@@ -268,18 +394,18 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
         };
         // What the radio already has may still go out: shown as sent.
         for (_, w) in waiting.drain() {
-            settle(&mesh, &events, w, acks::Outcome::Delivered);
+            settle(&mesh, &out, w, acks::Outcome::Delivered);
         }
-        if events.is_closed() {
+        if out.events.is_closed() {
             return;
         }
         if up.replace(false) != Some(false) {
             log::warn!("meshtastic ({}): {reason}", link.describe());
-            let _ = events.send(AdapterEvent::ConnectionLost { reason });
+            out.forward(AdapterEvent::ConnectionLost { reason });
         }
         // Messages queued meanwhile fail now, instead of waiting for a radio that's gone.
-        while let Ok(out) = outbox.try_recv() {
-            let _ = out.done.send(Err(AdapterError::Network("not connected to the radio".into())));
+        while let Ok(queued) = outbox.try_recv() {
+            let _ = queued.done.send(Err(AdapterError::Network("not connected to the radio".into())));
         }
         tokio::time::sleep(wait).await;
         wait = (wait * 2).min(Duration::from_secs(30));
@@ -287,14 +413,14 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
 }
 
 /// The mesh answered about a message: shown as ours and the sender told, or failed with why.
-fn settle(mesh: &Mutex<Mesh>, events: &mpsc::UnboundedSender<AdapterEvent>, w: Waiting, outcome: acks::Outcome) {
+fn settle(mesh: &Mutex<Mesh>, out: &Out, w: Waiting, outcome: acks::Outcome) {
     let id = w.packet.id;
     match outcome {
         acks::Outcome::Delivered => {
             // The radio doesn't echo what we send: our message (or tapback) is shown from here.
             let echo = protobufs::FromRadio { id: 0, payload_variant: Some(from_radio::PayloadVariant::Packet(w.packet)) };
             for event in mesh.lock().unwrap().ingest(echo, now()) {
-                let _ = events.send(event);
+                out.send(event);
             }
             let _ = w.done.send(Ok(id));
         }
@@ -333,14 +459,14 @@ impl ProtocolAdapter for MeshAdapter {
 
     async fn start(&self) -> Result<BoxStream<'static, AdapterEvent>> {
         let (events, stream) = mpsc::unbounded_channel();
+        let out = Arc::new(Out { events: events.clone(), history: Mutex::new(None), chans: Mutex::default() });
         // After a restart: the chats from before show right away, the radio fills in the rest.
-        for conversation in self.mesh.lock().unwrap().conversations() {
-            let _ = events.send(AdapterEvent::ConversationUpserted(conversation));
-        }
+        self.replay(&out);
         let (outbox, queued) = mpsc::unbounded_channel();
         *self.outbox.lock().unwrap() = Some(outbox);
-        *self.events.lock().unwrap() = Some(events.clone());
-        let task = tokio::spawn(run(self.session.link.clone(), self.mesh.clone(), events, queued));
+        *self.events.lock().unwrap() = Some(events);
+        let link = self.session.lock().unwrap().link.clone();
+        let task = tokio::spawn(run(link, self.mesh.clone(), out, queued));
         if let Some(old) = self.task.lock().unwrap().replace(task) {
             old.abort();
         }
@@ -376,8 +502,22 @@ impl ProtocolAdapter for MeshAdapter {
         self.transmit(to, key.to_owned(), Some(target), true).await.map(drop)
     }
 
-    /// The mesh has no read receipts; what you've read is kept here only.
-    async fn send_read_receipt(&self, _conversation: &ConversationId, _thread_root: Option<&MessageId>, _up_to: &MessageId) -> Result<()> {
+    /// The mesh has no read receipts; what you've read is kept here only (in the history).
+    async fn send_read_receipt(&self, conversation: &ConversationId, _thread_root: Option<&MessageId>, up_to: &MessageId) -> Result<()> {
+        let conv = conversation.remote.clone();
+        if self.reads.lock().unwrap().insert(conv.clone(), up_to.0.clone()).as_ref() != Some(&up_to.0) {
+            if let Some(history) = &*self.history.lock().unwrap() {
+                history.append(&Record::Read { conv, id: up_to.0.clone() });
+            }
+        }
+        Ok(())
+    }
+
+    /// Signed out: the history kept on this computer goes too.
+    async fn logout(&self) -> Result<()> {
+        if let Some(history) = self.history.lock().unwrap().take() {
+            history.delete();
+        }
         Ok(())
     }
 
@@ -431,7 +571,7 @@ mod tests {
 
     #[test]
     fn links_are_stored_readably() {
-        let session = Session { link: Link::Tcp { address: "192.168.1.20".into() }, node: 7 };
+        let session = Session { link: Link::Tcp { address: "192.168.1.20".into() }, node: 7, history_key: None };
         let json = serde_json::to_string(&session).unwrap();
         assert_eq!(json, r#"{"link":{"kind":"tcp","address":"192.168.1.20"},"node":7}"#);
         let back: Session = serde_json::from_str(r#"{"link":{"kind":"serial","port":"/dev/ttyACM0"},"node":1}"#).unwrap();
@@ -442,7 +582,7 @@ mod tests {
     #[tokio::test]
     async fn too_long_is_refused_before_the_radio() {
         let account = Account { id: AccountId("a".into()), protocol: ProtocolId(PROTOCOL.into()), org_name: String::new(), user_id: String::new(), display_name: String::new(), avatar_url: None };
-        let adapter = MeshAdapter::new(account, Session { link: Link::Tcp { address: "x".into() }, node: 1 });
+        let adapter = MeshAdapter::new(account, Session { link: Link::Tcp { address: "x".into() }, node: 1, history_key: None }, &std::env::temp_dir());
         let e = adapter.transmit(Target::Channel(0), "x".repeat(MAX_TEXT + 1), None, false).await.unwrap_err();
         assert!(e.to_string().contains("too long"), "{e}");
     }
