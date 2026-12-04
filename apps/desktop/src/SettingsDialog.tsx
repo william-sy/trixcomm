@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
-import { backend, isLive, type DeviceInfo } from "./backend";
+import { backend, isLive, type DeviceInfo, type Profile } from "./backend";
+import { RadioNote } from "./Profile";
 import { dateLocale, languages, t, t as tr, type Clock } from "./i18n";
 import { accents, customColors, isMac, macSounds, type Contrast, type FontSize, type Motion, type NotifyLevel, type Settings, type Sounds, type ThemeChoice } from "./settings";
 import { Group, Row, Toggle } from "./SettingsRows";
@@ -245,7 +246,7 @@ function AccountCard({ org, settings, set }: { org: Org } & Section) {
   return (
     <section className="account-card">
       <div className="account-head">
-        <button className="room-avatar editable" title={t("settings.accounts.changePicture")} disabled={!isLive} onClick={() => setCropping(true)}>
+        <button className="room-avatar editable" title={org.protocol === "mesh" ? undefined : t("settings.accounts.changePicture")} disabled={!isLive || org.protocol === "mesh"} onClick={() => setCropping(true)}>
           <Avatar account={org.id} media={org.avatar} name={org.displayName} className="big" />
         </button>
         <div className="account-text">
@@ -274,8 +275,22 @@ function AccountCard({ org, settings, set }: { org: Org } & Section) {
       {error && <p className="error">{error}</p>}
       {cropping && <ImageCropper title={t("settings.accounts.changePicture")} onCrop={(png) => backend.setAvatar(org.id, png)} onClose={() => setCropping(false)} />}
       {org.protocol === "matrix" && <ContactInfos org={org} />}
-      <Sessions org={org} />
+      {org.protocol === "mesh" ? <RadioCard org={org} /> : <Sessions org={org} />}
     </section>
+  );
+}
+
+/** A Meshtastic radio: how it's doing (its name is edited above, as for any account). */
+function RadioCard({ org }: { org: Org }) {
+  const [radio, setRadio] = useState<Profile["radio"]>(null);
+  useEffect(() => {
+    if (isLive) void backend.profile(org.id, org.userId).then((p) => setRadio(p.radio ?? null)).catch(() => {});
+  }, [org.id, org.userId, org.displayName]);
+  return (
+    <div className="radio-card">
+      <p className="hint">{t("settings.accounts.radioHint")}</p>
+      {radio && <RadioNote node={radio} />}
+    </div>
   );
 }
 

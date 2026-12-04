@@ -805,6 +805,7 @@
   "settings.accentCustom": "Custom colour",
   "settings.accentDefault": "Default",
   "settings.accounts.changePicture": "Change your picture",
+  "settings.accounts.radioHint": "Click the name above to rename your radio; other nodes see the new name the next time it tells the mesh who it is.",
   "settings.accounts.color": "Account colour (click to change)",
   "settings.accounts.none": "No accounts signed in.",
   "settings.app": "App",

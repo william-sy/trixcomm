@@ -35,8 +35,10 @@ pub const PROTOCOL: &str = "mesh";
 const TCP_PORT: u16 = 4403;
 /// How long the radio may take to send its node list and settings after connecting.
 const CONFIG_TIMEOUT: Duration = Duration::from_secs(30);
+/// A radio's long name, at most (the radio's own limit is 39 bytes).
+const MAX_LONG_NAME: usize = 39;
 /// The radio retries a few times and then reports an error; without any answer by now, the
-/// message counts as sent (the mesh may still have it). */
+/// message counts as sent (the mesh may still have it).
 const ACK_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// How Trixcomm reaches the radio.
@@ -145,6 +147,13 @@ pub async fn login(link: Link, data_dir: &Path) -> Result<(Arc<MeshAdapter>, Vec
     Ok((Arc::new(MeshAdapter::new(account, session, data_dir)), blob))
 }
 
+/// What the task that holds the connection is asked to do.
+enum Command {
+    Send(Outbound),
+    /// The radio's own name (its "owner"), as other nodes see it.
+    Rename { long: String, short: String, done: oneshot::Sender<Result<()>> },
+}
+
 /// Something to send, handed to the task that holds the connection.
 struct Outbound {
     to: Target,
@@ -156,7 +165,7 @@ struct Outbound {
 }
 
 pub struct MeshAdapter {
-    account: Account,
+    account: Mutex<Account>,
     session: Mutex<Session>,
     /// Where the history is kept ("…/mesh").
     dir: PathBuf,
@@ -164,7 +173,7 @@ pub struct MeshAdapter {
     /// The last read mark kept per chat (not written again for the same message).
     reads: Mutex<HashMap<String, String>>,
     mesh: Arc<Mutex<Mesh>>,
-    outbox: Mutex<Option<mpsc::UnboundedSender<Outbound>>>,
+    outbox: Mutex<Option<mpsc::UnboundedSender<Command>>>,
     events: Mutex<Option<mpsc::UnboundedSender<AdapterEvent>>>,
     task: Mutex<Option<JoinHandle<()>>>,
 }
@@ -173,7 +182,7 @@ impl MeshAdapter {
     fn new(account: Account, session: Session, data_dir: &Path) -> Self {
         let mesh = Arc::new(Mutex::new(Mesh::new(account.id.clone(), session.node)));
         Self {
-            account,
+            account: Mutex::new(account),
             session: Mutex::new(session),
             dir: data_dir.join("mesh"),
             history: Mutex::new(None),
@@ -198,12 +207,12 @@ impl MeshAdapter {
             if session.history_key.is_none() {
                 session.history_key = Some(new_key());
                 if let Ok(blob) = serde_json::to_vec(&*session) {
-                    out.forward(AdapterEvent::SessionChanged { account: self.account.id.clone(), session: blob });
+                    out.forward(AdapterEvent::SessionChanged { account: self.account.lock().unwrap().id.clone(), session: blob });
                 }
             }
             key_bytes(session.history_key.as_deref().unwrap_or_default())
         };
-        let (history, records) = match History::open(&self.dir, &self.account.id.0, &key) {
+        let (history, records) = match History::open(&self.dir, &self.account.lock().unwrap().id.0.clone(), &key) {
             Ok(opened) => opened,
             Err(e) => return log::warn!("meshtastic: no history kept: {e}"),
         };
@@ -236,7 +245,7 @@ impl MeshAdapter {
         }
         for (conv, id) in reads.iter() {
             if let Some(pos) = positions.get(&(conv.clone(), id.clone())) {
-                out.forward(AdapterEvent::OwnReadReceipt { conversation: ConversationId { account: self.account.id.clone(), remote: conv.clone() }, thread_root: None, pos: *pos, at: now(), all_threads: true });
+                out.forward(AdapterEvent::OwnReadReceipt { conversation: ConversationId { account: self.account.lock().unwrap().id.clone(), remote: conv.clone() }, thread_root: None, pos: *pos, at: now(), all_threads: true });
             }
         }
         *out.history.lock().unwrap() = Some(history);
@@ -250,7 +259,7 @@ impl MeshAdapter {
         }
         let outbox = self.outbox.lock().unwrap().clone().ok_or_else(|| err("not connected to the radio"))?;
         let (done, answer) = oneshot::channel();
-        outbox.send(Outbound { to, text, reply_to, emoji, done }).map_err(|_| err("not connected to the radio"))?;
+        outbox.send(Command::Send(Outbound { to, text, reply_to, emoji, done })).map_err(|_| err("not connected to the radio"))?;
         answer.await.map_err(|_| AdapterError::Network("the radio went away".into()))?
     }
 }
@@ -330,7 +339,7 @@ struct Waiting {
 
 /// Holds the connection: passes on what the radio says, sends what's queued, and reconnects
 /// (the radio unplugged, the node rebooted) with growing pauses.
-async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc::UnboundedReceiver<Outbound>) {
+async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc::UnboundedReceiver<Command>) {
     let mut up = None;
     let mut wait = Duration::from_secs(2);
     let mut waiting: HashMap<u32, Waiting> = HashMap::new();
@@ -369,12 +378,19 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
                                 let _ = api.disconnect().await;
                                 return;
                             };
-                            match send(&mut api, &mesh, &queued).await {
-                                Ok(packet) => {
-                                    waiting.insert(packet.id, Waiting { to: queued.to, packet, done: queued.done, since: Instant::now() });
-                                }
-                                Err(e) => {
-                                    let _ = queued.done.send(Err(e));
+                            match queued {
+                                Command::Send(queued) => match send(&mut api, &mesh, &queued).await {
+                                    Ok(packet) => {
+                                        waiting.insert(packet.id, Waiting { to: queued.to, packet, done: queued.done, since: Instant::now() });
+                                    }
+                                    Err(e) => {
+                                        let _ = queued.done.send(Err(e));
+                                    }
+                                },
+                                Command::Rename { long, short, done } => {
+                                    let mut router = Router { me: mesh.lock().unwrap().me, sent: None };
+                                    let user = protobufs::User { long_name: long, short_name: short, ..Default::default() };
+                                    let _ = done.send(api.update_user(&mut router, user).await.map_err(err));
                                 }
                             }
                         }
@@ -405,7 +421,11 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
         }
         // Messages queued meanwhile fail now, instead of waiting for a radio that's gone.
         while let Ok(queued) = outbox.try_recv() {
-            let _ = queued.done.send(Err(AdapterError::Network("not connected to the radio".into())));
+            let gone = || AdapterError::Network("not connected to the radio".into());
+            match queued {
+                Command::Send(q) => drop(q.done.send(Err(gone()))),
+                Command::Rename { done, .. } => drop(done.send(Err(gone()))),
+            }
         }
         tokio::time::sleep(wait).await;
         wait = (wait * 2).min(Duration::from_secs(30));
@@ -450,7 +470,40 @@ async fn send(api: &mut ConnectedStreamApi<Configured>, mesh: &Mutex<Mesh>, out:
 #[async_trait]
 impl ProtocolAdapter for MeshAdapter {
     fn account(&self) -> Account {
-        self.account.clone()
+        self.account.lock().unwrap().clone()
+    }
+
+    /// The account carries the radio's name as it is now.
+    async fn refresh_profile(&self) -> Result<Account> {
+        let mut account = self.account.lock().unwrap();
+        let mesh = self.mesh.lock().unwrap();
+        let name = mesh.name_of(mesh.me);
+        account.org_name = format!("Meshtastic · {name}");
+        account.display_name = name;
+        Ok(account.clone())
+    }
+
+    /// Renames the radio (its long name; the short one stays, or is made from it). Other nodes
+    /// see it the next time the radio tells the mesh who it is.
+    async fn set_display_name(&self, name: &str) -> Result<()> {
+        let long = name.trim().to_owned();
+        if long.is_empty() || long.len() > MAX_LONG_NAME {
+            return Err(err(format!("a radio's name is 1 to {MAX_LONG_NAME} bytes")));
+        }
+        let (me, short) = {
+            let mesh = self.mesh.lock().unwrap();
+            (mesh.me, mesh.nodes.get(&mesh.me).map(|n| n.short_name.clone()).unwrap_or_default())
+        };
+        let short = if short.is_empty() { long.chars().filter(|c| c.is_alphanumeric()).take(4).collect() } else { short };
+        let outbox = self.outbox.lock().unwrap().clone().ok_or_else(|| err("not connected to the radio"))?;
+        let (done, answer) = oneshot::channel();
+        outbox.send(Command::Rename { long: long.clone(), short: short.clone(), done }).map_err(|_| err("not connected to the radio"))?;
+        answer.await.map_err(|_| AdapterError::Network("the radio went away".into()))??;
+        let mut mesh = self.mesh.lock().unwrap();
+        let node = mesh.nodes.entry(me).or_default();
+        node.long_name = long;
+        node.short_name = short;
+        Ok(())
     }
 
     fn capabilities(&self) -> Capabilities {

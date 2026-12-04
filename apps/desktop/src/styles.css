@@ -1801,3 +1801,4 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .profile-radio div { display: flex; gap: 8px; }
 .profile-radio dt { color: var(--text-muted); min-width: 96px; }
 .profile-radio dd { margin: 0; }
+.radio-card { margin-top: 8px; }

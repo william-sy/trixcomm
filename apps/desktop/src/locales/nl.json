@@ -805,6 +805,7 @@
   "settings.accentCustom": "Eigen kleur",
   "settings.accentDefault": "Standaard",
   "settings.accounts.changePicture": "Je foto wijzigen",
+  "settings.accounts.radioHint": "Klik op de naam hierboven om je radio een andere naam te geven; andere nodes zien die zodra de radio zich weer op de mesh meldt.",
   "settings.accounts.color": "Accountkleur (klik om te wijzigen)",
   "settings.accounts.none": "Geen accounts aangemeld.",
   "settings.app": "App",
