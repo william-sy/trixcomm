@@ -328,6 +328,8 @@
   "composer.recording": "Opnemen…",
   "composer.replyingTo": "Antwoord aan {name}: {text}",
   "composer.send": "Versturen",
+  "composer.bytesLeft": "Tekens over (een bericht past in {max} bytes; een emoji of letter met accent telt voor meer)",
+  "composer.tooLong": "Te lang om te versturen",
   "schedule.title": "Later versturen",
   "schedule.todayAt": "Vandaag om {time}",
   "schedule.tomorrowAt": "Morgen om {time}",

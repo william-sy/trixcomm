@@ -32,6 +32,7 @@ import { parseQuery, queryMatches, senderMatches } from "./searchQuery";
 import { useOpenProfile } from "./Profile";
 import { summarize } from "./roomEvents";
 import { capabilities } from "./mock";
+import { MESH_MAX_TEXT } from "./sizes";
 import { useEscape, usePaneWidth, useSelectingText, useStickToBottom } from "./hooks";
 import { draftKey, draftOf, keepDraft } from "./drafts";
 import { chatLinkText } from "./chatLinks";
@@ -97,6 +98,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   const getMembers = useMemo(() => (isLive ? () => backend.members(conv.id) : undefined), [conv.id]);
   // "#" in the message box links to chats on this account (Matrix and Talk).
   const org = useOrg(conv.orgId);
+  // Meshtastic: short texts only (no files, voice or sending later; the radio must be there).
+  const mesh = org.protocol === "mesh";
   const chatLinks = useMemo(() => (org.protocol === "matrix" || org.protocol === "talk"
     ? { list: allConvs.filter((c) => c.orgId === conv.orgId && !c.invitedBy), link: (c: Conversation) => chatLinkText(c, org) }
     : undefined), [allConvs, conv.orgId, org]);
@@ -621,13 +624,14 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             }
             onCommand(name, args);
           }} getMembers={getMembers} chats={chatLinks}
-          attachments={attachments} onPickFiles={onPickFiles} onPickCloud={cloudAccounts.length && !isInvite ? () => setCloudPicker(true) : undefined} onAddFiles={onAddFiles} onRemoveAttachment={onRemoveAttachment}
+          attachments={mesh ? undefined : attachments} onPickFiles={onPickFiles} onPickCloud={cloudAccounts.length && !isInvite && !mesh ? () => setCloudPicker(true) : undefined} onAddFiles={onAddFiles} onRemoveAttachment={onRemoveAttachment}
+          maxBytes={mesh ? MESH_MAX_TEXT : undefined}
           onSend={(m) => { send({ ...m, replyTo: replyTo?.id }); setReplyTo(null); }} onNotice={onNotice}
-          onSchedule={isLive ? (m, at) => {
+          onSchedule={isLive && !mesh ? (m, at) => {
             backend.scheduleMessage(conv.id, { ...m, replyTo: replyTo?.id }, at).catch((e) => onNotice(String(e)));
             setReplyTo(null);
           } : undefined}
-          onVoice={isLive ? (v) => backend.sendVoice(conv.id, v).catch((e) => onNotice(String(e))) : undefined}
+          onVoice={isLive && !mesh ? (v) => backend.sendVoice(conv.id, v).catch((e) => onNotice(String(e))) : undefined}
           account={conv.orgId} getPacks={isLive && org.protocol === "matrix" ? () => backend.imagePacks(conv.id) : undefined}
           onSticker={isLive && org.protocol === "matrix" ? (img) => backend.sendSticker(conv.id, img.url, img.body ?? img.shortcode).catch((e) => onNotice(String(e))) : undefined} />
         </>}

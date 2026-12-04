@@ -32,3 +32,8 @@ export function dateTime(d: Date | string | number | undefined | null): string {
   const date = valid(d);
   return date ? date.toLocaleString(dateLocale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 }
+
+/** What one Meshtastic message may hold, in bytes (as the radio counts: UTF-8). */
+export const MESH_MAX_TEXT = 200;
+/** The size of `text` as sent (UTF-8 bytes: an emoji takes 4). */
+export const utf8Length = (text: string) => new TextEncoder().encode(text).length;

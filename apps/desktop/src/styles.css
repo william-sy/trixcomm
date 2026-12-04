@@ -1790,3 +1790,8 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .add-people-found { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; }
 .add-people-found .menu-item { display: flex; align-items: center; gap: 8px; }
 .add-people-found .avatar { width: 24px; height: 24px; font-size: 11px; }
+
+/* Meshtastic: what's left of a message's 200 bytes, beside the send button. */
+.composer-count { font-size: 11px; color: var(--text-muted); min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+.composer-count.low { color: var(--warning, #c98a00); }
+.composer-count.over { color: var(--danger, #d13438); font-weight: 600; }

@@ -14,7 +14,7 @@ import { currentSettings, isMac } from "./settings";
 import { useClickOutside } from "./hooks";
 import { findDates, longDate } from "./dates";
 import { store, stored } from "./localStore";
-import { formatSize } from "./sizes";
+import { formatSize, utf8Length } from "./sizes";
 
 // Markdown the format buttons insert; the adapter sends it as rich text.
 // `label` is a symbol shown as-is; `labelKey` is translated.
@@ -80,6 +80,8 @@ interface Props {
   onPickCloud?: () => void;
   onAddFiles?: (files: File[]) => void;
   onRemoveAttachment?: (id: string) => void;
+  /** At most this many bytes per message (Meshtastic): a counter shows what's left. */
+  maxBytes?: number;
 }
 
 export function Composer(p: Props) {
@@ -138,7 +140,8 @@ export function Composer(p: Props) {
   // /help opens the full list; typing "/" filters it as you go.
   const [showHelp, setShowHelp] = useState(false);
   const suggestions = /^\/\S*$/.test(text) ? commandList.filter((c) => c.name.startsWith(text.slice(1).toLowerCase())) : showHelp && !text ? commandList : [];
-  const canSend = !!text.trim() || attachments.length > 0;
+  const bytesLeft = p.maxBytes ? p.maxBytes - utf8Length(text.trim()) : null;
+  const canSend = (!!text.trim() || attachments.length > 0) && (bytesLeft === null || bytesLeft >= 0);
 
   // Spelling (macOS): the system's correction for the word just typed, which Tab takes. (The
   // web view's own suggestions can't be accepted with Tab.) Esc hides it for that word.
@@ -493,7 +496,10 @@ export function Composer(p: Props) {
             <>
               {/* Files can't wait: they're sent from where they are now. */}
               {p.onSchedule && canSend && !attachments.length && <SendLater onPick={(at) => send(at)} />}
-              <button className="icon-btn send" title={t("composer.send")} onClick={() => send()} disabled={!canSend}><SendIcon /></button>
+              {bytesLeft !== null && text.trim() && (
+                <span className={`composer-count ${bytesLeft < 0 ? "over" : bytesLeft < 20 ? "low" : ""}`} title={t("composer.bytesLeft", { max: String(p.maxBytes) })}>{bytesLeft}</span>
+              )}
+              <button className="icon-btn send" title={bytesLeft !== null && bytesLeft < 0 ? t("composer.tooLong") : t("composer.send")} onClick={() => send()} disabled={!canSend}><SendIcon /></button>
             </>
           )}
         </div>

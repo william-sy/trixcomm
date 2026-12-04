@@ -328,6 +328,8 @@
   "composer.recording": "Recording…",
   "composer.replyingTo": "Replying to {name}: {text}",
   "composer.send": "Send",
+  "composer.bytesLeft": "Characters left (a message holds {max} bytes; an emoji or accented letter takes more than one)",
+  "composer.tooLong": "Too long to send",
   "schedule.title": "Send later",
   "schedule.todayAt": "Today at {time}",
   "schedule.tomorrowAt": "Tomorrow at {time}",
