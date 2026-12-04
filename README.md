@@ -2,7 +2,8 @@
 
 One desktop app for your chats, meetings and calendar, on open protocols. Trixcomm feels like
 Microsoft Teams, but works with **Matrix** (end-to-end encrypted) and **Nextcloud Talk**, and with
-several organisations at once.
+several organisations at once. Off the grid, it also connects LoRa mesh radios (**Meshtastic** and
+**MeshCore**), and it can watch **ntfy** topics.
 
 ![Trixcomm: chats, rooms and channels on the left, a conversation's shared files on the right](images/window%20overview.png)
 
@@ -32,6 +33,9 @@ messages stay on your own servers.
 **Organisations**
 - Sign in to several Matrix and Nextcloud Talk accounts; switch with ⌘1–9, or see everything
   together under *All organizations* (⌘0)
+- Also as accounts: ntfy topics (notifications from your servers), and a Meshtastic or MeshCore
+  radio over USB or the network: its channels as rooms, direct messages as chats, history kept
+  encrypted on your computer, the radio's channels and settings in Settings (early)
 - Teams view: Matrix spaces as teams with their channels
 
 <img src="images/multi%20org.png" width="340" alt="Switching between organisations"> <img src="images/Add%20new%20account.png" width="380" alt="Adding a Matrix or Nextcloud Talk account">
@@ -180,6 +184,8 @@ crates/
   trix-core/     the model shared by all protocols, the adapter interface, unread tracking
   trix-matrix/   Matrix (matrix-sdk, sliding sync, end-to-end encryption)
   trix-talk/     Nextcloud Talk (chat, calls, calendar over CalDAV)
+  trix-ntfy/     ntfy topics
+  trix-mesh/     LoRa mesh radios: Meshtastic and MeshCore
   trix-search/   the encrypted full-text index
 apps/desktop/
   src/           the interface (React)
