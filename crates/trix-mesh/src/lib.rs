@@ -3,10 +3,12 @@
 //! it has heard are the people. Messages are short (200 bytes), text only; a reaction goes out as
 //! a Meshtastic tapback. The radio keeps no history: what you see arrived while Trixcomm was on.
 
+mod acks;
 mod state;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use futures::stream::{BoxStream, StreamExt};
@@ -30,6 +32,9 @@ pub const PROTOCOL: &str = "mesh";
 const TCP_PORT: u16 = 4403;
 /// How long the radio may take to send its node list and settings after connecting.
 const CONFIG_TIMEOUT: Duration = Duration::from_secs(30);
+/// The radio retries a few times and then reports an error; without any answer by now, the
+/// message counts as sent (the mesh may still have it). */
+const ACK_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// How Trixcomm reaches the radio.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -156,7 +161,8 @@ impl MeshAdapter {
         Ok(Arc::new(Self::new(account, session)))
     }
 
-    /// Queues a packet and waits until the radio took it; its packet id.
+    /// Queues a packet and waits until the mesh has it (acknowledged, or no answer for a while);
+    /// its packet id, or why the mesh couldn't deliver it.
     async fn transmit(&self, to: Target, text: String, reply_to: Option<u32>, emoji: bool) -> Result<u32> {
         if text.len() > MAX_TEXT {
             return Err(err(format!("too long for the mesh: {} of {MAX_TEXT} bytes", text.len())));
@@ -187,11 +193,22 @@ impl PacketRouter<(), std::io::Error> for Router {
     }
 }
 
+/// A message handed to the radio, waiting for the mesh to acknowledge it.
+struct Waiting {
+    to: Target,
+    /// Shown as our message once delivered (a failed one stays a failed copy, to retry).
+    packet: protobufs::MeshPacket,
+    done: oneshot::Sender<Result<u32>>,
+    since: Instant,
+}
+
 /// Holds the connection: passes on what the radio says, sends what's queued, and reconnects
 /// (the radio unplugged, the node rebooted) with growing pauses.
 async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<AdapterEvent>, mut outbox: mpsc::UnboundedReceiver<Outbound>) {
     let mut up = None;
     let mut wait = Duration::from_secs(2);
+    let mut waiting: HashMap<u32, Waiting> = HashMap::new();
+    let mut tick = tokio::time::interval(Duration::from_secs(5));
     loop {
         let reason = match link.open().await {
             Err(e) => e.to_string(),
@@ -201,6 +218,15 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
                     tokio::select! {
                         packet = packets.recv() => {
                             let Some(packet) = packet else { break "the radio went away".to_owned() };
+                            if let Some(from_radio::PayloadVariant::Packet(p)) = &packet.payload_variant {
+                                if let Some((id, from, code)) = acks::routing(p) {
+                                    if let Some(outcome) = waiting.get(&id).and_then(|w| acks::outcome(w.to, from, code)) {
+                                        if let Some(w) = waiting.remove(&id) {
+                                            settle(&mesh, &events, w, outcome);
+                                        }
+                                    }
+                                }
+                            }
                             for event in mesh.lock().unwrap().ingest(packet, now()) {
                                 if matches!(event, AdapterEvent::Connected) {
                                     if up == Some(true) {
@@ -217,8 +243,22 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
                                 let _ = api.disconnect().await;
                                 return;
                             };
-                            let result = send(&mut api, &mesh, &events, &out).await;
-                            let _ = out.done.send(result);
+                            match send(&mut api, &mesh, &out).await {
+                                Ok(packet) => {
+                                    waiting.insert(packet.id, Waiting { to: out.to, packet, done: out.done, since: Instant::now() });
+                                }
+                                Err(e) => {
+                                    let _ = out.done.send(Err(e));
+                                }
+                            }
+                        }
+                        _ = tick.tick() => {
+                            let late: Vec<u32> = waiting.iter().filter(|(_, w)| w.since.elapsed() > ACK_TIMEOUT).map(|(id, _)| *id).collect();
+                            for id in late {
+                                if let Some(w) = waiting.remove(&id) {
+                                    settle(&mesh, &events, w, acks::Outcome::Delivered);
+                                }
+                            }
                         }
                     }
                 };
@@ -226,6 +266,10 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
                 reason
             }
         };
+        // What the radio already has may still go out: shown as sent.
+        for (_, w) in waiting.drain() {
+            settle(&mesh, &events, w, acks::Outcome::Delivered);
+        }
         if events.is_closed() {
             return;
         }
@@ -242,7 +286,27 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, events: mpsc::UnboundedSender<A
     }
 }
 
-async fn send(api: &mut ConnectedStreamApi<Configured>, mesh: &Mutex<Mesh>, events: &mpsc::UnboundedSender<AdapterEvent>, out: &Outbound) -> Result<u32> {
+/// The mesh answered about a message: shown as ours and the sender told, or failed with why.
+fn settle(mesh: &Mutex<Mesh>, events: &mpsc::UnboundedSender<AdapterEvent>, w: Waiting, outcome: acks::Outcome) {
+    let id = w.packet.id;
+    match outcome {
+        acks::Outcome::Delivered => {
+            // The radio doesn't echo what we send: our message (or tapback) is shown from here.
+            let echo = protobufs::FromRadio { id: 0, payload_variant: Some(from_radio::PayloadVariant::Packet(w.packet)) };
+            for event in mesh.lock().unwrap().ingest(echo, now()) {
+                let _ = events.send(event);
+            }
+            let _ = w.done.send(Ok(id));
+        }
+        acks::Outcome::Failed(why) => {
+            log::info!("meshtastic: message {id} not delivered: {why}");
+            let _ = w.done.send(Err(AdapterError::Other(format!("Not delivered: {why}"))));
+        }
+    }
+}
+
+/// Hands a message to the radio; the packet as sent (its id is what the mesh's answer names).
+async fn send(api: &mut ConnectedStreamApi<Configured>, mesh: &Mutex<Mesh>, out: &Outbound) -> Result<protobufs::MeshPacket> {
     let mut router = Router { me: mesh.lock().unwrap().me, sent: None };
     let (destination, channel) = match out.to {
         Target::Channel(index) => (PacketDestination::Broadcast, index),
@@ -254,14 +318,7 @@ async fn send(api: &mut ConnectedStreamApi<Configured>, mesh: &Mutex<Mesh>, even
     api.send_mesh_packet(&mut router, data, PortNum::TextMessageApp, destination, channel, true, false, true, out.reply_to, out.emoji.then_some(1))
         .await
         .map_err(err)?;
-    let packet = router.sent.ok_or_else(|| err("the radio didn't take the message"))?;
-    let id = packet.id;
-    // Shown as our own message (the radio doesn't echo what we send).
-    let echo = protobufs::FromRadio { id: 0, payload_variant: Some(from_radio::PayloadVariant::Packet(packet)) };
-    for event in mesh.lock().unwrap().ingest(echo, now()) {
-        let _ = events.send(event);
-    }
-    Ok(id)
+    router.sent.ok_or_else(|| err("the radio didn't take the message"))
 }
 
 #[async_trait]
