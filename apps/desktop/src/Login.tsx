@@ -1,22 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { backend, type LoginMethods } from "./backend";
+import { backend, type LoginMethods, type MattermostServer } from "./backend";
 import { t } from "./i18n";
 import { MatrixBadge, MattermostBadge, MeshBadge, MeshCoreBadge, NtfyBadge, TalkBadge, ZulipBadge } from "./Icons";
+import { MattermostSignIn } from "./LoginMattermost";
 
-type Step = { kind: "pick" } | { kind: "server" } | { kind: "method"; methods: LoginMethods } | { kind: "sso"; methods: LoginMethods } | { kind: "talk" };
-type Protocol = "matrix" | "talk" | "ntfy" | "mesh" | "meshcore";
+type Step = { kind: "pick" } | { kind: "server" } | { kind: "method"; methods: LoginMethods } | { kind: "sso"; methods: LoginMethods } | { kind: "talk" } | { kind: "mattermost"; info: MattermostServer };
+type Protocol = "matrix" | "talk" | "ntfy" | "mesh" | "meshcore" | "mattermost";
 type Via = "serial" | "bluetooth" | "tcp";
 
 /** The kinds of account, as tiles: what to add first, its settings on the next step. Those
  * marked `soon` are planned: shown, not yet chosen. */
-const KINDS: { id: Protocol | "zulip" | "mattermost"; badge: () => JSX.Element; soon?: true }[] = [
+const KINDS: { id: Protocol | "zulip"; badge: () => JSX.Element; soon?: true }[] = [
   { id: "matrix", badge: MatrixBadge },
   { id: "talk", badge: TalkBadge },
   { id: "ntfy", badge: NtfyBadge },
   { id: "mesh", badge: MeshBadge },
   { id: "meshcore", badge: MeshCoreBadge },
+  { id: "mattermost", badge: MattermostBadge },
   { id: "zulip", badge: ZulipBadge, soon: true },
-  { id: "mattermost", badge: MattermostBadge, soon: true },
 ];
 
 /** Bluetooth on Windows works the same way, but nobody has tried it yet. */
@@ -96,6 +97,9 @@ export function Login({ dialog, onDone, onCancel }: Props) {
         onDone();
       });
     }
+    if (protocol === "mattermost") {
+      return run(async () => setStep({ kind: "mattermost", info: await backend.mattermostServer(server) }));
+    }
     if (protocol === "talk") {
       // Nextcloud: straight to the browser (Login Flow v2).
       setStep({ kind: "talk" });
@@ -166,7 +170,7 @@ export function Login({ dialog, onDone, onCancel }: Props) {
           <form onSubmit={discover}>
             <button type="button" className="link back kind-back" onClick={() => { setError(null); setStep({ kind: "pick" }); }}>{t("login.otherKind")}</button>
             <h1 className="kind-title"><span className={`kind-badge small kind-${protocol}`}><Badge /></span>{t(`login.protocol.${protocol}`)}</h1>
-            <p className="muted">{protocol === "talk" ? t("login.introTalk") : protocol === "ntfy" ? t("login.introNtfy") : protocol === "mesh" ? t("login.introMesh") : protocol === "meshcore" ? t("login.introMeshcore") : t("login.intro")}</p>
+            <p className="muted">{protocol === "talk" ? t("login.introTalk") : protocol === "ntfy" ? t("login.introNtfy") : protocol === "mesh" ? t("login.introMesh") : protocol === "meshcore" ? t("login.introMeshcore") : protocol === "mattermost" ? t("login.introMattermost") : t("login.intro")}</p>
             {radio && (
               <div className="segmented" role="radiogroup" aria-label={t("login.meshVia")}>
                 {(["serial", "bluetooth", "tcp"] as const).map((v) => (
@@ -206,7 +210,7 @@ export function Login({ dialog, onDone, onCancel }: Props) {
             <label>
               {radio ? t("login.meshAddress") : t("login.server")}
               <input autoFocus value={server} onChange={(e) => setServer(e.target.value)}
-                placeholder={protocol === "talk" ? t("login.talkPlaceholder") : protocol === "ntfy" ? "https://ntfy.sh" : protocol === "mesh" ? t("login.meshAddressPlaceholder") : protocol === "meshcore" ? t("login.meshcoreAddressPlaceholder") : t("login.serverPlaceholder")} />
+                placeholder={protocol === "talk" ? t("login.talkPlaceholder") : protocol === "ntfy" ? "https://ntfy.sh" : protocol === "mesh" ? t("login.meshAddressPlaceholder") : protocol === "meshcore" ? t("login.meshcoreAddressPlaceholder") : protocol === "mattermost" ? t("login.mattermostPlaceholder") : t("login.serverPlaceholder")} />
             </label>
             )}
             {radio && <p className="hint">{via === "bluetooth" ? t(protocol === "meshcore" ? "login.meshcoreBluetoothHint" : "login.meshBluetoothHint") : t(protocol === "meshcore" ? "login.meshcoreHint" : "login.meshHint")}</p>}
@@ -228,6 +232,8 @@ export function Login({ dialog, onDone, onCancel }: Props) {
           </form>
         );
       }
+      case "mattermost":
+        return <MattermostSignIn info={step.info} onDone={onDone} onBack={() => setStep({ kind: "server" })} />;
       case "method": {
         const m = step.methods;
         const idps = m.identity_providers;

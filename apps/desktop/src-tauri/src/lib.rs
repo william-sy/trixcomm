@@ -466,6 +466,27 @@ async fn login_ntfy(app: AppHandle, server: String, topics: Vec<String>, token: 
     finish_login(&app, result).await
 }
 
+/// Mattermost: what a server is and how one signs in to it.
+#[tauri::command]
+async fn mattermost_server(server: String) -> CmdResult<trix_mattermost::ServerInfo> {
+    trix_mattermost::server_info(&server).await.map_err(|e| e.to_string())
+}
+
+/// Mattermost with a login and password; `mfa`: the 2FA code, once the server asked for it (its
+/// error then starts with "mfa: ").
+#[tauri::command]
+async fn login_mattermost(app: AppHandle, server: String, login: String, password: String, mfa: Option<String>) -> CmdResult<Account> {
+    let result = trix_mattermost::login_password(&server, &login, &password, mfa.as_deref()).await;
+    finish_login(&app, result).await
+}
+
+/// Mattermost with a personal access token.
+#[tauri::command]
+async fn login_mattermost_token(app: AppHandle, server: String, token: String) -> CmdResult<Account> {
+    let result = trix_mattermost::login_token(&server, &token).await;
+    finish_login(&app, result).await
+}
+
 /// Meshtastic: a radio over USB or on the network.
 #[tauri::command]
 async fn login_mesh(app: AppHandle, link: trix_mesh::Link) -> CmdResult<Account> {
@@ -1902,6 +1923,7 @@ async fn restore_all(app: AppHandle) {
             let adapter: Arc<dyn ProtocolAdapter> = match account.protocol.0.as_str() {
                 trix_talk::PROTOCOL => trix_talk::TalkAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_ntfy::PROTOCOL => trix_ntfy::NtfyAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
+                trix_mattermost::PROTOCOL => trix_mattermost::MattermostAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_mesh::PROTOCOL => trix_mesh::MeshAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
                 trix_mesh::core::PROTOCOL => trix_mesh::core::MeshCoreAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
                 _ => MatrixAdapter::restore(&data_dir, account.clone(), &blob).await.map_err(|e| e.to_string())?,
@@ -2057,6 +2079,9 @@ pub fn run() {
             login_ntfy,
             login_mesh,
             login_meshcore,
+            mattermost_server,
+            login_mattermost,
+            login_mattermost_token,
             mesh::meshcore_settings,
             mesh::meshcore_add_channel,
             mesh::meshcore_remove_channel,

@@ -1918,5 +1918,22 @@
   "meshcore.allowBaseHint": "Nodig voor elk antwoord: zonder dit antwoordt de radio helemaal niet.",
   "meshcore.allowLocationHint": "Alleen zijn gps-positie, als de gps aan staat. Een met de hand ingestelde locatie gaat mee in aankondigingen.",
   "mesh.commandsTitle": "Opdrachten voor {name}",
-  "mesh.commandsHint": "Opdrachten voor de CLI van hun radio (ver, clock, get radio…). Hij antwoordt alleen als de eigenaar jouw radio opdrachten toestaat (aan hun kant: jouw contact → Opdrachten)."
+  "mesh.commandsHint": "Opdrachten voor de CLI van hun radio (ver, clock, get radio…). Hij antwoordt alleen als de eigenaar jouw radio opdrachten toestaat (aan hun kant: jouw contact → Opdrachten).",
+  "login.introMattermost": "Vul het adres van je Mattermost-server in. De teams en kanalen komen naast je andere accounts.",
+  "login.mattermostPlaceholder": "chat.jouw-org.nl",
+  "login.mattermostLogin": "E-mail of gebruikersnaam",
+  "login.mattermostLoginPlaceholder": "jij@jouw-org.nl",
+  "login.mfaCode": "Code uit je authenticator-app",
+  "login.mattermostToken": "Persoonlijk toegangstoken",
+  "login.mattermostTokenHint": "Maak er een in Mattermost: je foto → Profiel → Beveiliging → Persoonlijke toegangstokens (een beheerder moet ze toestaan).",
+  "login.mattermostUseToken": "Een persoonlijk toegangstoken gebruiken",
+  "login.mattermostUsePassword": "Inloggen met een wachtwoord",
+  "login.mattermostSso": "Deze server kan ook inloggen met {services}. Dat kan Trixcomm nog niet: log je zo in, gebruik dan een persoonlijk toegangstoken.",
+  "login.sso.gitlab": "GitLab",
+  "login.sso.google": "Google",
+  "login.sso.office365": "Microsoft",
+  "login.sso.openid": "OpenID Connect",
+  "login.sso.saml": "SAML",
+  "settings.protocol.mattermost": "Mattermost",
+  "settings.protocol.zulip": "Zulip"
 }

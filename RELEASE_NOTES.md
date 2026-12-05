@@ -21,7 +21,11 @@
 - **MeshCore repeaters and room servers:** log in with their password (remembered if you like,
   and logged in again whenever the radio connects). A repeater then takes commands in a console
   (its CLI); a room server sends its posts into its chat, under their authors' names.
-- **Zulip and Mattermost** on the Add account screen, greyed out for now: they're next.
+- **Mattermost (early):** + Add account → Mattermost. Sign in with your password (and 2FA code)
+  or a personal access token; single sign-on isn't supported yet. Teams and their channels, direct
+  and group messages, threads, reactions, files, editing and deleting, pins, typing, who's online,
+  favourites and muting; live, and caught up after being offline.
+- **Zulip** on the Add account screen, greyed out for now: it's next.
 
 ## 1.9.3 (2026-12-04)
 

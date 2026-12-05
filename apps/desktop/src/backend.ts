@@ -163,6 +163,18 @@ export interface Profile {
   radio?: { shortName: string; role: "repeater" | "room" | null; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null; latitude: number | null; longitude: number | null } | null;
 }
 
+/** A Mattermost server, before signing in. */
+export interface MattermostServer {
+  server: string;
+  name: string;
+  version: string | null;
+  password: boolean;
+  /** AD/LDAP sign-in, by the name the server gives its login field. */
+  ldap: string | null;
+  /** Single sign-on services the server offers (not supported here yet). */
+  sso: string[];
+}
+
 /** How Trixcomm reaches a radio. */
 export type RadioLink = { kind: "serial"; port: string } | { kind: "tcp"; address: string } | { kind: "bluetooth"; name: string };
 
@@ -666,6 +678,11 @@ export const backend = {
   loginMesh: (link: RadioLink) => invoke<AccountWire>("login_mesh", { link }),
   /** MeshCore: a radio with MeshCore's companion firmware, on USB, Bluetooth or the network (port 5000). */
   loginMeshcore: (link: RadioLink) => invoke<AccountWire>("login_meshcore", { link }),
+  /** Mattermost: what the server is and how one signs in. */
+  mattermostServer: (server: string) => invoke<MattermostServer>("mattermost_server", { server }),
+  /** `mfa`: the 2FA code, once an error containing "mfa: " asked for it. */
+  loginMattermost: (server: string, login: string, password: string, mfa: string | null) => invoke<AccountWire>("login_mattermost", { server, login, password, mfa }),
+  loginMattermostToken: (server: string, token: string) => invoke<AccountWire>("login_mattermost_token", { server, token }),
   /** Radios of this kind nearby over Bluetooth, by name (takes a few seconds). */
   meshBluetoothScan: (protocol: "mesh" | "meshcore") => invoke<string[]>("mesh_bluetooth_scan", { protocol }),
   /** Meshtastic: the way to a node and back. */

@@ -643,21 +643,36 @@ Their feature list, and where Trixcomm stands:
 - [ ] Jitsi conferences (legacy Element group calls via a Jitsi widget): probably skip in favour of
       MatrixRTC; decide when someone asks for it
 
+Prep (2026-12-05): order Mattermost, then Zulip, with a spike for browser sign-in (SSO) alongside.
+Shared needs: emoji names both ways (both send reactions by name), incoming formatting (Mattermost
+sends Markdown, Zulip HTML), a sign-in step that asks the server which methods it offers.
+SSO: both official apps get the login back through their own link scheme (`zulip://`,
+`mattermost://`), which Trixcomm shouldn't take over; to try: signing in inside a Trixcomm window
+and taking the session from it (Mattermost: the `MMAUTHTOKEN` cookie; Zulip: fetch an API key
+with the session). Until then: password or token. No test servers on this machine (no Docker):
+live testing on a real server by the user.
+
 ## Zulip (backlog)
 - [ ] Sign in (API key / password; server's auth methods), adapter in its own crate
-- [ ] Streams as teams/channels, topics as threads; direct messages and group DMs as chats
+- [ ] Decided 2026-12-05 (option A): a Zulip channel ("stream") is a team, its topics are its
+      channels (as Zulip's own sidebar nests recent topics under channels; only recent topics,
+      more on asking); direct messages and group DMs as chats. No new thread kind in the core
 - [ ] Live events (event queue long poll), unread counts, read markers
 - [ ] Send / edit / delete, reactions, mentions, Markdown both ways
 - [ ] Files (upload + view), avatars, presence, typing
 - [ ] Notifications and mute per stream/topic; search via the server
 
-## Mattermost (backlog)
-- [ ] Sign in (password, personal access token; SSO via browser), adapter in its own crate
-- [ ] Teams and channels as teams/channels; direct and group messages as chats
-- [ ] Live events (WebSocket), unread counts, read state
-- [ ] Send / edit / delete, reactions, threads (collapsed reply threads), mentions, Markdown
-- [ ] Files (upload + view), avatars, presence/status, typing
-- [ ] Notifications and mute per channel; search via the server
+## Mattermost
+First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the
+server check and the live connection's TLS tried against community.mattermost.com).
+- [x] Sign in: password (+ 2FA code when asked), personal access token; the server says which
+      methods it has. [ ] SSO in the browser (see Prep above)
+- [x] Teams and channels as teams/channels; direct and group messages as chats; favourites
+- [x] Live events (WebSocket), catching up after a gap; how far each channel was read, synced
+- [x] Send / edit / delete, reactions (names ↔ emoji), threads (replies), mentions, Markdown, pins
+- [x] Files (upload + view, thumbnails), avatars, presence/status, typing
+- [x] Notifications and mute per channel. [ ] Search via the server, collapsed threads' list,
+      making channels, custom emoji pictures, slash commands
 
 ## Slash commands (parity with Element)
 Reference: `Reference+pictures/commands`.

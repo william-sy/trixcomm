@@ -1,0 +1,74 @@
+import { useState, type FormEvent } from "react";
+import { backend, type MattermostServer } from "./backend";
+import { t } from "./i18n";
+
+// Signing in to a Mattermost server, after its address: with an email or username and password
+// (and the 2FA code, once the server asks for it), or with a personal access token. Single sign-on
+// (GitLab, SAML, …) isn't supported yet: a server that only has that is told to use a token.
+
+export function MattermostSignIn({ info, onDone, onBack }: { info: MattermostServer; onDone: () => void; onBack: () => void }) {
+  const [useToken, setUseToken] = useState(!info.password && !info.ldap);
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [askCode, setAskCode] = useState(false);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const host = new URL(info.server).host;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const signIn = useToken ? backend.loginMattermostToken(info.server, token) : backend.loginMattermost(info.server, login, password, askCode ? code : null);
+    signIn.then(onDone, (err) => {
+      const text = String(err);
+      // The server wants the code from an authenticator app (or the one given was wrong).
+      if (!useToken && text.includes("mfa: ")) {
+        setError(askCode ? text.slice(text.indexOf("mfa: ") + 5) : null);
+        setAskCode(true);
+      } else {
+        setError(text);
+      }
+    }).finally(() => setBusy(false));
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <button type="button" className="link back kind-back" onClick={onBack}>{t("login.otherServer")}</button>
+      <h1>{t("login.signInTo", { server: info.name !== "Mattermost" ? info.name : host })}</h1>
+      <p className="muted">{host}{info.version ? ` · Mattermost ${info.version}` : ""}</p>
+      {info.sso.length > 0 && <p className="hint">{t("login.mattermostSso", { services: info.sso.map((s) => t(`login.sso.${s}` as never)).join(", ") })}</p>}
+      {useToken ? (
+        <label>
+          {t("login.mattermostToken")}
+          <input autoFocus type="password" value={token} autoComplete="off" spellCheck={false} onChange={(e) => setToken(e.target.value)} />
+        </label>
+      ) : (
+        <>
+          <label>
+            {info.ldap && !info.password ? info.ldap : t("login.mattermostLogin")}
+            <input autoFocus value={login} autoComplete="username" onChange={(e) => setLogin(e.target.value)} placeholder={t("login.mattermostLoginPlaceholder")} />
+          </label>
+          <label>
+            {t("login.password")}
+            <input type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          {askCode && (
+            <label>
+              {t("login.mfaCode")}
+              <input autoFocus value={code} inputMode="numeric" autoComplete="one-time-code" onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="123456" />
+            </label>
+          )}
+        </>
+      )}
+      {useToken && <p className="hint">{t("login.mattermostTokenHint")}</p>}
+      <button className="btn primary wide" disabled={busy || (useToken ? !token.trim() : !login.trim() || !password || (askCode && code.length < 6))}>{busy ? t("login.signingIn") : t("login.signIn")}</button>
+      {(info.password || info.ldap) && (
+        <button type="button" className="link" onClick={() => { setUseToken(!useToken); setError(null); }}>{useToken ? t("login.mattermostUsePassword") : t("login.mattermostUseToken")}</button>
+      )}
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}

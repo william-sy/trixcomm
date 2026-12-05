@@ -1918,5 +1918,22 @@
   "meshcore.allowBaseHint": "Needed for any answer: without it the radio doesn't answer at all.",
   "meshcore.allowLocationHint": "Only its GPS position, when the GPS is on. A location set by hand goes out in announcements instead.",
   "mesh.commandsTitle": "Commands for {name}",
-  "mesh.commandsHint": "Commands for their radio's CLI (ver, clock, get radio…). It answers only when its owner allows your radio commands (on their side: your contact → Commands)."
+  "mesh.commandsHint": "Commands for their radio's CLI (ver, clock, get radio…). It answers only when its owner allows your radio commands (on their side: your contact → Commands).",
+  "login.introMattermost": "Enter your Mattermost server's address. Its teams and channels show up next to your other accounts.",
+  "login.mattermostPlaceholder": "chat.your-org.nl",
+  "login.mattermostLogin": "Email or username",
+  "login.mattermostLoginPlaceholder": "you@your-org.nl",
+  "login.mfaCode": "Code from your authenticator app",
+  "login.mattermostToken": "Personal access token",
+  "login.mattermostTokenHint": "Make one in Mattermost: your picture → Profile → Security → Personal access tokens (an administrator has to allow them).",
+  "login.mattermostUseToken": "Use a personal access token instead",
+  "login.mattermostUsePassword": "Sign in with a password instead",
+  "login.mattermostSso": "This server also signs in with {services}. Trixcomm can't do that yet: if that's how you sign in, use a personal access token.",
+  "login.sso.gitlab": "GitLab",
+  "login.sso.google": "Google",
+  "login.sso.office365": "Microsoft",
+  "login.sso.openid": "OpenID Connect",
+  "login.sso.saml": "SAML",
+  "settings.protocol.mattermost": "Mattermost",
+  "settings.protocol.zulip": "Zulip"
 }

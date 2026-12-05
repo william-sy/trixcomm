@@ -10,6 +10,9 @@ export const capabilities: Record<Protocol, Capabilities> = {
   // Meshtastic: a radio's channels and direct messages; short texts only.
   mesh: { teams: false, calls: false },
   meshcore: { teams: false, calls: false },
+  // Mattermost: teams and their channels; its calls are a plugin, not supported.
+  mattermost: { teams: true, calls: false },
+  zulip: { teams: true, calls: false },
   xmpp: { teams: false, calls: false },
   irc: { teams: false, calls: false },
 };
