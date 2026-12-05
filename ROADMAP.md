@@ -662,8 +662,8 @@ apps' link schemes with the system; the window gets no access to Trixcomm. No te
 this machine (no Docker): live testing on a real server by the user.
 
 ## Zulip
-First version built 2026-12-05 (crate `trix-zulip`), not yet tried with an account (the server
-check tried against chat.zulip.org).
+First version built 2026-12-05 (crate `trix-zulip`), released in 1.9.4; tried and retested the
+same day on a test Zulip 11.6 (see the last items). Still to do: a real organisation's account.
 - [x] Sign in: email (or LDAP username) and password, or an API key; the server says which methods
       it has. SSO (Google, GitHub, SAML …) in a sign-in window (see Prep)
 - [x] Decided 2026-12-05 (option A): a Zulip channel ("stream") is a team, its topics are its
@@ -690,8 +690,8 @@ check tried against chat.zulip.org).
       (and `live`, `sso`), the same for trix-mattermost
 
 ## Mattermost
-First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the
-server check and the live connection's TLS tried against community.mattermost.com).
+First version built 2026-12-05 (crate `trix-mattermost`), released in 1.9.4; tried and retested
+the same day on a test Mattermost 12.2. Still to do: a real organisation's account.
 - [x] Sign in: password (+ 2FA code when asked), personal access token; the server says which
       methods it has. SSO (GitLab, Google, Microsoft, OpenID, SAML) in a sign-in window (see Prep)
 - [x] Teams and channels as teams/channels; direct and group messages as chats; favourites
