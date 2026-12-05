@@ -521,16 +521,16 @@ impl Inner {
             "message" => {
                 let mut m = e["message"].clone();
                 m["flags"] = e["flags"].clone();
-                if let Some(target) = self.dir.lock().unwrap().target_of(&m) {
+                // Looked up first: a lock held through the blocks below would be taken again in them.
+                let target = self.dir.lock().unwrap().target_of(&m);
+                if let Some(target) = &target {
                     self.typing_stopped(&target.remote(), m["sender_id"].as_u64().unwrap_or(0));
                 }
                 self.messages(&[m.clone()], false);
                 // Our own message: the conversation is read up to it.
-                if m["sender_id"].as_u64() == Some(self.me()) {
-                    if let Some(target) = self.dir.lock().unwrap().target_of(&m) {
-                        self.state.lock().unwrap().unread.remove(&target.remote());
-                        self.emit_read(&target.remote(), now());
-                    }
+                if let (Some(target), true) = (&target, m["sender_id"].as_u64() == Some(self.me())) {
+                    self.state.lock().unwrap().unread.remove(&target.remote());
+                    self.emit_read(&target.remote(), now());
                 }
             }
             "update_message" => self.updated(e).await,
@@ -876,7 +876,8 @@ impl ProtocolAdapter for ZulipAdapter {
     async fn load_older(&self, conversation: &ConversationId, limit: u32) -> Result<History> {
         let target = Self::target(conversation)?;
         let remote = target.remote();
-        let anchor = match self.inner.state.lock().unwrap().oldest.get(&remote).cloned() {
+        let paged = self.inner.state.lock().unwrap().oldest.get(&remote).cloned();
+        let anchor = match paged {
             Some(None) => return Ok(History { events: vec![], has_more: false }),
             Some(Some(id)) => id.to_string(),
             // Not paged yet: from the oldest message shown, or the newest.
@@ -1056,7 +1057,8 @@ impl ProtocolAdapter for ZulipAdapter {
     async fn space_rooms(&self, space: &str) -> Result<Vec<DirectoryRoom>> {
         let stream: u64 = space.strip_prefix('s').and_then(|s| s.parse().ok()).ok_or_else(|| err("not a Zulip channel"))?;
         let topics = self.inner.api.get(&format!("/users/me/{stream}/topics"), &[]).await?;
-        let state = self.inner.state.lock().unwrap();
+        // One lock at a time (the event task takes the directory, then the state).
+        let known = self.inner.state.lock().unwrap().known.clone();
         let dir = self.inner.dir.lock().unwrap();
         let description = dir.streams.get(&stream).map(|s| s.description.clone()).filter(|d| !d.is_empty());
         Ok(topics["topics"]
@@ -1067,7 +1069,7 @@ impl ProtocolAdapter for ZulipAdapter {
                 let topic = t["name"].as_str()?.to_owned();
                 let remote = Target::Topic { stream, topic: topic.clone() }.remote();
                 Some(DirectoryRoom {
-                    joined: state.known.contains(&remote).then(|| dir.id(&remote).key()),
+                    joined: known.contains(&remote).then(|| dir.id(&remote).key()),
                     name: if topic.is_empty() { convert::NO_TOPIC.to_owned() } else { topic },
                     topic: description.clone(),
                     alias: None,

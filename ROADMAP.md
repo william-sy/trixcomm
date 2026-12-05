@@ -683,6 +683,11 @@ check tried against chat.zulip.org).
 - [x] Custom emoji pictures (in messages, reactions and the pickers; for every protocol, Matrix's
       mxc reactions too), maths with KaTeX (as Matrix's data-mx-maths, so Element's maths shows
       too), Zulip polls as Trixcomm polls (voting, new polls) and todo lists as checklists
+- [x] Retested 2026-12-05 on test servers (Mattermost 12.2, Zulip 11.6 with Keycloak): every
+      addition above passes; single sign-on through Keycloak (OpenID Connect) signs in. Found and
+      fixed two freezes in the Zulip adapter (a lock taken twice after sending, and in scrolling up)
+      and a lock-order risk in both adapters. Check programs: `cargo run -p trix-zulip --example gaps`
+      (and `live`, `sso`), the same for trix-mattermost
 
 ## Mattermost
 First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the

@@ -852,10 +852,11 @@ impl ProtocolAdapter for MattermostAdapter {
     async fn profile(&self, user_id: &str) -> Result<Profile> {
         let u = self.inner.api.get(&format!("/users/{user_id}")).await?;
         let (id, user) = User::from_json(&u).ok_or_else(|| err("no such user"))?;
+        // One lock at a time (syncing takes the directory, then the state).
+        let dms: Vec<String> = self.inner.state.lock().unwrap().channels.values().filter(|c| c.dm_partner(self.inner.me()).as_deref() == Some(id.as_str())).map(|c| c.id.clone()).collect();
         let shared = {
-            let state = self.inner.state.lock().unwrap();
             let dir = self.inner.dir.lock().unwrap();
-            state.channels.values().filter(|c| c.dm_partner(self.inner.me()).as_deref() == Some(id.as_str())).map(|c| dir.id(&c.id).key()).collect()
+            dms.iter().map(|c| dir.id(c).key()).collect()
         };
         let name = user.display();
         self.inner.dir.lock().unwrap().users.insert(id.clone(), user);
@@ -904,7 +905,8 @@ impl ProtocolAdapter for MattermostAdapter {
     /// A team's open channels, joined or not (Browse in the team's menu).
     async fn space_rooms(&self, space: &str) -> Result<Vec<DirectoryRoom>> {
         let channels = self.inner.api.get(&format!("/teams/{space}/channels?per_page=200")).await?;
-        let state = self.inner.state.lock().unwrap();
+        // One lock at a time (syncing takes the directory, then the state).
+        let mine: HashSet<String> = self.inner.state.lock().unwrap().channels.keys().cloned().collect();
         let dir = self.inner.dir.lock().unwrap();
         let mut rooms: Vec<DirectoryRoom> = channels
             .as_array()
@@ -913,7 +915,7 @@ impl ProtocolAdapter for MattermostAdapter {
             .filter_map(|c| {
                 let id = c["id"].as_str()?.to_owned();
                 Some(DirectoryRoom {
-                    joined: state.channels.contains_key(&id).then(|| dir.id(&id).key()),
+                    joined: mine.contains(&id).then(|| dir.id(&id).key()),
                     name: c["display_name"].as_str().unwrap_or_default().to_owned(),
                     topic: c["purpose"].as_str().or(c["header"].as_str()).filter(|t| !t.is_empty()).map(ToOwned::to_owned),
                     alias: None,
