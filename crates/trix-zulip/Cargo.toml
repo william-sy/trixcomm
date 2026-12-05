@@ -1,0 +1,22 @@
+[package]
+name = "trix-zulip"
+description = "Zulip as a Trixcomm account: channels as teams with their topics as channels, direct messages"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+trix-core.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync", "macros", "time"] }
+rand = "0.9"
+log = "0.4"
+# The versions trix-talk and trix-mattermost use.
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "multipart", "rustls"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

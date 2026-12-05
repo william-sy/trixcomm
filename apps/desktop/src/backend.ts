@@ -175,6 +175,18 @@ export interface MattermostServer {
   sso: string[];
 }
 
+/** A Zulip organisation's server, before signing in. */
+export interface ZulipServer {
+  server: string;
+  name: string;
+  version: string | null;
+  password: boolean;
+  /** The login must be an email address (otherwise an LDAP username works too). */
+  emailLogin: boolean;
+  /** Single sign-on services it offers (not supported here yet). */
+  sso: string[];
+}
+
 /** How Trixcomm reaches a radio. */
 export type RadioLink = { kind: "serial"; port: string } | { kind: "tcp"; address: string } | { kind: "bluetooth"; name: string };
 
@@ -683,6 +695,10 @@ export const backend = {
   /** `mfa`: the 2FA code, once an error containing "mfa: " asked for it. */
   loginMattermost: (server: string, login: string, password: string, mfa: string | null) => invoke<AccountWire>("login_mattermost", { server, login, password, mfa }),
   loginMattermostToken: (server: string, token: string) => invoke<AccountWire>("login_mattermost_token", { server, token }),
+  /** Zulip: what the organisation's server is and how one signs in. */
+  zulipServer: (server: string) => invoke<ZulipServer>("zulip_server", { server }),
+  loginZulip: (server: string, username: string, password: string) => invoke<AccountWire>("login_zulip", { server, username, password }),
+  loginZulipKey: (server: string, email: string, key: string) => invoke<AccountWire>("login_zulip_key", { server, email, key }),
   /** Radios of this kind nearby over Bluetooth, by name (takes a few seconds). */
   meshBluetoothScan: (protocol: "mesh" | "meshcore") => invoke<string[]>("mesh_bluetooth_scan", { protocol }),
   /** Meshtastic: the way to a node and back. */

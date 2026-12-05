@@ -487,6 +487,26 @@ async fn login_mattermost_token(app: AppHandle, server: String, token: String) -
     finish_login(&app, result).await
 }
 
+/// Zulip: what an organisation's server is and how one signs in to it.
+#[tauri::command]
+async fn zulip_server(server: String) -> CmdResult<trix_zulip::ServerInfo> {
+    trix_zulip::server_info(&server).await.map_err(|e| e.to_string())
+}
+
+/// Zulip with an email (or LDAP username) and password.
+#[tauri::command]
+async fn login_zulip(app: AppHandle, server: String, username: String, password: String) -> CmdResult<Account> {
+    let result = trix_zulip::login_password(&server, &username, &password).await;
+    finish_login(&app, result).await
+}
+
+/// Zulip with an email and API key.
+#[tauri::command]
+async fn login_zulip_key(app: AppHandle, server: String, email: String, key: String) -> CmdResult<Account> {
+    let result = trix_zulip::login_key(&server, &email, &key).await;
+    finish_login(&app, result).await
+}
+
 /// Meshtastic: a radio over USB or on the network.
 #[tauri::command]
 async fn login_mesh(app: AppHandle, link: trix_mesh::Link) -> CmdResult<Account> {
@@ -1924,6 +1944,7 @@ async fn restore_all(app: AppHandle) {
                 trix_talk::PROTOCOL => trix_talk::TalkAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_ntfy::PROTOCOL => trix_ntfy::NtfyAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_mattermost::PROTOCOL => trix_mattermost::MattermostAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
+                trix_zulip::PROTOCOL => trix_zulip::ZulipAdapter::restore(account.clone(), &blob).map_err(|e| e.to_string())?,
                 trix_mesh::PROTOCOL => trix_mesh::MeshAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
                 trix_mesh::core::PROTOCOL => trix_mesh::core::MeshCoreAdapter::restore(account.clone(), &blob, &data_dir).map_err(|e| e.to_string())?,
                 _ => MatrixAdapter::restore(&data_dir, account.clone(), &blob).await.map_err(|e| e.to_string())?,
@@ -2082,6 +2103,9 @@ pub fn run() {
             mattermost_server,
             login_mattermost,
             login_mattermost_token,
+            zulip_server,
+            login_zulip,
+            login_zulip_key,
             mesh::meshcore_settings,
             mesh::meshcore_add_channel,
             mesh::meshcore_remove_channel,

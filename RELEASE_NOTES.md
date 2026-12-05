@@ -25,7 +25,10 @@
   or a personal access token; single sign-on isn't supported yet. Teams and their channels, direct
   and group messages, threads, reactions, files, editing and deleting, pins, typing, who's online,
   favourites and muting; live, and caught up after being offline.
-- **Zulip** on the Add account screen, greyed out for now: it's next.
+- **Zulip (early):** + Add account → Zulip. Sign in with your email and password or your API key;
+  single sign-on isn't supported yet. Each channel is a team with its recent topics as channels
+  (a new topic: New channel in its team), direct and group messages are chats. Reactions, files,
+  editing and deleting, typing, who's online, muting topics, what's read kept in step with Zulip.
 
 ## 1.9.3 (2026-12-04)
 

@@ -29,6 +29,7 @@ trix-matrix = { path = "../../../crates/trix-matrix" }
 trix-talk = { path = "../../../crates/trix-talk" }
 trix-ntfy = { path = "../../../crates/trix-ntfy" }
 trix-mattermost = { path = "../../../crates/trix-mattermost" }
+trix-zulip = { path = "../../../crates/trix-zulip" }
 trix-mesh = { path = "../../../crates/trix-mesh" }
 trix-search = { path = "../../../crates/trix-search" }
 rand = "0.9"

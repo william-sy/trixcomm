@@ -1935,5 +1935,13 @@
   "login.sso.openid": "OpenID Connect",
   "login.sso.saml": "SAML",
   "settings.protocol.mattermost": "Mattermost",
-  "settings.protocol.zulip": "Zulip"
+  "settings.protocol.zulip": "Zulip",
+  "login.introZulip": "Vul het adres van je Zulip-organisatie in. Elk kanaal wordt een team, met de recente onderwerpen als kanalen.",
+  "login.zulipPlaceholder": "jouw-org.zulipchat.com",
+  "login.email": "E-mail",
+  "login.zulipLogin": "E-mail of gebruikersnaam",
+  "login.zulipKey": "API-sleutel",
+  "login.zulipKeyHint": "In Zulip: Persoonlijke instellingen → Account en privacy → API-sleutel.",
+  "login.zulipUseKey": "Een API-sleutel gebruiken",
+  "login.zulipSso": "Deze organisatie kan ook inloggen met {services}. Dat kan Trixcomm nog niet: log je zo in, gebruik dan je API-sleutel."
 }

@@ -652,15 +652,22 @@ and taking the session from it (Mattermost: the `MMAUTHTOKEN` cookie; Zulip: fet
 with the session). Until then: password or token. No test servers on this machine (no Docker):
 live testing on a real server by the user.
 
-## Zulip (backlog)
-- [ ] Sign in (API key / password; server's auth methods), adapter in its own crate
-- [ ] Decided 2026-12-05 (option A): a Zulip channel ("stream") is a team, its topics are its
-      channels (as Zulip's own sidebar nests recent topics under channels; only recent topics,
-      more on asking); direct messages and group DMs as chats. No new thread kind in the core
-- [ ] Live events (event queue long poll), unread counts, read markers
-- [ ] Send / edit / delete, reactions, mentions, Markdown both ways
-- [ ] Files (upload + view), avatars, presence, typing
-- [ ] Notifications and mute per stream/topic; search via the server
+## Zulip
+First version built 2026-12-05 (crate `trix-zulip`), not yet tried with an account (the server
+check tried against chat.zulip.org).
+- [x] Sign in: email (or LDAP username) and password, or an API key; the server says which methods
+      it has. [ ] SSO in the browser (see Prep above)
+- [x] Decided 2026-12-05 (option A): a Zulip channel ("stream") is a team, its topics are its
+      channels (as Zulip's own sidebar nests recent topics under channels: the 20 most recent and
+      any with unread); a new topic is "New channel" in that team; direct messages and group DMs
+      as chats. No new thread kind in the core
+- [x] Live events (event queue long poll, registered again when dropped, catching up), unread
+      and read state both ways
+- [x] Send / edit / delete, reactions (the server's own emoji names), mentions, Markdown
+      (Zulip's raw Markdown shown with ours), messages moved to another topic
+- [x] Files (upload + view through short-lived links), avatars, presence, typing; muting topics
+- [ ] More topics than the recent ones on asking, search via the server, custom emoji pictures,
+      spoilers and maths
 
 ## Mattermost
 First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the

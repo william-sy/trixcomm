@@ -33,7 +33,8 @@ messages stay on your own servers.
 **Organisations**
 - Sign in to several Matrix and Nextcloud Talk accounts; switch with ⌘1–9, or see everything
   together under *All organizations* (⌘0)
-- Also as accounts: ntfy topics (notifications from your servers), and a Meshtastic or MeshCore
+- Also as accounts (early): Mattermost (teams, channels, threads) and Zulip (channels as teams,
+  their topics as channels); ntfy topics (notifications from your servers), and a Meshtastic or MeshCore
   radio over USB, Bluetooth or the network: its channels as rooms, direct messages as chats,
   history kept encrypted on your computer, the radio's channels, location and settings in
   Settings, asking nodes things, administering a node or a MeshCore repeater (early)
@@ -185,6 +186,8 @@ crates/
   trix-core/     the model shared by all protocols, the adapter interface, unread tracking
   trix-matrix/   Matrix (matrix-sdk, sliding sync, end-to-end encryption)
   trix-talk/     Nextcloud Talk (chat, calls, calendar over CalDAV)
+  trix-mattermost/ Mattermost (REST and its WebSocket)
+  trix-zulip/    Zulip (REST and its event queue)
   trix-ntfy/     ntfy topics
   trix-mesh/     LoRa mesh radios: Meshtastic and MeshCore
   trix-search/   the encrypted full-text index
@@ -194,7 +197,7 @@ apps/desktop/
 ```
 
 More in [ARCHITECTURE.md](ARCHITECTURE.md). What's done and what's next is in
-[ROADMAP.md](ROADMAP.md): Zulip and Mattermost are the next protocols.
+[ROADMAP.md](ROADMAP.md).
 
 ## Licence
 
