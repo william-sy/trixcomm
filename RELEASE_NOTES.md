@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.9.4 (2026-12-05)
 
 ### New
 - **Mesh radios over Bluetooth:** add a Meshtastic or MeshCore radio over Bluetooth, next to USB
@@ -13,23 +13,32 @@
 - **Ask a node:** on a node's profile, a traceroute (the way there and back, with signal per
   hop), its position and its battery (Meshtastic), or its status and sensor readings (MeshCore).
 - **Who may ask or administer your radio:** MeshCore: who may ask it for its battery, location
-  and sensors, and whether it adds radios as contacts by itself. Meshtastic: your radio's public
-  key, the keys of the radios that may administer it, and managed mode.
+  and sensors (nobody, the contacts you allow, all your contacts), and whether it adds radios as
+  contacts by itself; on a contact's profile, what that contact may ask for and whether it may
+  send your radio commands. Meshtastic: your radio's public key, the keys of the radios that may
+  administer it, and managed mode.
 - **Administer another Meshtastic node** over the mesh (Administer… on its profile, when it
   lists your radio's key as an admin key): its name, region, preset and hops, a fixed position,
   a restart. Encrypted for that node alone.
 - **MeshCore repeaters and room servers:** log in with their password (remembered if you like,
   and logged in again whenever the radio connects). A repeater then takes commands in a console
-  (its CLI); a room server sends its posts into its chat, under their authors' names.
-- **Mattermost (early):** + Add account → Mattermost. Sign in with your password (and 2FA code)
-  or a personal access token, or through GitLab, Google, Microsoft, OpenID or SAML (in a sign-in
-  window). Teams and their channels, direct
-  and group messages, threads, reactions, files, editing and deleting, pins, typing, who's online,
-  favourites and muting; live, and caught up after being offline.
+  (its CLI); a room server sends its posts into its chat, under their authors' names. Someone's
+  own radio takes commands too, when its owner allows yours to send them.
+- **Mattermost (early):** + Add account → Mattermost. Sign in with your password (and 2FA code),
+  a personal access token, or through GitLab, Google, Microsoft, OpenID or SAML (in a sign-in
+  window). Teams and their channels, direct and group messages, threads, reactions, files,
+  editing and deleting, pins, typing, who's online, favourites and muting; live, and caught up
+  after being offline.
 - **Zulip (early):** + Add account → Zulip. Sign in with your email and password, your API key,
-  or the organisation's Google, GitHub, SAML … sign-in (in a sign-in window). Each channel is a team with its recent topics as channels
-  (a new topic: New channel in its team), direct and group messages are chats. Reactions, files,
-  editing and deleting, typing, who's online, muting topics, what's read kept in step with Zulip.
+  or the organisation's Google, GitHub, SAML … sign-in (in a sign-in window). Each channel is a
+  team with its recent topics as channels (a new topic: New channel in its team), direct and
+  group messages are chats. Reactions, files, editing and deleting, typing, who's online, muting
+  topics, what's read kept in step with Zulip.
+
+### Changed
+- **Add account** lists the kinds of account as slim bars instead of big tiles.
+- **A radio's settings** (Settings → Accounts) are laid out like the other settings pages:
+  groups of rows, switches instead of checkboxes.
 
 ## 1.9.3 (2026-12-04)
 
