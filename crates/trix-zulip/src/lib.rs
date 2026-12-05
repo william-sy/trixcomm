@@ -297,7 +297,9 @@ impl Inner {
         // People, channels, muted topics.
         {
             let mut dir = self.dir.lock().unwrap();
-            for u in state["realm_users"].as_array().into_iter().flatten().chain(state["realm_non_active_users"].as_array().into_iter().flatten()) {
+            // Deactivated people, and the server's own bots (Welcome Bot, Notification Bot), too.
+            let lists = ["realm_users", "realm_non_active_users", "cross_realm_bots"];
+            for u in lists.iter().flat_map(|l| state[*l].as_array().into_iter().flatten()) {
                 if let Some((id, user)) = User::from_json(u) {
                     dir.users.insert(id, user);
                 }
