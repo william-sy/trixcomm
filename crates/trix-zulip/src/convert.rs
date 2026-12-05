@@ -267,7 +267,7 @@ impl Directory {
     }
 
     pub fn plain(&self, content: &str) -> String {
-        let mut text = mentions(content);
+        let mut text = mentions(&spoilers(content));
         text = self.replace_emoji(&text);
         text.replace("](/", &format!("]({}/", self.server))
     }
@@ -352,6 +352,54 @@ pub fn mentions(text: &str) -> String {
                 rest = &rest[body_start..];
             }
         }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Zulip's spoiler blocks ("```spoiler Title" … "```") as a quote headed "Spoiler: Title" (shown
+/// open; better than a code block).
+pub fn spoilers(text: &str) -> String {
+    if !text.contains("```spoiler") {
+        return text.to_owned();
+    }
+    let mut out = vec![];
+    let mut inside = false;
+    for line in text.lines() {
+        if let Some(title) = line.trim_start().strip_prefix("```spoiler") {
+            inside = true;
+            let title = title.trim();
+            out.push(if title.is_empty() { "> **Spoiler**".to_owned() } else { format!("> **Spoiler: {title}**") });
+        } else if inside && line.trim() == "```" {
+            inside = false;
+            out.push(String::new());
+        } else if inside {
+            out.push(format!("> {line}"));
+        } else {
+            out.push(line.to_owned());
+        }
+    }
+    out.join("\n").trim_end().to_owned()
+}
+
+/// The composer's mention links (`[Name](https://matrix.to/#/<id>)`) as Zulip's "@**Name|id**".
+pub fn rewrite_mentions(text: &str, name_of: impl Fn(u64) -> Option<String>) -> String {
+    const LINK: &str = "](https://matrix.to/#/";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('[') {
+        let Some(mid) = rest[start..].find(LINK) else { break };
+        let after = start + mid + LINK.len();
+        let Some(end) = rest[after..].find(')') else { break };
+        let id = rest[after..after + end].parse::<u64>().ok();
+        match id.and_then(|id| name_of(id).map(|n| (id, n))) {
+            Some((id, name)) => {
+                out.push_str(&rest[..start]);
+                out.push_str(&format!("@**{name}|{id}**"));
+            }
+            None => out.push_str(&rest[..after + end + 1]),
+        }
+        rest = &rest[after + end + 1..];
     }
     out.push_str(rest);
     out
@@ -517,6 +565,13 @@ mod tests {
         assert_eq!(ids, ["101", "101/0", "101/1"]);
         assert!(matches!(&ev[2], AdapterEvent::Message(m) if m.conversation.remote == "dm:9" && m.from_me && matches!(&m.body, MessageBody::File { kind: FileKind::Image, media, .. } if media == "upload:/user_uploads/2/ab/y/photo.png")));
         assert_eq!(mentions("@_**Anna** and @*backend* and a **bold** word"), "Anna and @backend and a **bold** word");
+    }
+
+    #[test]
+    fn spoilers_and_mentions_written_out() {
+        assert_eq!(spoilers("before\n```spoiler The end\nthey win\n```\nafter"), "before\n> **Spoiler: The end**\n> they win\n\nafter");
+        let d = dir();
+        assert_eq!(rewrite_mentions("hi [Anna](https://matrix.to/#/9)!", |id| d.users.get(&id).map(|u| u.name.clone())), "hi @**Anna|9**!");
     }
 
     #[test]

@@ -309,6 +309,42 @@ fn file_body(f: &Value, caption: Option<String>) -> MessageBody {
     }
 }
 
+/// Rewrites the composer's mention links (`[Name](https://matrix.to/#/<id>)`) with `name_for`;
+/// links it has no name for stay as they are.
+pub fn rewrite_mentions(text: &str, name_for: impl Fn(&str) -> Option<String>) -> String {
+    const LINK: &str = "](https://matrix.to/#/";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('[') {
+        let Some(mid) = rest[start..].find(LINK) else { break };
+        let after = start + mid + LINK.len();
+        let Some(end) = rest[after..].find(')') else { break };
+        match name_for(&rest[after..after + end]) {
+            Some(mention) => {
+                out.push_str(&rest[..start]);
+                out.push_str(&mention);
+            }
+            None => out.push_str(&rest[..after + end + 1]),
+        }
+        rest = &rest[after + end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A channel's URL name from its display name ("Release Plans!" → "release-plans"), with a few
+/// random characters so it doesn't clash with an existing one.
+pub fn slug(name: &str) -> String {
+    let mut slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    while slug.contains("--") {
+        slug = slug.replace("--", "-");
+    }
+    let slug = slug.trim_matches('-');
+    let base: String = slug.chars().take(50).collect();
+    let tail: String = (0..4).map(|_| char::from(b'a' + rand::random::<u8>() % 26)).collect();
+    if base.is_empty() { format!("channel-{tail}") } else { format!("{base}-{tail}") }
+}
+
 /// Mattermost's Markdown as HTML, only when there's formatting in it (plain text stays plain).
 /// HTML typed into a message is shown as text, as Mattermost does.
 pub fn markdown_html(text: &str) -> Option<String> {
@@ -412,6 +448,15 @@ mod tests {
             "metadata": { "files": [{ "id": "a", "name": "a.png", "mime_type": "image/png" }, { "id": "b", "name": "b.png", "mime_type": "image/png" }] } });
         let ids: Vec<String> = d.post(&two).iter().filter_map(|e| if let AdapterEvent::Message(m) = e { Some(m.id.0.clone()) } else { None }).collect();
         assert_eq!(ids, ["p4", "p4/0", "p4/1"]);
+    }
+
+    #[test]
+    fn mentions_and_slugs() {
+        let d = dir();
+        let text = rewrite_mentions(&format!("hi [Anna de Vries](https://matrix.to/#/{ANNA}) and [x](https://matrix.to/#/nobody)"), |id| d.users.get(id).map(|u| format!("@{}", u.username)));
+        assert_eq!(text, "hi @anna and [x](https://matrix.to/#/nobody)");
+        let s = slug("Release Plans 2027!");
+        assert!(s.starts_with("release-plans-2027-") && s.len() == "release-plans-2027-".len() + 4, "{s}");
     }
 
     #[test]

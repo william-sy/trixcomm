@@ -26,7 +26,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
-use trix_core::adapter::{AdapterError, History, Result};
+use trix_core::adapter::{AdapterError, CrawlPage, History, Result};
 use trix_core::*;
 
 pub use api::{server_info, ServerInfo, MFA};
@@ -224,6 +224,11 @@ impl Inner {
             let deleted = p["delete_at"].as_u64().unwrap_or(0) > 0;
             let before = self.state.lock().unwrap().seen.insert(id.to_owned(), if deleted { u64::MAX } else { edited });
             let dir = self.dir.lock().unwrap();
+            // History (scrolling up, the search index) wants whole messages, seen before or not.
+            if collect {
+                out.extend(dir.post(p));
+                continue;
+            }
             let events = match before {
                 None if deleted => vec![],
                 None => dir.post(p),
@@ -239,12 +244,8 @@ impl Inner {
                 }
             };
             drop(dir);
-            if collect {
-                out.extend(events);
-            } else {
-                for e in events {
-                    self.emit(e);
-                }
+            for e in events {
+                self.emit(e);
             }
         }
         out
@@ -619,6 +620,23 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// Mentions picked in the composer come as `[Name](https://matrix.to/#/<id>)`: Mattermost's
+    /// "@username" instead.
+    fn mentions(&self, text: &str) -> String {
+        let dir = self.dir.lock().unwrap();
+        convert::rewrite_mentions(text, |id| dir.users.get(id).map(|u| format!("@{}", u.username)))
+    }
+
+    /// The team a channel is in (for commands and new channels).
+    fn team_of(&self, channel: &str) -> Option<String> {
+        let state = self.state.lock().unwrap();
+        let team = state.channels.get(channel).map(|c| c.team_id.clone()).filter(|t| !t.is_empty());
+        // A direct message has no team: the first one we're in.
+        team.or_else(|| state.channels.values().map(|c| c.team_id.clone()).find(|t| !t.is_empty()))
+    }
+}
+
 fn presence(status: &str) -> Presence {
     match status {
         "online" => Presence::Available,
@@ -687,7 +705,8 @@ impl ProtocolAdapter for MattermostAdapter {
     }
 
     async fn send(&self, conversation: &ConversationId, message: Outgoing) -> Result<MessageId> {
-        let text = if message.emote { format!("*{}*", message.text) } else { message.text };
+        let text = self.inner.mentions(&message.text);
+        let text = if message.emote { format!("*{text}*") } else { text };
         let mut body = json!({ "channel_id": Self::channel(conversation), "message": text });
         if let Some(root) = &message.thread_root {
             body["root_id"] = json!(post_id(root));
@@ -696,7 +715,7 @@ impl ProtocolAdapter for MattermostAdapter {
     }
 
     async fn edit(&self, _conversation: &ConversationId, target: &MessageId, text: &str) -> Result<()> {
-        self.inner.api.put(&format!("/posts/{}/patch", post_id(target)), &json!({ "message": text })).await.map(drop)
+        self.inner.api.put(&format!("/posts/{}/patch", post_id(target)), &json!({ "message": self.inner.mentions(text) })).await.map(drop)
     }
 
     /// Deletes a post, or takes back a reaction (its id names the post, person and emoji).
@@ -851,6 +870,115 @@ impl ProtocolAdapter for MattermostAdapter {
 
     async fn leave(&self, conversation: &ConversationId) -> Result<()> {
         self.inner.api.delete(&format!("/channels/{}/members/{}", Self::channel(conversation), self.inner.me())).await.map(drop)
+    }
+
+    /// A slash command for the server ("/away", an integration's "/jira …"); its answer.
+    async fn command(&self, conversation: &ConversationId, name: &str, args: &str) -> Result<CommandOutput> {
+        let channel = Self::channel(conversation);
+        let mut body = json!({ "channel_id": channel, "command": format!("/{name} {args}").trim_end() });
+        if let Some(team) = self.inner.team_of(channel) {
+            body["team_id"] = json!(team);
+        }
+        let answer = self.inner.api.post("/commands/execute", &body).await?;
+        let text = answer["text"].as_str().or(answer["message"].as_str()).unwrap_or_default().to_owned();
+        Ok(CommandOutput { message: text, open: None, text: None })
+    }
+
+    /// A team's open channels, joined or not (Browse in the team's menu).
+    async fn space_rooms(&self, space: &str) -> Result<Vec<DirectoryRoom>> {
+        let channels = self.inner.api.get(&format!("/teams/{space}/channels?per_page=200")).await?;
+        let state = self.inner.state.lock().unwrap();
+        let dir = self.inner.dir.lock().unwrap();
+        let mut rooms: Vec<DirectoryRoom> = channels
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let id = c["id"].as_str()?.to_owned();
+                Some(DirectoryRoom {
+                    joined: state.channels.contains_key(&id).then(|| dir.id(&id).key()),
+                    name: c["display_name"].as_str().unwrap_or_default().to_owned(),
+                    topic: c["purpose"].as_str().or(c["header"].as_str()).filter(|t| !t.is_empty()).map(ToOwned::to_owned),
+                    alias: None,
+                    members: 0,
+                    avatar: None,
+                    is_space: false,
+                    join_rule: Some("public".into()),
+                    id,
+                })
+            })
+            .collect();
+        rooms.sort_by_key(|r| r.name.to_lowercase());
+        Ok(rooms)
+    }
+
+    async fn join_room(&self, address: &str, _via: Option<&str>) -> Result<CommandOutput> {
+        let me = self.inner.me().to_owned();
+        self.inner.api.post(&format!("/channels/{address}/members"), &json!({ "user_id": me })).await?;
+        self.inner.sync().await?;
+        let key = self.inner.dir.lock().unwrap().id(address).key();
+        Ok(CommandOutput { message: String::new(), open: Some(key), text: None })
+    }
+
+    /// A new channel in a team (open, or private when not public).
+    async fn create_room(&self, room: &NewRoom) -> Result<CommandOutput> {
+        let team = room.team.clone().ok_or_else(|| err("a new channel goes in a team: start it from the team's menu"))?;
+        let display = room.name.trim();
+        if display.is_empty() || display.chars().count() > 64 {
+            return Err(err("a channel's name is 1 to 64 characters"));
+        }
+        let slug = convert::slug(display);
+        let body = json!({ "team_id": team, "name": slug, "display_name": display, "purpose": room.topic.clone().unwrap_or_default(), "type": if room.public { "O" } else { "P" } });
+        let channel = self.inner.api.post("/channels", &body).await?;
+        let id = channel["id"].as_str().ok_or_else(|| err("the server made no channel"))?.to_owned();
+        for user in &room.invite {
+            let _ = self.inner.api.post(&format!("/channels/{id}/members"), &json!({ "user_id": user })).await;
+        }
+        self.inner.sync().await?;
+        let key = self.inner.dir.lock().unwrap().id(&id).key();
+        Ok(CommandOutput { message: String::new(), open: Some(key), text: None })
+    }
+
+    /// Older posts for the search index, page by page (doesn't touch what's on screen).
+    async fn crawl(&self, conversation: &ConversationId, from: Option<String>, limit: u32) -> Result<Option<CrawlPage>> {
+        let (posts, oldest) = self.inner.page(Self::channel(conversation), from.as_deref(), limit.clamp(1, 200)).await?;
+        self.inner.learn_users(&convert::people_in(&posts)).await;
+        let dir = self.inner.dir.lock().unwrap();
+        let events = posts.iter().flat_map(|p| dir.post(p)).collect();
+        Ok(Some(CrawlPage { events, next: oldest }))
+    }
+
+    /// The channel's threads: those you follow (Mattermost's "collapsed reply threads"), newest
+    /// first; without that feature on the server, the threads among the posts loaded here.
+    async fn threads(&self, conversation: &ConversationId, mine: bool) -> Result<Vec<ThreadInfo>> {
+        let channel = Self::channel(conversation).to_owned();
+        let me = self.inner.me().to_owned();
+        let team = self.inner.team_of(&channel).unwrap_or_default();
+        let followed = self.inner.api.get(&format!("/users/{me}/teams/{team}/threads?per_page=100&extended=false")).await.ok();
+        let list: Vec<Value> = followed.as_ref().and_then(|f| f["threads"].as_array()).cloned().unwrap_or_default();
+        let dir = self.inner.dir.lock().unwrap();
+        let mut threads: Vec<ThreadInfo> = list
+            .iter()
+            .filter(|t| t["post"]["channel_id"].as_str() == Some(channel.as_str()))
+            .filter_map(|t| {
+                let post = &t["post"];
+                let author = post["user_id"].as_str().unwrap_or_default();
+                Some(ThreadInfo {
+                    root: post["id"].as_str()?.to_owned(),
+                    sender_name: dir.name_of(author),
+                    sender_avatar: Some(format!("user:{author}")),
+                    preview: post["message"].as_str().unwrap_or_default().chars().take(140).collect(),
+                    sent_at: post["create_at"].as_u64().unwrap_or(0),
+                    replies: t["reply_count"].as_u64().unwrap_or(0) as u32,
+                    latest_name: None,
+                    latest_at: t["last_reply_at"].as_u64(),
+                    mine: author == me || t["participants"].as_array().is_some_and(|p| p.iter().any(|x| x["id"].as_str() == Some(me.as_str()) || x.as_str() == Some(me.as_str()))),
+                })
+            })
+            .filter(|t| !mine || t.mine)
+            .collect();
+        threads.sort_by_key(|t| std::cmp::Reverse(t.latest_at.unwrap_or(t.sent_at)));
+        Ok(threads)
     }
 
     async fn set_typing(&self, conversation: &ConversationId, typing: bool) -> Result<()> {

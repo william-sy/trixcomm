@@ -93,10 +93,15 @@ const commands: Record<string, { usage: string; help: Key; run: (args: string) =
   },
 };
 
-export function runCommand(input: string): CommandResult {
+/** `unknown`: what a command Trixcomm doesn't know becomes. "text": sent as it was typed (Zulip
+ * makes widgets of "/poll" and "/todo"); "remote": run by the server (Mattermost's own and its
+ * integrations' commands); otherwise it's refused. */
+export function runCommand(input: string, unknown?: "text" | "remote"): CommandResult {
   if (!input.startsWith("/") || input.startsWith("//")) return { kind: "send", text: input.replace(/^\/\//, "/") };
   const [, name = "", args = ""] = input.match(/^\/(\S+)\s*([\s\S]*)$/) ?? [];
   const command = commands[name.toLowerCase()];
+  if (!command && unknown === "text") return { kind: "send", text: input };
+  if (!command && unknown === "remote") return { kind: "remote", name, args: args.trim() };
   if (!command) return { kind: "info", message: t("cmd.unknown", { name }) };
   return command.run(args.trim());
 }

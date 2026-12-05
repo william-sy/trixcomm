@@ -614,7 +614,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             <progress max={upload.total} value={upload.sent} />
           </div>
         )}
-        <Composer key={`${conv.id}:${seed?.n ?? 0}`} initial={seed?.text ?? conv.draft} onDraft={(text) => keepDraft(conv.id, text) && dispatch({ type: "draft", id: conv.id, text })} onEditLast={() => editLast(mainList)} replyTo={replyTo} placeholder={posts ? t("chatView.newPost") : undefined} onCancelReply={() => setReplyTo(null)} onTyping={(t) => isLive && currentSettings().shareTyping && backend.setTyping(conv.id, t).catch(() => {})}
+        <Composer unknownCommands={org.protocol === "zulip" ? "text" : org.protocol === "mattermost" ? "remote" : undefined} key={`${conv.id}:${seed?.n ?? 0}`} initial={seed?.text ?? conv.draft} onDraft={(text) => keepDraft(conv.id, text) && dispatch({ type: "draft", id: conv.id, text })} onEditLast={() => editLast(mainList)} replyTo={replyTo} placeholder={posts ? t("chatView.newPost") : undefined} onCancelReply={() => setReplyTo(null)} onTyping={(t) => isLive && currentSettings().shareTyping && backend.setTyping(conv.id, t).catch(() => {})}
           onPoll={isLive && !conv.invitedBy && (org.protocol === "matrix" || org.protocol === "talk") ? () => setPollDialog(true) : undefined}
           onCommand={(name, args) => {
             if (name === "jumptodate") return void jumpToDate(args);
@@ -655,7 +655,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
               <MessageItem key={m.id} m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={i > 0 && all[i - 1]!.sender === m.sender} media={mediaUi.actions} {...localActions(m)} tick={tickOf(m)} />
             ))}
           </div>
-          <Composer key={threadId} initial={draftOf(draftKey(conv.id, threadId))} onDraft={(text) => keepDraft(draftKey(conv.id, threadId), text)} onEditLast={() => editLast(replies.get(threadId) ?? [])} placeholder={t("composer.threadPlaceholder")} onSend={(m) => send({ ...m, threadRoot: threadId })} onNotice={onNotice} getMembers={getMembers} chats={chatLinks}
+          <Composer unknownCommands={org.protocol === "zulip" ? "text" : org.protocol === "mattermost" ? "remote" : undefined} key={threadId} initial={draftOf(draftKey(conv.id, threadId))} onDraft={(text) => keepDraft(draftKey(conv.id, threadId), text)} onEditLast={() => editLast(replies.get(threadId) ?? [])} placeholder={t("composer.threadPlaceholder")} onSend={(m) => send({ ...m, threadRoot: threadId })} onNotice={onNotice} getMembers={getMembers} chats={chatLinks}
             attachments={threadAttachments(threadId)} onPickFiles={() => onPickFiles(threadId)} onAddFiles={(files) => onAddFiles(files, threadId)} onRemoveAttachment={(id) => onRemoveAttachment(id, threadId)} />
         </aside>
       )}

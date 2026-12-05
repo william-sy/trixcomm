@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
 use tokio::task::JoinHandle;
-use trix_core::adapter::{AdapterError, History, Result};
+use trix_core::adapter::{AdapterError, CrawlPage, History, Result};
 use trix_core::*;
 
 pub use api::{server_info, ServerInfo, Sso};
@@ -686,6 +686,12 @@ impl Inner {
         }
     }
 
+    /// Mentions picked in the composer as Zulip writes them.
+    fn mentions(&self, text: &str) -> String {
+        let dir = self.dir.lock().unwrap();
+        convert::rewrite_mentions(text, |id| dir.users.get(&id).map(|u| u.name.clone()))
+    }
+
     fn typing_pending(&self) -> bool {
         self.state.lock().unwrap().typing.values().any(|l| !l.is_empty())
     }
@@ -781,7 +787,8 @@ impl ProtocolAdapter for ZulipAdapter {
     }
 
     async fn send(&self, conversation: &ConversationId, message: Outgoing) -> Result<MessageId> {
-        let text = if message.emote { format!("/me {}", message.text) } else { message.text };
+        let text = self.inner.mentions(&message.text);
+        let text = if message.emote { format!("/me {text}") } else { text };
         let form: Vec<(&str, String)> = match Self::target(conversation)? {
             Target::Topic { stream, topic } => vec![("type", "stream".into()), ("to", stream.to_string()), ("topic", topic), ("content", text)],
             Target::Direct(ids) => vec![("type", "private".into()), ("to", json!(ids).to_string()), ("content", text)],
@@ -792,7 +799,7 @@ impl ProtocolAdapter for ZulipAdapter {
     }
 
     async fn edit(&self, _conversation: &ConversationId, target: &MessageId, text: &str) -> Result<()> {
-        self.inner.api.form(Method::PATCH, &format!("/messages/{}", message_id(target)?), &[("content", text.to_owned())]).await.map(drop)
+        self.inner.api.form(Method::PATCH, &format!("/messages/{}", message_id(target)?), &[("content", self.inner.mentions(text))]).await.map(drop)
     }
 
     /// Deletes a message, or takes back a reaction (its id: message, person, emoji code).
@@ -952,6 +959,60 @@ impl ProtocolAdapter for ZulipAdapter {
         self.inner.show(&target);
         let key = self.inner.dir.lock().unwrap().id(&target.remote()).key();
         Ok(CommandOutput { message: String::new(), open: Some(key), text: None })
+    }
+
+    /// All of a channel's topics, shown or not (Browse in the team's menu), the most recent first.
+    async fn space_rooms(&self, space: &str) -> Result<Vec<DirectoryRoom>> {
+        let stream: u64 = space.strip_prefix('s').and_then(|s| s.parse().ok()).ok_or_else(|| err("not a Zulip channel"))?;
+        let topics = self.inner.api.get(&format!("/users/me/{stream}/topics"), &[]).await?;
+        let state = self.inner.state.lock().unwrap();
+        let dir = self.inner.dir.lock().unwrap();
+        let description = dir.streams.get(&stream).map(|s| s.description.clone()).filter(|d| !d.is_empty());
+        Ok(topics["topics"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| {
+                let topic = t["name"].as_str()?.to_owned();
+                let remote = Target::Topic { stream, topic: topic.clone() }.remote();
+                Some(DirectoryRoom {
+                    joined: state.known.contains(&remote).then(|| dir.id(&remote).key()),
+                    name: if topic.is_empty() { convert::NO_TOPIC.to_owned() } else { topic },
+                    topic: description.clone(),
+                    alias: None,
+                    members: 0,
+                    avatar: None,
+                    is_space: false,
+                    join_rule: Some("public".into()),
+                    id: remote,
+                })
+            })
+            .collect())
+    }
+
+    /// Shows a topic (from Browse): its messages load as it opens.
+    async fn join_room(&self, address: &str, _via: Option<&str>) -> Result<CommandOutput> {
+        let target = Target::of(address).ok_or_else(|| err("not a Zulip topic"))?;
+        self.inner.show(&target);
+        let remote = target.remote();
+        let page = self.inner.fetch("newest", 30, 0, &narrow(&target)).await?;
+        let messages = page["messages"].as_array().cloned().unwrap_or_default();
+        self.inner.messages(&messages, false);
+        self.inner.emit_read(&remote, now());
+        let key = self.inner.dir.lock().unwrap().id(&remote).key();
+        Ok(CommandOutput { message: String::new(), open: Some(key), text: None })
+    }
+
+    /// Older messages for the search index, page by page (doesn't touch what's on screen).
+    async fn crawl(&self, conversation: &ConversationId, from: Option<String>, limit: u32) -> Result<Option<CrawlPage>> {
+        let target = Self::target(conversation)?;
+        let anchor = from.unwrap_or_else(|| "newest".into());
+        let page = self.inner.fetch(&anchor, limit.clamp(1, 1000), 0, &narrow(&target)).await?;
+        let messages = page["messages"].as_array().cloned().unwrap_or_default();
+        let next = (!page["found_oldest"].as_bool().unwrap_or(true)).then(|| messages.first().and_then(|m| m["id"].as_u64()).map(|i| i.to_string())).flatten();
+        let dir = self.inner.dir.lock().unwrap();
+        let events = messages.iter().flat_map(|m| dir.message(m)).collect();
+        Ok(Some(CrawlPage { events, next }))
     }
 
     async fn set_typing(&self, conversation: &ConversationId, typing: bool) -> Result<()> {

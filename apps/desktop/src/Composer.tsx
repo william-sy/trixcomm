@@ -64,6 +64,8 @@ interface Props {
   onNotice: (message: string) => void;
   onTyping?: (typing: boolean) => void;
   onCommand?: (name: string, args: string) => void;
+  /** What a slash command Trixcomm doesn't know becomes (see `runCommand`). */
+  unknownCommands?: "text" | "remote";
   getMembers?: () => Promise<Member[]>;
   /** Chats "#" can link to (after two letters; Tab picks), and what a picked one is sent as. */
   chats?: { list: Conversation[]; link: (chat: Conversation) => Promise<string | null> };
@@ -257,7 +259,7 @@ export function Composer(p: Props) {
     const raw = text.trim();
     if (!canSend) return;
     // With files staged, the text is their caption, never a command.
-    const result = attachments.length ? { kind: "send" as const, text: raw, emote: false } : runCommand(raw);
+    const result = attachments.length ? { kind: "send" as const, text: raw, emote: false } : runCommand(raw, p.unknownCommands);
     if (result.kind === "info") return onNotice(result.message);
     if (result.kind === "help") {
       setText("");

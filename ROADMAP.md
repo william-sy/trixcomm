@@ -1,5 +1,13 @@
 # Roadmap
 
+## Decisions (2026-12-05)
+- Potentials next: mini games (22) and mobile (26). Matrix calls and widgets need a newer Matrix
+  server (one could be spun up for testing, as the Mattermost/Zulip ones were).
+- macOS notifications go together with signing (Developer ID, notarisation).
+- Teams and Chat list filling in after start: fine as it is (the alternative is holding the app
+  until everything is in).
+- Mattermost/Zulip gaps: do them. Mesh map: waits (novel, but plenty of websites do it).
+
 ## Decisions (2026-11-17)
 - Done: full-history search and the Shared tab
 - Search index: encrypted on disk, key in the OS keychain (it holds decrypted messages)
@@ -257,7 +265,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        LoRa, position, restart; PKI + session key). MeshCore repeaters and room servers: login
        (remembered, again at connecting), a repeater's CLI as a console, room posts under their
        authors. Zulip and Mattermost tiles shown, disabled
-25. [ ] XL each. Zulip and Mattermost (own lists below)
+25. [x] XL each. Zulip and Mattermost: first versions in 1.9.4 (own lists below; gaps there)
 26. [ ] XL. Mobile (Tauri mobile or UniFFI)
 
 Dropped 2026-11-22 (not needed for now; back on the list if someone asks): export a chat,
@@ -667,8 +675,13 @@ check tried against chat.zulip.org).
 - [x] Send / edit / delete, reactions (the server's own emoji names), mentions, Markdown
       (Zulip's raw Markdown shown with ours), messages moved to another topic
 - [x] Files (upload + view through short-lived links), avatars, presence, typing; muting topics
-- [ ] More topics than the recent ones on asking, search via the server, custom emoji pictures,
-      spoilers and maths
+- [x] Gaps (2026-12-05): all of a channel's topics in Browse (team menu), a topic joined from
+      there; history crawled into the local search index; mentions picked in the composer sent as
+      "@**Name|id**"; slash commands Trixcomm doesn't know sent as text (Zulip's /poll, /todo);
+      spoilers shown as a quote. Tried live 2026-12-05 on a test Zulip 11.6 (sign-in, channels and
+      topics, messages, sending and receiving over the event queue)
+- [ ] Custom emoji pictures (reactions show keys as text for every protocol: a UI change first),
+      maths (KaTeX), Zulip polls and todo lists as widgets here
 
 ## Mattermost
 First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the
@@ -679,8 +692,13 @@ server check and the live connection's TLS tried against community.mattermost.co
 - [x] Live events (WebSocket), catching up after a gap; how far each channel was read, synced
 - [x] Send / edit / delete, reactions (names ↔ emoji), threads (replies), mentions, Markdown, pins
 - [x] Files (upload + view, thumbnails), avatars, presence/status, typing
-- [x] Notifications and mute per channel. [ ] Search via the server, collapsed threads' list,
-      making channels, custom emoji pictures, slash commands
+- [x] Notifications and mute per channel
+- [x] Gaps (2026-12-05): channels to join in Browse (team menu), new channels (New channel in a
+      team), the threads list (followed threads, "collapsed reply threads"), slash commands run
+      by the server (Mattermost's and integrations'), mentions picked in the composer sent as
+      "@username", history crawled into the local search index. Tried live 2026-12-05 on a test
+      Mattermost 12.2 (sign-in, teams, channels, DMs, sending, receiving over the WebSocket)
+- [ ] Custom emoji pictures (as for Zulip), single sign-on tried live
 
 ## Slash commands (parity with Element)
 Reference: `Reference+pictures/commands`.
