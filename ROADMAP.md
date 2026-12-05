@@ -1,8 +1,9 @@
 # Roadmap
 
 ## Decisions (2026-12-05)
-- Potential next: mobile (26); mini games (22) dropped the same day (a chat app stays a chat
-  app). Matrix calls and widgets need a newer Matrix
+- After 1.9.5: focus on getting the desktop app used. Mobile (26) waits for demand (a 1–2 day
+  emulator/simulator spike first when it comes; push notifications are the hard part, not the
+  UI). Mini games (22) dropped (a chat app stays a chat app). Matrix calls and widgets need a newer Matrix
   server (one could be spun up for testing, as the Mattermost/Zulip ones were).
 - macOS notifications go together with signing (Developer ID, notarisation).
 - Teams and Chat list filling in after start: fine as it is (the alternative is holding the app
