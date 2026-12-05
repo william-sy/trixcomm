@@ -1,5 +1,28 @@
 # Release notes
 
+## Unreleased
+
+### New
+- **Mesh radios over Bluetooth:** add a Meshtastic or MeshCore radio over Bluetooth, next to USB
+  and the network (+ Add account → the radio → Bluetooth: radios nearby are listed). macOS and
+  Linux; on Windows it's there but marked experimental (not tried yet). A radio that was renamed
+  is found again by itself.
+- **Where your radio is:** set its location by typing coordinates or pasting a map link
+  (Settings → Accounts → the radio). Meshtastic: a fixed position; MeshCore: the location it
+  announces, and whether it shares it.
+- **Ask a node:** on a node's profile, a traceroute (the way there and back, with signal per
+  hop), its position and its battery (Meshtastic), or its status and sensor readings (MeshCore).
+- **Who may ask or administer your radio:** MeshCore: who may ask it for its battery, location
+  and sensors, and whether it adds radios as contacts by itself. Meshtastic: your radio's public
+  key, the keys of the radios that may administer it, and managed mode.
+- **Administer another Meshtastic node** over the mesh (Administer… on its profile, when it
+  lists your radio's key as an admin key): its name, region, preset and hops, a fixed position,
+  a restart. Encrypted for that node alone.
+- **MeshCore repeaters and room servers:** log in with their password (remembered if you like,
+  and logged in again whenever the radio connects). A repeater then takes commands in a console
+  (its CLI); a room server sends its posts into its chat, under their authors' names.
+- **Zulip and Mattermost** on the Add account screen, greyed out for now: they're next.
+
 ## 1.9.3 (2026-12-04)
 
 ### New

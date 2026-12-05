@@ -42,8 +42,8 @@ pub fn outcome(to: Target, from: u32, code: i32) -> Option<Outcome> {
     }
 }
 
-/// Why the mesh couldn't deliver a message, in words.
-fn reason(code: i32, broadcast: bool) -> &'static str {
+/// Why the mesh couldn't deliver a message (or a request, or an admin change), in words.
+pub(crate) fn reason(code: i32, broadcast: bool) -> &'static str {
     use protobufs::routing::Error as E;
     match E::try_from(code) {
         Ok(E::MaxRetransmit) if broadcast => "no other node passed it on",
@@ -53,6 +53,9 @@ fn reason(code: i32, broadcast: bool) -> &'static str {
         Ok(E::NoChannel) => "that node doesn't have this channel",
         Ok(E::TooLarge) => "too long for the mesh",
         Ok(E::PkiFailed | E::PkiUnknownPubkey) => "couldn't encrypt it for that node (its key is unknown)",
+        Ok(E::NotAuthorized | E::AdminPublicKeyUnauthorized) => "that node doesn't accept your radio as its admin (add your radio's key to its admin keys)",
+        Ok(E::AdminBadSessionKey) => "the admin session ran out; try again",
+        Ok(E::RateLimitExceeded) => "that node is asked too often; wait a minute",
         Ok(E::DutyCycleLimit) => "the radio may not send more right now (duty cycle limit)",
         _ => "the mesh couldn't deliver it",
     }

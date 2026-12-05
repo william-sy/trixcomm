@@ -56,6 +56,18 @@ pub struct Node {
     pub snr: f32,
     pub battery: Option<u32>,
     pub hops_away: Option<u32>,
+    /// Where it last said it is (degrees).
+    pub position: Option<(f64, f64)>,
+    /// Its public key (firmware 2.5+): what an admin key is, and what direct messages use.
+    pub public_key: Vec<u8>,
+}
+
+/// A position's coordinates in degrees; None when it has none (0, 0 is "unknown" too).
+pub fn coords(p: &protobufs::Position) -> Option<(f64, f64)> {
+    match (p.latitude_i, p.longitude_i) {
+        (Some(lat), Some(lon)) if lat != 0 || lon != 0 => Some((lat as f64 / 1e7, lon as f64 / 1e7)),
+        _ => None,
+    }
 }
 
 impl Node {
@@ -82,6 +94,10 @@ pub struct Mesh {
     /// The radio's LoRa settings and its channels' full settings, for Settings → Accounts.
     pub lora: Option<protobufs::config::LoRaConfig>,
     pub settings: BTreeMap<u32, protobufs::ChannelSettings>,
+    /// Who may administer the radio, and its keys (the private one is only ever sent back).
+    pub security: Option<protobufs::config::SecurityConfig>,
+    /// Whether the radio's position is fixed (set by hand) rather than from GPS.
+    pub position_config: Option<protobufs::config::PositionConfig>,
     /// Nodes we have a 1:1 chat with (shown since a message went either way).
     chats: HashSet<u32>,
     /// (from, packet id) seen: the radio can pass a packet on twice.
@@ -91,7 +107,7 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn new(account: AccountId, me: u32) -> Self {
-        Self { account, me, nodes: HashMap::new(), channels: BTreeMap::new(), preset: None, lora: None, settings: BTreeMap::new(), chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
+        Self { account, me, nodes: HashMap::new(), channels: BTreeMap::new(), preset: None, lora: None, settings: BTreeMap::new(), security: None, position_config: None, chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
     }
 
     fn id(&self, remote: String) -> ConversationId {
@@ -182,6 +198,14 @@ impl Mesh {
                     _ => vec![],
                 }
             }
+            Some(from_radio::PayloadVariant::Config(protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Security(security)) })) => {
+                self.security = Some(security);
+                vec![]
+            }
+            Some(from_radio::PayloadVariant::Config(protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Position(position)) })) => {
+                self.position_config = Some(position);
+                vec![]
+            }
             Some(from_radio::PayloadVariant::ConfigCompleteId(_)) => vec![AdapterEvent::Connected],
             Some(from_radio::PayloadVariant::Packet(packet)) => self.packet(packet, now),
             _ => vec![],
@@ -194,6 +218,12 @@ impl Mesh {
         if let Some(user) = &info.user {
             node.long_name = user.long_name.clone();
             node.short_name = user.short_name.clone();
+            if !user.public_key.is_empty() {
+                node.public_key = user.public_key.clone();
+            }
+        }
+        if let Some(position) = info.position.as_ref().and_then(coords) {
+            node.position = Some(position);
         }
         node.last_heard = node.last_heard.max(info.last_heard);
         node.snr = info.snr;
@@ -247,10 +277,19 @@ impl Mesh {
                     let node = self.nodes.entry(packet.from).or_default();
                     node.long_name = user.long_name;
                     node.short_name = user.short_name;
+                    if !user.public_key.is_empty() {
+                        node.public_key = user.public_key;
+                    }
                     self.renamed(packet.from, before)
                 }
                 Err(_) => vec![],
             },
+            Ok(PortNum::PositionApp) => {
+                if let Some(position) = protobufs::Position::decode(data.payload.as_slice()).ok().as_ref().and_then(coords) {
+                    self.nodes.entry(packet.from).or_default().position = Some(position);
+                }
+                vec![]
+            }
             Ok(PortNum::TelemetryApp) => {
                 if let Ok(protobufs::Telemetry { variant: Some(protobufs::telemetry::Variant::DeviceMetrics(m)), .. }) = protobufs::Telemetry::decode(data.payload.as_slice()) {
                     if let (Some(battery), Some(node)) = (m.battery_level, self.nodes.get_mut(&packet.from)) {
@@ -372,6 +411,8 @@ impl Mesh {
                 battery: n.battery.filter(|b| *b > 0),
                 snr: (n.snr != 0.0).then_some(n.snr),
                 hops_away: n.hops_away,
+                latitude: n.position.map(|p| p.0),
+                longitude: n.position.map(|p| p.1),
             }),
         }
     }

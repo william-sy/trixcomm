@@ -34,8 +34,9 @@ messages stay on your own servers.
 - Sign in to several Matrix and Nextcloud Talk accounts; switch with ⌘1–9, or see everything
   together under *All organizations* (⌘0)
 - Also as accounts: ntfy topics (notifications from your servers), and a Meshtastic or MeshCore
-  radio over USB or the network: its channels as rooms, direct messages as chats, history kept
-  encrypted on your computer, the radio's channels and settings in Settings (early)
+  radio over USB, Bluetooth or the network: its channels as rooms, direct messages as chats,
+  history kept encrypted on your computer, the radio's channels, location and settings in
+  Settings, asking nodes things, administering a node or a MeshCore repeater (early)
 - Teams view: Matrix spaces as teams with their channels
 
 <img src="images/multi%20org.png" width="340" alt="Switching between organisations"> <img src="images/Add%20new%20account.png" width="380" alt="Adding a Matrix or Nextcloud Talk account">

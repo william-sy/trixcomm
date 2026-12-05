@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use meshcore_rs::events::{ChannelMessage, Contact, ContactMessage};
+use meshcore_rs::events::{ChannelMessage, Contact, ContactMessage, SelfInfo};
 use trix_core::*;
 
 use crate::history::Record;
@@ -62,7 +62,19 @@ pub struct Peer {
     pub last_advert: u32,
     /// Hops to it; -1: not known yet (messages flood).
     pub path_len: i8,
+    /// Where its advert said it is (degrees), when it shares that.
+    pub position: Option<(f64, f64)>,
 }
+
+/// Microdegrees (as MeshCore sends them) to degrees; None for 0, 0 (not shared).
+pub fn degrees(lat: i32, lon: i32) -> Option<(f64, f64)> {
+    (lat != 0 || lon != 0).then(|| (lat as f64 / 1e6, lon as f64 / 1e6))
+}
+
+/// A room server's post (signed): it carries the first 4 bytes of its author's key.
+pub const TXT_SIGNED: u8 = 2;
+/// A command to a repeater or room server, or its reply.
+pub const TXT_CLI: u8 = 1;
 
 pub struct Core {
     account: AccountId,
@@ -72,6 +84,8 @@ pub struct Core {
     pub peers: HashMap<String, Peer>,
     /// Channel slot → name and secret, as on the radio.
     pub channels: BTreeMap<u8, (String, [u8; 16])>,
+    /// What the radio said about itself at connecting (its location, who may ask it things).
+    pub info: Option<SelfInfo>,
     chats: HashSet<String>,
     seen: HashSet<String>,
     pos: u64,
@@ -79,7 +93,7 @@ pub struct Core {
 
 impl Core {
     pub fn new(account: AccountId, me: String, name: String) -> Self {
-        Self { account, me, name, peers: HashMap::new(), channels: BTreeMap::new(), chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
+        Self { account, me, name, peers: HashMap::new(), channels: BTreeMap::new(), info: None, chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
     }
 
     fn id(&self, remote: String) -> ConversationId {
@@ -141,7 +155,7 @@ impl Core {
         for c in contacts {
             let prefix = hex(&c.public_key[..6]);
             let before = self.name_of(&prefix);
-            self.peers.insert(prefix.clone(), Peer { name: c.adv_name.clone(), public_key: c.public_key, kind: c.contact_type, last_advert: c.last_advert, path_len: c.path_len });
+            self.peers.insert(prefix.clone(), Peer { name: c.adv_name.clone(), public_key: c.public_key, kind: c.contact_type, last_advert: c.last_advert, path_len: c.path_len, position: degrees(c.adv_lat, c.adv_lon) });
             if self.chats.contains(&prefix) && self.name_of(&prefix) != before {
                 events.push(AdapterEvent::ConversationUpserted(self.chat(&prefix)));
             }
@@ -201,8 +215,20 @@ impl Core {
         if let Some(chat) = self.open_chat(&prefix) {
             events.push(AdapterEvent::ConversationUpserted(chat));
         }
-        let name = self.name_of(&prefix);
-        events.push(self.message(Target::Contact(prefix.clone()).remote(), id, format!("@{prefix}"), name, Self::when(m.sender_timestamp, now), m.text.clone(), false));
+        // A room server's post: from its author (a contact we know, or the start of their key).
+        let (sender, name) = match m.signature.filter(|_| m.txt_type == TXT_SIGNED) {
+            Some(author) => {
+                let author = hex(&author);
+                match self.peers.keys().find(|k| k.starts_with(&author)).cloned() {
+                    Some(k) => (format!("@{k}"), self.name_of(&k)),
+                    None if author == self.me[..8] => (format!("@{}", self.me), self.name.clone()),
+                    None => (format!("~{author}"), author),
+                }
+            }
+            None => (format!("@{prefix}"), self.name_of(&prefix)),
+        };
+        let from_me = sender == format!("@{}", self.me);
+        events.push(self.message(Target::Contact(prefix.clone()).remote(), id, sender, name, Self::when(m.sender_timestamp, now), m.text.clone(), from_me));
         events
     }
 
@@ -284,6 +310,8 @@ impl Core {
                 battery: None,
                 snr: None,
                 hops_away: (p.path_len >= 0).then_some(p.path_len as u32),
+                latitude: p.position.map(|l| l.0),
+                longitude: p.position.map(|l| l.1),
             }),
         }
     }
@@ -345,6 +373,19 @@ mod tests {
         assert_eq!((msg.sender_name.as_str(), msg.sender.as_str(), msg.body.plain_text().as_str(), msg.conversation.remote.as_str()), ("Anna", "@a1b2c3d4e5f6", "hello mesh", "c0"));
         let stranger = ChannelMessage { text: "Bob: hi".into(), sender_timestamp: 1_800_000_001, ..m };
         assert!(matches!(&c.channel_msg(&stranger, 0)[..], [AdapterEvent::Message(msg)] if msg.sender == "~Bob"));
+    }
+
+    #[test]
+    fn a_room_servers_post_is_from_its_author() {
+        let mut c = core();
+        let room = [0x99, 0x88, 0x77, 0x66, 0x55, 0x44];
+        let post = ContactMessage { sender_prefix: room, path_len: 1, txt_type: TXT_SIGNED, sender_timestamp: 1_800_000_000, text: "meeting at 8".into(), snr: None, signature: Some([0xa1, 0xb2, 0xc3, 0xd4]) };
+        let ev = c.contact_msg(&post, 1_800_000_000_000);
+        let AdapterEvent::Message(m) = &ev[1] else { panic!("{ev:?}") };
+        assert_eq!((m.conversation.remote.as_str(), m.sender.as_str(), m.sender_name.as_str()), ("@998877665544", "@a1b2c3d4e5f6", "Anna"));
+        // Our own post, sent back by the room: ours.
+        let mine = ContactMessage { signature: Some([1, 2, 3, 4]), sender_timestamp: 1_800_000_001, ..post };
+        assert!(matches!(&c.contact_msg(&mine, 0)[..], [AdapterEvent::Message(m)] if m.from_me));
     }
 
     #[test]

@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Merged into the app's Info.plist. macOS refuses camera/microphone access
-     to apps without these descriptions (needed for calls). -->
+<!-- Merged into the app's Info.plist. macOS refuses camera, microphone and Bluetooth
+     access to apps without these descriptions (calls; mesh radios over Bluetooth). -->
 <plist version="1.0">
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>Trixcomm uses the camera for video calls.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Trixcomm uses the microphone for calls and voice messages.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Trixcomm uses Bluetooth to connect to your mesh radio (Meshtastic or MeshCore).</string>
 </dict>
 </plist>

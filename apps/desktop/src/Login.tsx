@@ -1,19 +1,26 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { backend, type LoginMethods } from "./backend";
 import { t } from "./i18n";
-import { MatrixBadge, MeshBadge, MeshCoreBadge, NtfyBadge, TalkBadge } from "./Icons";
+import { MatrixBadge, MattermostBadge, MeshBadge, MeshCoreBadge, NtfyBadge, TalkBadge, ZulipBadge } from "./Icons";
 
 type Step = { kind: "pick" } | { kind: "server" } | { kind: "method"; methods: LoginMethods } | { kind: "sso"; methods: LoginMethods } | { kind: "talk" };
 type Protocol = "matrix" | "talk" | "ntfy" | "mesh" | "meshcore";
+type Via = "serial" | "bluetooth" | "tcp";
 
-/** The kinds of account, as tiles: what to add first, its settings on the next step. */
-const KINDS: { id: Protocol; badge: () => JSX.Element }[] = [
+/** The kinds of account, as tiles: what to add first, its settings on the next step. Those
+ * marked `soon` are planned: shown, not yet chosen. */
+const KINDS: { id: Protocol | "zulip" | "mattermost"; badge: () => JSX.Element; soon?: true }[] = [
   { id: "matrix", badge: MatrixBadge },
   { id: "talk", badge: TalkBadge },
   { id: "ntfy", badge: NtfyBadge },
   { id: "mesh", badge: MeshBadge },
   { id: "meshcore", badge: MeshCoreBadge },
+  { id: "zulip", badge: ZulipBadge, soon: true },
+  { id: "mattermost", badge: MattermostBadge, soon: true },
 ];
+
+/** Bluetooth on Windows works the same way, but nobody has tried it yet. */
+const windows = navigator.userAgent.includes("Windows");
 
 interface Props {
   /** Shown as a dialog over the app (adding a 2nd account) instead of full screen. */
@@ -31,10 +38,14 @@ export function Login({ dialog, onDone, onCancel }: Props) {
   // ntfy: the topics to watch, and an optional access token.
   const [topics, setTopics] = useState("");
   const [token, setToken] = useState("");
-  // Meshtastic: a radio on a USB port, or a node on the network.
-  const [via, setVia] = useState<"serial" | "tcp">("serial");
+  // A radio on a USB port, over Bluetooth, or a node on the network.
+  const [via, setVia] = useState<Via>("serial");
   const [ports, setPorts] = useState<string[] | null>(null);
   const [port, setPort] = useState("");
+  // Bluetooth: radios found nearby (null: looking), and the one chosen.
+  const [nearby, setNearby] = useState<string[] | null>(null);
+  const [device, setDevice] = useState("");
+  const [scanError, setScanError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +65,19 @@ export function Login({ dialog, onDone, onCancel }: Props) {
     setPorts(null);
     backend.meshPorts().then((found) => { setPorts(found); setPort((p) => (found.includes(p) ? p : found[0] ?? "")); }, () => setPorts([]));
   };
-  useEffect(() => { if ((protocol === "mesh" || protocol === "meshcore") && via === "serial") findPorts(); }, [protocol, via]);
+  const scan = () => {
+    setNearby(null);
+    setScanError(null);
+    backend.meshBluetoothScan(protocol === "meshcore" ? "meshcore" : "mesh").then(
+      (found) => { setNearby(found); setDevice((d) => (found.includes(d) ? d : found[0] ?? "")); },
+      (e) => { setNearby([]); setScanError(String(e)); },
+    );
+  };
+  useEffect(() => {
+    if (protocol !== "mesh" && protocol !== "meshcore") return;
+    if (via === "serial") findPorts();
+    if (via === "bluetooth") scan();
+  }, [protocol, via]);
 
   /** A LoRa radio (Meshtastic or MeshCore): connected by USB or the network. */
   const radio = protocol === "mesh" || protocol === "meshcore";
@@ -62,7 +85,7 @@ export function Login({ dialog, onDone, onCancel }: Props) {
     e.preventDefault();
     if (radio) {
       return run(async () => {
-        const link = via === "serial" ? { kind: "serial" as const, port } : { kind: "tcp" as const, address: server.trim() };
+        const link = via === "serial" ? { kind: "serial" as const, port } : via === "bluetooth" ? { kind: "bluetooth" as const, name: device } : { kind: "tcp" as const, address: server.trim() };
         await (protocol === "meshcore" ? backend.loginMeshcore(link) : backend.loginMesh(link));
         onDone();
       });
@@ -124,10 +147,11 @@ export function Login({ dialog, onDone, onCancel }: Props) {
             <h1>{t("login.pickTitle")}</h1>
             <p className="muted">{t("login.pickIntro")}</p>
             <div className="kind-tiles">
-              {KINDS.map(({ id, badge: Badge }) => (
-                <button key={id} className={`kind-tile kind-${id}`} onClick={() => { pickProtocol(id); setStep({ kind: "server" }); }}>
+              {KINDS.map(({ id, badge: Badge, soon }) => (
+                <button key={id} className={`kind-tile kind-${id}`} disabled={soon} title={soon ? t("login.soon") : undefined}
+                  onClick={() => { if (soon) return; pickProtocol(id as Protocol); setStep({ kind: "server" }); }}>
                   <span className="kind-badge"><Badge /></span>
-                  <b>{t(`login.protocol.${id}`)}</b>
+                  <b>{t(`login.protocol.${id}`)}{soon && <span className="kind-soon">{t("login.soon")}</span>}</b>
                   <span className="kind-text">{t(`login.pick.${id}`)}</span>
                 </button>
               ))}
@@ -143,12 +167,28 @@ export function Login({ dialog, onDone, onCancel }: Props) {
             <p className="muted">{protocol === "talk" ? t("login.introTalk") : protocol === "ntfy" ? t("login.introNtfy") : protocol === "mesh" ? t("login.introMesh") : protocol === "meshcore" ? t("login.introMeshcore") : t("login.intro")}</p>
             {radio && (
               <div className="segmented" role="radiogroup" aria-label={t("login.meshVia")}>
-                {(["serial", "tcp"] as const).map((v) => (
+                {(["serial", "bluetooth", "tcp"] as const).map((v) => (
                   <button type="button" key={v} role="radio" aria-checked={via === v} className={via === v ? "on" : ""} onClick={() => setVia(v)}>{t(`login.meshVia.${v}`)}</button>
                 ))}
               </div>
             )}
-            {radio && via === "serial" ? (
+            {radio && via === "bluetooth" ? (
+              <>
+                <label>
+                  {t("login.meshRadio")}
+                  <span className="field-row">
+                    <select value={device} onChange={(e) => setDevice(e.target.value)} disabled={!nearby?.length}>
+                      {nearby === null && <option value="">{t("login.meshScanning")}</option>}
+                      {nearby?.length === 0 && <option value="">{t("login.meshNoneNearby")}</option>}
+                      {nearby?.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <button type="button" className="btn small" onClick={scan} disabled={nearby === null}>{t("login.meshRefresh")}</button>
+                  </span>
+                </label>
+                {scanError && <p className="error small">{scanError}</p>}
+                {windows && <p className="hint"><span className="tag warn">{t("login.experimental")}</span> {t("login.bluetoothWindows")}</p>}
+              </>
+            ) : radio && via === "serial" ? (
               <label>
                 {t("login.meshPort")}
                 <span className="field-row">
@@ -167,7 +207,7 @@ export function Login({ dialog, onDone, onCancel }: Props) {
                 placeholder={protocol === "talk" ? t("login.talkPlaceholder") : protocol === "ntfy" ? "https://ntfy.sh" : protocol === "mesh" ? t("login.meshAddressPlaceholder") : protocol === "meshcore" ? t("login.meshcoreAddressPlaceholder") : t("login.serverPlaceholder")} />
             </label>
             )}
-            {radio && <p className="hint">{t(protocol === "meshcore" ? "login.meshcoreHint" : "login.meshHint")}</p>}
+            {radio && <p className="hint">{via === "bluetooth" ? t(protocol === "meshcore" ? "login.meshcoreBluetoothHint" : "login.meshBluetoothHint") : t(protocol === "meshcore" ? "login.meshcoreHint" : "login.meshHint")}</p>}
             {protocol === "ntfy" && (
               <>
                 <label>
@@ -180,7 +220,7 @@ export function Login({ dialog, onDone, onCancel }: Props) {
                 </label>
               </>
             )}
-            <button className="btn primary wide" disabled={busy || (radio && via === "serial" ? !port : !server.trim()) || (protocol === "ntfy" && !topics.trim())}>
+            <button className="btn primary wide" disabled={busy || (radio && via === "serial" ? !port : radio && via === "bluetooth" ? !device : !server.trim()) || (protocol === "ntfy" && !topics.trim())}>
               {busy ? (radio ? t("login.meshConnecting") : t("login.checking")) : protocol === "ntfy" ? t("login.ntfyAdd") : radio ? t("login.meshAdd") : t("login.continue")}
             </button>
           </form>

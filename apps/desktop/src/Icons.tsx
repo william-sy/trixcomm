@@ -68,4 +68,9 @@ export const NtfyBadge = () => <Badge><path d="M6 16v-5a6 6 0 0 1 9-5.2" /><path
 /** Meshtastic: a radio with its signal going out. */
 export const MeshBadge = () => <Badge><rect x="8" y="10" width="8" height="11" rx="1.5" /><path d="M12 10V5" /><path d="M8.5 4.5a5 5 0 0 1 7 0M6 2.5a8.5 8.5 0 0 1 12 0" /><path d="M10.5 14h3M10.5 17h3" /></Badge>;
 /** MeshCore: radios linked to each other, a message passing along. */
+/** Zulip (not built yet): conversations grouped in topics. */
+export const ZulipBadge = () => <Badge><path d="M4 5h12v8H9l-3 3v-3H4V5Z" /><path d="M7 8h6M7 10.5h4" /><path d="M18 9h2v8h-2v3l-3-3h-4v-2" /></Badge>;
+/** Mattermost (not built yet): team chat on your own server. */
+export const MattermostBadge = () => <Badge><circle cx="12" cy="12" r="8" /><path d="M8.5 13.5a3.5 3.5 0 0 0 7 0" /><path d="M12 4v6" /></Badge>;
+
 export const MeshCoreBadge = () => <Badge><circle cx="5" cy="17" r="2" /><circle cx="12" cy="6" r="2" /><circle cx="19" cy="17" r="2" /><path d="M6.2 15.3 10.8 7.7M13.2 7.7l4.6 7.6M7 17h10" /><path d="M10 13.5h4" /></Badge>;

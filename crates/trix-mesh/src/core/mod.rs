@@ -1,9 +1,14 @@
-//! A MeshCore radio as an account (MeshCore's companion firmware, over USB or the network, TCP
-//! port 5000). Its channels are rooms (Public, hashtag channels like "#nl", private ones),
+//! A MeshCore radio as an account (MeshCore's companion firmware, over USB, Bluetooth or the
+//! network, TCP port 5000). Its channels are rooms (Public, hashtag channels like "#nl", private ones),
 //! direct messages to its contacts are 1:1 chats. A direct message counts as delivered when the
 //! contact's radio acknowledges it. Like Meshtastic the radio keeps no history: Trixcomm does,
 //! encrypted on this computer.
+//!
+//! Repeaters and room servers take a password: logged in, Trixcomm can send a repeater commands
+//! (its CLI) and ask it for its status. A room server then sends its posts, shown in its chat
+//! under their authors' names.
 
+pub mod lpp;
 pub mod state;
 
 use std::collections::HashMap;
@@ -13,7 +18,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use futures::stream::{BoxStream, StreamExt};
-use meshcore_rs::events::{EventPayload, EventType};
+use meshcore_rs::events::{EventPayload, EventType, StatusData};
+use meshcore_rs::packets::BinaryReqType;
 use meshcore_rs::MeshCore;
 use rand::distr::{Alphanumeric, SampleString};
 use serde::{Deserialize, Serialize};
@@ -25,7 +31,7 @@ use trix_core::*;
 use crate::history::{History, Record};
 use crate::{err, key_bytes, new_key, now, Link, Out, ReceiverStream};
 pub use state::MAX_TEXT;
-use state::{hashtag_secret, hex, short_hash, unhex, Core, Target, PUBLIC_SECRET};
+use state::{degrees, hashtag_secret, hex, short_hash, unhex, Core, Target, PUBLIC_SECRET, TXT_CLI};
 
 pub const PROTOCOL: &str = "meshcore";
 /// MeshCore's port for apps on the network (its Wi-Fi companion firmware).
@@ -35,10 +41,35 @@ const BAUD: u32 = 115_200;
 pub const MAX_CHANNEL_NAME: usize = 31;
 /// A radio's name, at most.
 const MAX_NAME: usize = 31;
+/// How long a repeater or room server may take to answer (it may be several hops away).
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
+/// The firmware's codes for what the protocol library doesn't cover.
+const CMD_SEND_TXT_MSG: u8 = 2;
+const CMD_SET_OTHER_PARAMS: u8 = 38;
+/// What MeshCore's radios call themselves over Bluetooth: "MeshCore-" and their name.
+const BLE_PREFIX: &str = "MeshCore-";
 
-async fn connect(link: &Link) -> Result<MeshCore> {
+/// Connects; over Bluetooth, the link under the radio's new name when it was renamed.
+async fn connect(link: &Link) -> Result<(MeshCore, Option<Link>)> {
+    let mut renamed = None;
+    let ble = matches!(link, Link::Bluetooth { .. });
     let opening = async {
         match link {
+            Link::Bluetooth { name } => {
+                let now = crate::ble::meshcore_name(name).await.map_err(|e| meshcore_rs::Error::connection(e.to_string()))?;
+                if now != *name {
+                    renamed = Some(Link::Bluetooth { name: now.clone() });
+                }
+                // The library looks for the radio again, briefly (2 s): a few tries.
+                let mut tries = 0;
+                loop {
+                    tries += 1;
+                    match MeshCore::ble_connect(&now).await {
+                        Err(e) if tries < 3 && e.to_string().contains("not found") => tokio::time::sleep(Duration::from_millis(500)).await,
+                        other => break other,
+                    }
+                }
+            }
             Link::Serial { port } => MeshCore::serial(port, BAUD).await,
             Link::Tcp { address } => {
                 let address = address.trim();
@@ -50,8 +81,10 @@ async fn connect(link: &Link) -> Result<MeshCore> {
             }
         }
     };
-    match tokio::time::timeout(Duration::from_secs(15), opening).await {
-        Ok(Ok(mc)) => Ok(mc),
+    // Bluetooth scans first, and may wait for the pairing dialog (MeshCore's PIN: 123456).
+    let limit = Duration::from_secs(if ble { 60 } else { 15 });
+    match tokio::time::timeout(limit, opening).await {
+        Ok(Ok(mc)) => Ok((mc, renamed)),
         Ok(Err(e)) => Err(AdapterError::Network(e.to_string())),
         Err(_) => Err(AdapterError::Network("no answer from the radio".into())),
     }
@@ -64,6 +97,10 @@ struct Session {
     me: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     history_key: Option<String>,
+    /// Room servers and repeaters to log in to again at connecting: key prefix → password
+    /// (kept with the rest of the session, in the system's keychain).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    logins: HashMap<String, String>,
 }
 
 fn secs() -> u32 {
@@ -72,7 +109,8 @@ fn secs() -> u32 {
 
 /// Adds a MeshCore radio: connects, asks who it is, and takes its name.
 pub async fn login(link: Link, data_dir: &Path) -> Result<(Arc<MeshCoreAdapter>, Vec<u8>)> {
-    let mc = connect(&link).await?;
+    let (mc, renamed) = connect(&link).await?;
+    let link = renamed.unwrap_or(link);
     let info = tokio::time::timeout(Duration::from_secs(10), async { mc.commands().lock().await.send_appstart().await }).await;
     let _ = mc.disconnect().await;
     let info = match info {
@@ -82,7 +120,7 @@ pub async fn login(link: Link, data_dir: &Path) -> Result<(Arc<MeshCoreAdapter>,
     };
     let me = hex(&info.public_key[..6]);
     let name = if info.name.is_empty() { me[..8].to_owned() } else { info.name.clone() };
-    let session = Session { link, me: me.clone(), history_key: Some(new_key()) };
+    let session = Session { link, me: me.clone(), history_key: Some(new_key()), logins: HashMap::new() };
     let blob = serde_json::to_vec(&session).map_err(err)?;
     let account = Account {
         id: AccountId(Alphanumeric.sample_string(&mut rand::rng(), 12)),
@@ -117,6 +155,62 @@ enum Command {
     Channel { index: u8, name: String, secret: [u8; 16], done: oneshot::Sender<Result<()>> },
     /// Tells the mesh who we are, so others can add us as a contact.
     Advert { done: oneshot::Sender<Result<()>> },
+    /// The location the radio announces (0, 0: none).
+    Location { lat: f64, lon: f64, done: oneshot::Sender<Result<()>> },
+    /// Who may ask the radio things, whether it shares its location, whether it adds contacts.
+    Permissions { permissions: Permissions, done: oneshot::Sender<Result<()>> },
+    /// Logs in to a repeater or room server.
+    Login { key: [u8; 32], password: String, done: oneshot::Sender<Result<()>> },
+    Logout { key: [u8; 32], done: oneshot::Sender<Result<()>> },
+    /// A command for a repeater (or room server) we're logged in to; answered with its reply.
+    Cli { prefix: String, command: String, done: oneshot::Sender<Result<String>> },
+    /// Asks a node for its status or its sensors' readings.
+    Ask { key: [u8; 32], what: BinaryReqType, done: oneshot::Sender<Result<Answer>> },
+}
+
+/// What a node answered.
+pub enum Answer {
+    Status(StatusData),
+    Telemetry(Vec<u8>),
+}
+
+/// Requests and logins waiting for their answers.
+#[derive(Default)]
+struct Asked {
+    /// The one login the radio follows at a time.
+    login: Option<(oneshot::Sender<Result<()>>, Instant)>,
+    /// Commands, by the contact they went to.
+    cli: HashMap<String, (oneshot::Sender<Result<String>>, Instant)>,
+    /// Status and telemetry requests: by their tag, and the contact's prefix.
+    asks: Vec<(String, String, oneshot::Sender<Result<Answer>>, Instant)>,
+}
+
+/// Who may ask the radio things, and what it shares.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Permissions {
+    /// Its location goes out with its adverts.
+    pub share_location: bool,
+    /// Nodes heard announcing themselves become contacts by themselves.
+    pub auto_add: bool,
+    /// Who may ask for its battery, its location, its sensors: 0 nobody, 1 contacts given
+    /// permission (set in MeshCore's own app), 2 everyone.
+    pub telemetry_base: u8,
+    pub telemetry_location: u8,
+    pub telemetry_environment: u8,
+}
+
+impl Permissions {
+    fn from_info(info: &meshcore_rs::events::SelfInfo) -> Self {
+        Self { share_location: info.adv_loc_policy != 0, auto_add: !info.manual_add_contacts, telemetry_base: info.telemetry_mode_base, telemetry_location: info.telemetry_mode_loc, telemetry_environment: info.telemetry_mode_env }
+    }
+
+    /// The firmware's CMD_SET_OTHER_PARAMS: manual add, the three telemetry modes in one byte
+    /// (2 bits each), the advert location policy, and multi-acks (kept as it was).
+    fn frame(&self, multi_acks: u8) -> [u8; 5] {
+        let modes = (self.telemetry_environment.min(2) << 4) | (self.telemetry_location.min(2) << 2) | self.telemetry_base.min(2);
+        [CMD_SET_OTHER_PARAMS, u8::from(!self.auto_add), modes, u8::from(self.share_location), multi_acks]
+    }
 }
 
 /// A direct message waiting for the contact's radio to acknowledge it.
@@ -130,7 +224,7 @@ struct Waiting {
 
 pub struct MeshCoreAdapter {
     account: Mutex<Account>,
-    session: Mutex<Session>,
+    session: Arc<Mutex<Session>>,
     dir: PathBuf,
     core: Arc<Mutex<Core>>,
     history: Mutex<Option<Arc<History>>>,
@@ -147,7 +241,7 @@ impl MeshCoreAdapter {
         let core = Core::new(account.id.clone(), session.me.clone(), account.display_name.clone());
         Self {
             account: Mutex::new(account),
-            session: Mutex::new(session),
+            session: Arc::new(Mutex::new(session)),
             dir: data_dir.join("mesh"),
             core: Arc::new(Mutex::new(core)),
             history: Mutex::new(None),
@@ -233,6 +327,8 @@ impl MeshCoreAdapter {
         let core = self.core.lock().unwrap();
         CoreSettings {
             known: *self.known.lock().unwrap(),
+            location: core.info.as_ref().and_then(|i| degrees(i.adv_lat, i.adv_lon)).map(|(latitude, longitude)| CoreLocation { latitude, longitude }),
+            permissions: core.info.as_ref().map(Permissions::from_info),
             channels: core
                 .channels
                 .iter()
@@ -287,6 +383,137 @@ impl MeshCoreAdapter {
     pub async fn advert(&self) -> Result<()> {
         self.command(|done| Command::Advert { done }).await
     }
+
+    /// The location the radio announces; None takes it away.
+    pub async fn set_location(&self, at: Option<(f64, f64)>) -> Result<()> {
+        let (lat, lon) = match at {
+            Some((lat, lon)) => {
+                crate::ask::valid(lat, lon).map_err(err)?;
+                (lat, lon)
+            }
+            None => (0.0, 0.0),
+        };
+        self.command(|done| Command::Location { lat, lon, done }).await
+    }
+
+    pub async fn set_permissions(&self, permissions: Permissions) -> Result<()> {
+        if self.core.lock().unwrap().info.is_none() {
+            return Err(err("not connected to the radio"));
+        }
+        self.command(|done| Command::Permissions { permissions, done }).await
+    }
+
+    fn key_of(&self, contact: &str) -> Result<(String, [u8; 32])> {
+        let Some(Target::Contact(prefix)) = Target::of(contact) else { return Err(err(format!("{contact} isn't a contact"))) };
+        let key = self.core.lock().unwrap().peers.get(&prefix).map(|p| p.public_key).ok_or_else(|| err("that contact isn't on the radio any more"))?;
+        Ok((prefix, key))
+    }
+
+    /// Logs in to a repeater or room server (an empty password: as a guest, where it allows
+    /// that). `remember`: again at each connect (a room server then sends what's new).
+    pub async fn login(&self, contact: &str, password: &str, remember: bool) -> Result<()> {
+        let (prefix, key) = self.key_of(contact)?;
+        let password = password.to_owned();
+        self.command(|done| Command::Login { key, password: password.clone(), done }).await?;
+        let mut session = self.session.lock().unwrap();
+        let changed = if remember { session.logins.insert(prefix, password.clone()).as_ref() != Some(&password) } else { session.logins.remove(&prefix).is_some() };
+        if changed {
+            self.session_changed(&session);
+        }
+        Ok(())
+    }
+
+    pub async fn logout(&self, contact: &str) -> Result<()> {
+        let (prefix, key) = self.key_of(contact)?;
+        let result = self.command(|done| Command::Logout { key, done }).await;
+        let mut session = self.session.lock().unwrap();
+        if session.logins.remove(&prefix).is_some() {
+            self.session_changed(&session);
+        }
+        result
+    }
+
+    /// Whether Trixcomm logs in to this contact by itself at connecting.
+    pub fn remembered(&self, contact: &str) -> bool {
+        contact.strip_prefix('@').is_some_and(|p| self.session.lock().unwrap().logins.contains_key(p))
+    }
+
+    fn session_changed(&self, session: &Session) {
+        if let (Ok(blob), Some(events)) = (serde_json::to_vec(session), &*self.events.lock().unwrap()) {
+            let _ = events.send(AdapterEvent::SessionChanged { account: self.account_id(), session: blob });
+        }
+    }
+
+    /// Sends a repeater (or room server) a command, as its CLI takes them ("ver", "clock",
+    /// "advert", "get radio", "set tx 20" …); its reply.
+    pub async fn cli(&self, contact: &str, command: &str) -> Result<String> {
+        let (prefix, _) = self.key_of(contact)?;
+        let command = command.trim().to_owned();
+        if command.is_empty() || command.len() > MAX_TEXT {
+            return Err(err(format!("a command is 1 to {MAX_TEXT} bytes")));
+        }
+        self.command(|done| Command::Cli { prefix, command, done }).await
+    }
+
+    /// A node's status: battery, uptime, what it heard and sent (repeaters and room servers
+    /// answer once you're logged in).
+    pub async fn status(&self, contact: &str) -> Result<CoreStatus> {
+        let (_, key) = self.key_of(contact)?;
+        match self.command(|done| Command::Ask { key, what: BinaryReqType::Status, done }).await? {
+            Answer::Status(s) => Ok(CoreStatus::from(&s)),
+            Answer::Telemetry(_) => Err(err("the answer couldn't be read")),
+        }
+    }
+
+    /// A node's readings: battery voltage, and its sensors' (when it lets us ask).
+    pub async fn telemetry(&self, contact: &str) -> Result<Vec<lpp::Reading>> {
+        let (prefix, key) = self.key_of(contact)?;
+        match self.command(|done| Command::Ask { key, what: BinaryReqType::Telemetry, done }).await? {
+            Answer::Telemetry(data) => {
+                let readings = lpp::parse(&data);
+                if let Some((lat, lon)) = lpp::location(&readings) {
+                    if let Some(peer) = self.core.lock().unwrap().peers.get_mut(&prefix) {
+                        peer.position = Some((lat, lon));
+                    }
+                }
+                Ok(readings)
+            }
+            Answer::Status(_) => Err(err("the answer couldn't be read")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreLocation {
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+/// A node's status, as Trixcomm shows it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreStatus {
+    pub battery_mv: u16,
+    pub uptime_seconds: u32,
+    /// Seconds it spent sending and receiving.
+    pub airtime_seconds: u32,
+    pub rx_airtime_seconds: u32,
+    pub received: u32,
+    pub sent: u32,
+    pub flood_sent: u32,
+    pub direct_sent: u32,
+    pub duplicates: u32,
+    pub queue: u16,
+    pub noise_floor: i16,
+    pub last_rssi: i16,
+    pub last_snr: f32,
+}
+
+impl From<&StatusData> for CoreStatus {
+    fn from(s: &StatusData) -> Self {
+        Self { battery_mv: s.battery_mv, uptime_seconds: s.uptime, airtime_seconds: s.airtime, rx_airtime_seconds: s.rx_airtime, received: s.nb_recv, sent: s.nb_sent, flood_sent: s.flood_sent, direct_sent: s.direct_sent, duplicates: s.dup_count, queue: s.tx_queue_len, noise_floor: s.noise_floor, last_rssi: s.last_rssi, last_snr: s.snr }
+    }
 }
 
 /// A MeshCore radio's channels, as Settings → Accounts shows them.
@@ -295,6 +522,10 @@ impl MeshCoreAdapter {
 pub struct CoreSettings {
     pub known: bool,
     pub channels: Vec<CoreChannel>,
+    /// The location it announces (None: none).
+    pub location: Option<CoreLocation>,
+    /// None until the radio has said (connected).
+    pub permissions: Option<Permissions>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -309,8 +540,8 @@ pub struct CoreChannel {
 }
 
 /// Connects and reads what the radio has: who it is, its contacts and channels.
-async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<MeshCore> {
-    let mc = connect(link).await?;
+async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<(MeshCore, Option<Link>)> {
+    let (mc, renamed) = connect(link).await?;
     let setup = async {
         let commands = mc.commands().clone();
         let c = commands.lock().await;
@@ -339,11 +570,18 @@ async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<MeshCore> {
             return Err(AdapterError::Network("the radio stopped answering".into()));
         }
     };
+    // Another radio on that port, or the only one in Bluetooth reach.
+    let me = core.lock().unwrap().me.clone();
+    if hex(&info.public_key[..6]) != me {
+        let _ = mc.disconnect().await;
+        return Err(AdapterError::Network(format!("a different radio answered ({}, not this account's)", info.name)));
+    }
     let events = {
         let mut core = core.lock().unwrap();
         if !info.name.is_empty() {
             core.name = info.name.clone();
         }
+        core.info = Some(info.clone());
         let mut events = core.set_contacts(&contacts);
         for ch in channels {
             events.extend(core.set_channel(ch.channel_idx, &ch.name, ch.secret));
@@ -353,18 +591,45 @@ async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<MeshCore> {
     for event in events {
         out.send(event);
     }
-    Ok(mc)
+    Ok((mc, renamed))
 }
 
-async fn run(link: Link, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex<bool>>, mut outbox: mpsc::UnboundedReceiver<Command>) {
+async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex<bool>>, mut outbox: mpsc::UnboundedReceiver<Command>) {
     let mut up = None;
     let mut wait = Duration::from_secs(2);
     let mut waiting: HashMap<[u8; 4], Waiting> = HashMap::new();
+    let mut asked = Asked::default();
     let mut tick = tokio::time::interval(Duration::from_secs(5));
     loop {
+        let link = session.lock().unwrap().link.clone();
         let reason = match open(&link, &core, &out).await {
             Err(e) => e.to_string(),
-            Ok(mc) => {
+            Ok((mc, renamed)) => {
+                if let Some(renamed) = renamed {
+                    let mut s = session.lock().unwrap();
+                    s.link = renamed;
+                    if let Ok(blob) = serde_json::to_vec(&*s) {
+                        out.forward(AdapterEvent::SessionChanged { account: account.clone(), session: blob });
+                    }
+                }
+                // Room servers and repeaters logged in to before: again (a room server then
+                // sends its posts). The radio follows one login at a time, so one by one.
+                let logins: Vec<[u8; 32]> = {
+                    let (s, c) = (session.lock().unwrap(), core.lock().unwrap());
+                    s.logins.keys().filter_map(|p| c.peers.get(p).map(|peer| peer.public_key)).collect()
+                };
+                if !logins.is_empty() {
+                    let passwords = session.lock().unwrap().logins.clone();
+                    let commands = mc.commands().clone();
+                    tokio::spawn(async move {
+                        for key in logins {
+                            if let Some(password) = passwords.get(&hex(&key[..6])) {
+                                let _ = commands.lock().await.send_login(key.to_vec(), password).await;
+                            }
+                            tokio::time::sleep(Duration::from_secs(8)).await;
+                        }
+                    });
+                }
                 let mut stream = mc.event_stream();
                 // Messages that came in while nobody was connected, and from now on as they come.
                 mc.start_auto_message_fetching().await;
@@ -380,11 +645,38 @@ async fn run(link: Link, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex
                     tokio::select! {
                         event = stream.next() => {
                             let Some(event) = event else { break "the radio went away".to_owned() };
-                            match (event.event_type, event.payload) {
+                            let event_type = event.event_type;
+                            match (event_type, event.payload.clone()) {
                                 (EventType::Disconnected, _) => break "the radio went away".to_owned(),
+                                // A repeater's reply to a command: for whoever asked, not the chat.
+                                (EventType::ContactMsgRecv, EventPayload::ContactMessage(m)) if m.txt_type == TXT_CLI => {
+                                    if let Some((done, _)) = asked.cli.remove(&hex(&m.sender_prefix)) {
+                                        let _ = done.send(Ok(m.text.clone()));
+                                    }
+                                }
                                 (EventType::ContactMsgRecv, EventPayload::ContactMessage(m)) => {
                                     for e in core.lock().unwrap().contact_msg(&m, now()) {
                                         out.send(e);
+                                    }
+                                }
+                                (EventType::LoginSuccess, _) => {
+                                    if let Some((done, _)) = asked.login.take() {
+                                        let _ = done.send(Ok(()));
+                                    }
+                                }
+                                (EventType::LoginFailed, _) => {
+                                    if let Some((done, _)) = asked.login.take() {
+                                        let _ = done.send(Err(err("wrong password")));
+                                    }
+                                }
+                                (EventType::StatusResponse, EventPayload::Status(status)) => {
+                                    if let Some(i) = event.attributes.get("tag").and_then(|tag| asked.asks.iter().position(|a| a.0 == *tag || a.1 == *tag)) {
+                                        let _ = asked.asks.remove(i).2.send(Ok(Answer::Status(status)));
+                                    }
+                                }
+                                (EventType::TelemetryResponse, EventPayload::Telemetry(data)) => {
+                                    if let Some(i) = event.attributes.get("tag").and_then(|tag| asked.asks.iter().position(|a| a.0 == *tag || a.1 == *tag)) {
+                                        let _ = asked.asks.remove(i).2.send(Ok(Answer::Telemetry(data)));
                                     }
                                 }
                                 (EventType::ChannelMsgRecv, EventPayload::ChannelMessage(m)) => {
@@ -413,7 +705,7 @@ async fn run(link: Link, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex
                                 let _ = mc.disconnect().await;
                                 return;
                             };
-                            handle(&mc, &core, &out, command, &mut waiting).await;
+                            handle(&mc, &core, &out, command, &mut waiting, &mut asked).await;
                         }
                         _ = tick.tick() => {
                             let late: Vec<[u8; 4]> = waiting.iter().filter(|(_, w)| Instant::now() > w.until).map(|(t, _)| *t).collect();
@@ -422,6 +714,16 @@ async fn run(link: Link, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex
                                     let who = match &w.to { Target::Contact(p) => core.lock().unwrap().name_of(p), Target::Channel(_) => String::new() };
                                     let _ = w.done.send(Err(AdapterError::Other(format!("Not delivered: no confirmation from {who}"))));
                                 }
+                            }
+                            let late = |at: &Instant| at.elapsed() > ANSWER_TIMEOUT;
+                            if asked.login.as_ref().is_some_and(|(_, at)| late(at)) {
+                                let _ = asked.login.take().expect("just seen").0.send(Err(err("no answer (out of reach?)")));
+                            }
+                            for prefix in asked.cli.iter().filter(|(_, (_, at))| late(at)).map(|(p, _)| p.clone()).collect::<Vec<_>>() {
+                                let _ = asked.cli.remove(&prefix).expect("just seen").0.send(Err(err("no reply (are you logged in?)")));
+                            }
+                            while let Some(i) = asked.asks.iter().position(|a| late(&a.3)) {
+                                let _ = asked.asks.remove(i).2.send(Err(err("no answer (out of reach, or log in first)")));
                             }
                         }
                     }
@@ -434,6 +736,7 @@ async fn run(link: Link, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex
         for (_, w) in waiting.drain() {
             let _ = w.done.send(Err(AdapterError::Network("the radio went away before it was confirmed".into())));
         }
+        asked = Asked::default();
         if out.events.is_closed() {
             return;
         }
@@ -445,7 +748,9 @@ async fn run(link: Link, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex
             let gone = || AdapterError::Network("not connected to the radio".into());
             match command {
                 Command::Send { done, .. } => drop(done.send(Err(gone()))),
-                Command::Rename { done, .. } | Command::Channel { done, .. } | Command::Advert { done } => drop(done.send(Err(gone()))),
+                Command::Rename { done, .. } | Command::Channel { done, .. } | Command::Advert { done } | Command::Location { done, .. } | Command::Permissions { done, .. } | Command::Login { done, .. } | Command::Logout { done, .. } => drop(done.send(Err(gone()))),
+                Command::Cli { done, .. } => drop(done.send(Err(gone()))),
+                Command::Ask { done, .. } => drop(done.send(Err(gone()))),
             }
         }
         tokio::time::sleep(wait).await;
@@ -461,7 +766,7 @@ fn delivered(core: &Mutex<Core>, out: &Out, w: Waiting) {
     let _ = w.done.send(Ok(w.id));
 }
 
-async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, waiting: &mut HashMap<[u8; 4], Waiting>) {
+async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, waiting: &mut HashMap<[u8; 4], Waiting>, asked: &mut Asked) {
     let commands = mc.commands().clone();
     match command {
         Command::Send { to, text, done } => {
@@ -517,6 +822,60 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
         Command::Advert { done } => {
             let _ = done.send(commands.lock().await.send_advert(true).await.map(drop).map_err(err));
         }
+        Command::Location { lat, lon, done } => {
+            let result = commands.lock().await.set_coords(lat, lon).await.map(drop).map_err(err);
+            if result.is_ok() {
+                if let Some(info) = core.lock().unwrap().info.as_mut() {
+                    (info.adv_lat, info.adv_lon) = ((lat * 1e6).round() as i32, (lon * 1e6).round() as i32);
+                }
+            }
+            let _ = done.send(result);
+        }
+        Command::Permissions { permissions, done } => {
+            let multi_acks = core.lock().unwrap().info.as_ref().map(|i| i.multi_acks).unwrap_or(0);
+            let result = commands.lock().await.send(&permissions.frame(multi_acks), Some(EventType::Ok)).await.map(drop).map_err(err);
+            if result.is_ok() {
+                if let Some(info) = core.lock().unwrap().info.as_mut() {
+                    info.adv_loc_policy = u8::from(permissions.share_location);
+                    info.manual_add_contacts = !permissions.auto_add;
+                    (info.telemetry_mode_base, info.telemetry_mode_loc, info.telemetry_mode_env) = (permissions.telemetry_base, permissions.telemetry_location, permissions.telemetry_environment);
+                }
+            }
+            let _ = done.send(result);
+        }
+        Command::Login { key, password, done } => {
+            if asked.login.is_some() {
+                return drop(done.send(Err(err("another login is still waiting for its answer"))));
+            }
+            match commands.lock().await.send_login(key.to_vec(), &password).await {
+                Ok(_) => asked.login = Some((done, Instant::now())),
+                Err(e) => drop(done.send(Err(err(e)))),
+            }
+        }
+        Command::Logout { key, done } => {
+            let _ = done.send(commands.lock().await.send_logout(key.to_vec()).await.map_err(err));
+        }
+        Command::Cli { prefix, command, done } => {
+            let Some(bytes) = unhex(&prefix) else { return drop(done.send(Err(err("not a contact")))) };
+            // As a text message of the CLI kind; the radio puts in its own time.
+            let mut frame = vec![CMD_SEND_TXT_MSG, TXT_CLI, 0];
+            frame.extend_from_slice(&secs().to_le_bytes());
+            frame.extend_from_slice(&bytes);
+            frame.extend_from_slice(command.as_bytes());
+            match commands.lock().await.send(&frame, Some(EventType::MsgSent)).await {
+                Ok(e) if e.event_type == EventType::Error => drop(done.send(Err(err("the radio refused the command")))),
+                Ok(_) => {
+                    if let Some((older, _)) = asked.cli.insert(prefix, (done, Instant::now())) {
+                        let _ = older.send(Err(err("a newer command went to the same node")));
+                    }
+                }
+                Err(e) => drop(done.send(Err(err(e)))),
+            }
+        }
+        Command::Ask { key, what, done } => match commands.lock().await.send_binary_req(key.to_vec(), what).await {
+            Ok(sent) => asked.asks.push((hex(&sent.expected_ack), hex(&key[..6]), done, Instant::now())),
+            Err(e) => drop(done.send(Err(err(e)))),
+        },
     }
 }
 
@@ -545,8 +904,7 @@ impl ProtocolAdapter for MeshCoreAdapter {
         let (outbox, queued) = mpsc::unbounded_channel();
         *self.outbox.lock().unwrap() = Some(outbox);
         *self.events.lock().unwrap() = Some(events);
-        let link = self.session.lock().unwrap().link.clone();
-        let task = tokio::spawn(run(link, self.core.clone(), out, self.known.clone(), queued));
+        let task = tokio::spawn(run(self.session.clone(), self.account_id(), self.core.clone(), out, self.known.clone(), queued));
         if let Some(old) = self.task.lock().unwrap().replace(task) {
             old.abort();
         }
@@ -634,7 +992,16 @@ impl ProtocolAdapter for MeshCoreAdapter {
         if name.is_empty() || name.len() > MAX_NAME {
             return Err(err(format!("a radio's name is 1 to {MAX_NAME} bytes")));
         }
-        self.command(|done| Command::Rename { name, done }).await
+        self.command(|done| Command::Rename { name: name.clone(), done }).await?;
+        // Over Bluetooth the radio now calls itself by the new name too.
+        let mut session = self.session.lock().unwrap();
+        if let Link::Bluetooth { name: ble } = &session.link {
+            if ble.starts_with(BLE_PREFIX) {
+                session.link = Link::Bluetooth { name: format!("{BLE_PREFIX}{name}") };
+                self.session_changed(&session);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -644,7 +1011,16 @@ mod tests {
 
     #[test]
     fn sessions_are_stored_readably() {
-        let s = Session { link: Link::Serial { port: "/dev/ttyACM0".into() }, me: "a1b2c3d4e5f6".into(), history_key: None };
+        let s = Session { link: Link::Serial { port: "/dev/ttyACM0".into() }, me: "a1b2c3d4e5f6".into(), history_key: None, logins: HashMap::new() };
         assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"link":{"kind":"serial","port":"/dev/ttyACM0"},"me":"a1b2c3d4e5f6"}"#);
+        let back: Session = serde_json::from_str(r#"{"link":{"kind":"bluetooth","name":"MeshCore-Willem"},"me":"a1b2c3d4e5f6","logins":{"0102030405ff":"secret"}}"#).unwrap();
+        assert_eq!(back.logins.get("0102030405ff").map(String::as_str), Some("secret"));
+    }
+
+    #[test]
+    fn permissions_frame_as_the_firmware_reads_them() {
+        let p = Permissions { share_location: true, auto_add: false, telemetry_base: 2, telemetry_location: 0, telemetry_environment: 1 };
+        // manual add on, env 1 << 4 | loc 0 << 2 | base 2, share location, multi-acks kept.
+        assert_eq!(p.frame(1), [38, 1, 0b01_00_10, 1, 1]);
     }
 }

@@ -246,7 +246,17 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        contacts as people (repeaters and room servers marked), hashtag channels joined by name
        (key = SHA-256 of the name, to check against MeshCore's apps), private channels with a
        key to share, announce, rename, the shared counter and encrypted history. Not yet: radio
-       settings (frequency, preset), room servers' logins, sharing channels as QR
+       settings (frequency, preset), sharing channels as QR
+24f. [x] M–L. Mesh radios, more of them (asked 2026-12-05, built the same day, not yet tried on
+       a radio): Bluetooth for both (macOS, Linux; Windows marked experimental), with our own
+       Meshtastic Bluetooth link (the library's finds only paired radios on Linux) and a renamed
+       radio found again. Location (coordinates or a map link; no map). Node actions on the
+       profile: Meshtastic traceroute, position, battery; MeshCore status and readings (Cayenne
+       LPP). Who may: MeshCore telemetry permissions, sharing location, adding contacts by
+       itself; Meshtastic admin keys and managed mode. Remote admin of a Meshtastic node (name,
+       LoRa, position, restart; PKI + session key). MeshCore repeaters and room servers: login
+       (remembered, again at connecting), a repeater's CLI as a console, room posts under their
+       authors. Zulip and Mattermost tiles shown, disabled
 25. [ ] XL each. Zulip and Mattermost (own lists below)
 26. [ ] XL. Mobile (Tauri mobile or UniFFI)
 
@@ -488,7 +498,7 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
 
 ## 4. Beyond
 - [ ] Meshtastic backlog (2026-12-04, when someone asks): nodes' positions on a map (optional:
-      map tiles come from the internet), Bluetooth as a third way to reach the radio
+      map tiles come from the internet). Bluetooth: done in 24f
 - [x] Calls step B: Talk calls in Trixcomm's own call screen (1:1 video with a Talk client works on a real server).
       Talk REST for membership + signalling settings; signalling over the HPB (WebSocket, MCU or
       mesh) or Talk's built-in signalling; WebRTC here. Teams-like grid with speaker ring, own tile

@@ -160,8 +160,44 @@ export interface Profile {
   /** Out of office now (Nextcloud). */
   absence: { until: number | null; shortMessage: string; message: string; replacement: string | null } | null;
   /** A Meshtastic node: how it's doing, as last heard. */
-  radio?: { shortName: string; role: "repeater" | "room" | null; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null } | null;
+  radio?: { shortName: string; role: "repeater" | "room" | null; lastHeard: number | null; battery: number | null; snr: number | null; hopsAway: number | null; latitude: number | null; longitude: number | null } | null;
 }
+
+/** How Trixcomm reaches a radio. */
+export type RadioLink = { kind: "serial"; port: string } | { kind: "tcp"; address: string } | { kind: "bluetooth"; name: string };
+
+export interface RadioLocation { latitude: number; longitude: number; fixed?: boolean }
+
+/** A traceroute: the nodes there and back (both ends included); SNR in dB where known. */
+export interface MeshRoute {
+  towards: { id: string; name: string; snr: number | null }[];
+  back: { id: string; name: string; snr: number | null }[];
+}
+
+export interface MeshTelemetry { battery: number | null; voltage: number | null; channelUtilization: number | null; airUtilTx: number | null; uptimeSeconds: number | null }
+
+/** Another Meshtastic node, opened for administering. */
+export interface MeshRemoteNode {
+  id: string;
+  longName: string;
+  shortName: string;
+  region: string;
+  preset: string;
+  hopLimit: number;
+  regions: string[];
+  presets: string[];
+  location: RadioLocation | null;
+}
+
+/** Who may ask a MeshCore radio things: 0 nobody, 1 contacts given permission (in MeshCore's app), 2 everyone. */
+export interface MeshCorePermissions { shareLocation: boolean; autoAdd: boolean; telemetryBase: number; telemetryLocation: number; telemetryEnvironment: number }
+
+export interface MeshCoreStatus {
+  batteryMv: number; uptimeSeconds: number; airtimeSeconds: number; rxAirtimeSeconds: number; received: number; sent: number;
+  floodSent: number; directSent: number; duplicates: number; queue: number; noiseFloor: number; lastRssi: number; lastSnr: number;
+}
+
+export interface MeshCoreReading { channel: number; kind: string; value: string }
 
 /** A Meshtastic radio's settings, as Settings → Accounts shows them. */
 export interface MeshSettings {
@@ -173,12 +209,19 @@ export interface MeshSettings {
   regions: string[];
   presets: string[];
   channels: { index: number; name: string; primary: boolean; key: "none" | "default" | "private" }[];
+  /** Where the radio says it is; null: no position yet. */
+  location: RadioLocation | null;
+  /** Who may administer it; null before firmware 2.5. */
+  security: { publicKey: string; adminKeys: string[]; managed: boolean } | null;
 }
 
 /** A MeshCore radio's channels. */
 export interface MeshCoreSettings {
   known: boolean;
   channels: { index: number; name: string; kind: "public" | "hashtag" | "private"; secret: string }[];
+  location: RadioLocation | null;
+  /** null until the radio is connected. */
+  permissions: MeshCorePermissions | null;
 }
 
 /** What joining a Meshtastic channel link would add. */
@@ -619,10 +662,37 @@ export const backend = {
   loginTalk: (server: string) => invoke<AccountWire>("login_talk", { server }),
   /** ntfy: watch these topics on the server; the token is optional. */
   loginNtfy: (server: string, topics: string[], token: string | null) => invoke<AccountWire>("login_ntfy", { server, topics, token }),
-  /** Meshtastic: a radio on a USB port, or a node on the network ("192.168.1.20", port 4403). */
-  loginMesh: (link: { kind: "serial"; port: string } | { kind: "tcp"; address: string }) => invoke<AccountWire>("login_mesh", { link }),
-  /** MeshCore: a radio with MeshCore's companion firmware, on USB or the network (port 5000). */
-  loginMeshcore: (link: { kind: "serial"; port: string } | { kind: "tcp"; address: string }) => invoke<AccountWire>("login_meshcore", { link }),
+  /** Meshtastic: a radio on a USB port, over Bluetooth, or a node on the network ("192.168.1.20", port 4403). */
+  loginMesh: (link: RadioLink) => invoke<AccountWire>("login_mesh", { link }),
+  /** MeshCore: a radio with MeshCore's companion firmware, on USB, Bluetooth or the network (port 5000). */
+  loginMeshcore: (link: RadioLink) => invoke<AccountWire>("login_meshcore", { link }),
+  /** Radios of this kind nearby over Bluetooth, by name (takes a few seconds). */
+  meshBluetoothScan: (protocol: "mesh" | "meshcore") => invoke<string[]>("mesh_bluetooth_scan", { protocol }),
+  /** Meshtastic: the way to a node and back. */
+  meshTraceroute: (account: string, node: string) => invoke<MeshRoute>("mesh_traceroute", { account, node }),
+  /** Meshtastic: asks a node where it is; null when it doesn't share that. */
+  meshAskPosition: (account: string, node: string) => invoke<[number, number] | null>("mesh_ask_position", { account, node }),
+  meshAskTelemetry: (account: string, node: string) => invoke<MeshTelemetry>("mesh_ask_telemetry", { account, node }),
+  /** Fixes the radio's position; null takes it away. */
+  meshSetPosition: (account: string, position: [number, number] | null) => invoke<void>("mesh_set_position", { account, position }),
+  /** Who may administer the radio (their radios' public keys), and whether it's managed. */
+  meshSetAdmin: (account: string, keys: string[], managed: boolean) => invoke<void>("mesh_set_admin", { account, keys, managed }),
+  meshRemoteOpen: (account: string, node: string) => invoke<MeshRemoteNode>("mesh_remote_open", { account, node }),
+  meshRemoteRename: (account: string, node: string, longName: string, shortName: string) => invoke<void>("mesh_remote_rename", { account, node, longName, shortName }),
+  meshRemoteSetLora: (account: string, node: string, region: string, preset: string, hopLimit: number) => invoke<void>("mesh_remote_set_lora", { account, node, region, preset, hopLimit }),
+  meshRemoteSetPosition: (account: string, node: string, latitude: number, longitude: number) => invoke<void>("mesh_remote_set_position", { account, node, latitude, longitude }),
+  meshRemoteReboot: (account: string, node: string) => invoke<void>("mesh_remote_reboot", { account, node }),
+  /** MeshCore: the location the radio announces; null takes it away. */
+  meshcoreSetLocation: (account: string, position: [number, number] | null) => invoke<void>("meshcore_set_location", { account, position }),
+  meshcoreSetPermissions: (account: string, permissions: MeshCorePermissions) => invoke<void>("meshcore_set_permissions", { account, permissions }),
+  /** Logs in to a repeater or room server; `remember`: again at each connect. */
+  meshcoreLogin: (account: string, contact: string, password: string, remember: boolean) => invoke<void>("meshcore_login", { account, contact, password, remember }),
+  meshcoreLogout: (account: string, contact: string) => invoke<void>("meshcore_logout", { account, contact }),
+  meshcoreRemembered: (account: string, contact: string) => invoke<boolean>("meshcore_remembered", { account, contact }),
+  /** A command for a repeater (its CLI); its reply. */
+  meshcoreCli: (account: string, contact: string, command: string) => invoke<string>("meshcore_cli", { account, contact, command }),
+  meshcoreStatus: (account: string, contact: string) => invoke<MeshCoreStatus>("meshcore_status", { account, contact }),
+  meshcoreTelemetry: (account: string, contact: string) => invoke<MeshCoreReading[]>("meshcore_telemetry", { account, contact }),
   /** A MeshCore radio's channels. */
   meshcoreSettings: (account: string) => invoke<MeshCoreSettings>("meshcore_settings", { account }),
   /** Adds "#name" (a hashtag channel), a channel with a key you were given (hex), or a new private one. */

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { backend, isLive, type MeshCoreSettings, type MeshLinkPreview, type MeshSettings } from "./backend";
+import { backend, isLive, type MeshCorePermissions, type MeshCoreSettings, type MeshLinkPreview, type MeshSettings } from "./backend";
 import { t } from "./i18n";
+import { LocationEditor } from "./MeshTools";
 import { Row } from "./SettingsRows";
 
 // A Meshtastic radio's settings, on its account card: region, preset and hops (the radio
 // restarts to apply them), its channels (rename, new key, remove, share as a link or QR code),
-// and joining channels from a link someone shared.
+// and joining channels from a link someone shared; where it is, and who may administer it.
 
 /** "EU_868" → "EU 868"; "LONG_FAST" → "Long Fast". */
 const regionName = (r: string) => r.replace(/_/g, " ");
@@ -39,6 +40,10 @@ export function RadioSettings({ account }: { account: string }) {
       {s.channels.map((c) => <ChannelRow key={c.index} account={account} c={c} preset={s.preset} run={run} />)}
       <AddChannel full={s.channels.length >= 8} onAdd={(name) => run(backend.meshSaveChannel(account, null, name, false, false), t("radio.added", { name }))} />
       <JoinLink account={account} run={run} />
+      <h3>{t("mesh.location")}</h3>
+      <LocationEditor location={s.location} onSave={(at) => run(backend.meshSetPosition(account, at), t("mesh.locationSaved"))} onClear={() => run(backend.meshSetPosition(account, null))} />
+      <p className="hint">{t("mesh.locationHint")}</p>
+      {s.security && <Security account={account} security={s.security} run={run} />}
       {notice && <p className="hint radio-notice">{notice}</p>}
       {error && <p className="error">{error}</p>}
     </div>
@@ -92,6 +97,80 @@ function Lora({ s, run }: { s: MeshSettings; run: (region: string, preset: strin
 }
 
 type Run = (p: Promise<unknown>, done?: string) => Promise<unknown>;
+
+/** Who may administer the radio over the mesh: their radios' public keys; managed mode. */
+function Security({ account, security, run }: { account: string; security: NonNullable<MeshSettings["security"]>; run: Run }) {
+  const [keys, setKeys] = useState(security.adminKeys.join("\n"));
+  const [managed, setManaged] = useState(security.managed);
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => { setKeys(security.adminKeys.join("\n")); setManaged(security.managed); }, [security.adminKeys.join(), security.managed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = keys.split(/\s+/).filter(Boolean);
+  const changed = list.join() !== security.adminKeys.join() || managed !== security.managed;
+  const save = () => run(backend.meshSetAdmin(account, list, managed), t("radio.restarting"));
+  return (
+    <>
+      <h3>{t("mesh.security")}</h3>
+      <p className="hint">{t("mesh.publicKeyHint")}</p>
+      <div className="radio-inline">
+        <input readOnly value={security.publicKey} onFocus={(e) => e.currentTarget.select()} />
+        <button className="btn small" onClick={() => navigator.clipboard.writeText(security.publicKey).catch(() => {})}>{t("radio.copy")}</button>
+      </div>
+      <p className="hint">{t("mesh.adminKeysHint")}</p>
+      <textarea className="mesh-keys" rows={3} spellCheck={false} value={keys} placeholder={t("mesh.adminKeysPlaceholder")} onChange={(e) => setKeys(e.target.value)} />
+      <label className="radio-theirs">
+        <input type="checkbox" checked={managed} disabled={!list.length && !managed} onChange={(e) => setManaged(e.target.checked)} />
+        <span>{t("mesh.managed")}</span>
+      </label>
+      {changed && !confirm && (
+        <div className="radio-actions">
+          <button className="btn primary small" disabled={list.length > 3} onClick={() => (managed && !security.managed ? setConfirm(true) : void save())}>{t("radio.apply")}</button>
+          <button className="btn small" onClick={() => { setKeys(security.adminKeys.join("\n")); setManaged(security.managed); }}>{t("common.cancel")}</button>
+          {list.length > 3 && <span className="hint">{t("mesh.adminKeysMax")}</span>}
+        </div>
+      )}
+      {confirm && (
+        <div className="radio-confirm">
+          <p>{t("mesh.managedWarning")}</p>
+          <div className="radio-actions">
+            <button className="btn danger small" onClick={() => { setConfirm(false); void save(); }}>{t("mesh.managedConfirm")}</button>
+            <button className="btn small" onClick={() => setConfirm(false)}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A MeshCore radio: who may ask it for its battery, location and sensors; what it shares. */
+function CorePermissions({ account, p, run }: { account: string; p: MeshCorePermissions; run: Run }) {
+  const set = (change: Partial<MeshCorePermissions>) => run(backend.meshcoreSetPermissions(account, { ...p, ...change }));
+  const who = (field: "telemetryBase" | "telemetryLocation" | "telemetryEnvironment", label: string) => (
+    <Row label={label}>
+      <select value={p[field]} onChange={(e) => void set({ [field]: Number(e.target.value) })}>
+        <option value={0}>{t("meshcore.allow.0")}</option>
+        {p[field] === 1 && <option value={1}>{t("meshcore.allow.1")}</option>}
+        <option value={2}>{t("meshcore.allow.2")}</option>
+      </select>
+    </Row>
+  );
+  return (
+    <>
+      <h3>{t("meshcore.permissions")}</h3>
+      <p className="hint">{t("meshcore.permissionsHint")}</p>
+      {who("telemetryBase", t("meshcore.allowBase"))}
+      {who("telemetryLocation", t("meshcore.allowLocation"))}
+      {who("telemetryEnvironment", t("meshcore.allowSensors"))}
+      <label className="radio-theirs">
+        <input type="checkbox" checked={p.shareLocation} onChange={(e) => void set({ shareLocation: e.target.checked })} />
+        <span>{t("meshcore.shareLocation")}</span>
+      </label>
+      <label className="radio-theirs">
+        <input type="checkbox" checked={p.autoAdd} onChange={(e) => void set({ autoAdd: e.target.checked })} />
+        <span>{t("meshcore.autoAdd")}</span>
+      </label>
+    </>
+  );
+}
 
 /** One channel: its name and key, and what can be done with it. */
 function ChannelRow({ account, c, preset, run }: { account: string; c: MeshSettings["channels"][number]; preset: string; run: Run }) {
@@ -287,6 +366,10 @@ export function MeshCoreCard({ account }: { account: string }) {
               <input value={secret} maxLength={32} placeholder={t("meshcore.keyPlaceholder")} spellCheck={false} onChange={(e) => setSecret(e.target.value.replace(/[^0-9a-fA-F]/g, ""))} />
             </div>
           )}
+          <h3>{t("mesh.location")}</h3>
+          <LocationEditor location={s.location} onSave={(at) => run(backend.meshcoreSetLocation(account, at), t("mesh.locationSaved"))} onClear={() => run(backend.meshcoreSetLocation(account, null))} />
+          <p className="hint">{t("meshcore.locationHint")}</p>
+          {s.permissions && <CorePermissions account={account} p={s.permissions} run={run} />}
         </>
       )}
       {notice && <p className="hint radio-notice">{notice}</p>}

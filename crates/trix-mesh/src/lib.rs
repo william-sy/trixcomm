@@ -1,9 +1,11 @@
-//! A Meshtastic radio as an account: plugged in over USB, or a node on the network (TCP, port
-//! 4403). The radio's channels are rooms, direct messages to a node are 1:1 chats, and the nodes
+//! A Meshtastic radio as an account: plugged in over USB, over Bluetooth, or a node on the
+//! network (TCP, port 4403). The radio's channels are rooms, direct messages to a node are 1:1 chats, and the nodes
 //! it has heard are the people. Messages are short (200 bytes), text only; a reaction goes out as
 //! a Meshtastic tapback. The radio keeps no history: what you see arrived while Trixcomm was on.
 
 mod acks;
+pub mod ask;
+pub mod ble;
 pub mod core;
 mod history;
 pub mod radio;
@@ -35,8 +37,14 @@ use state::{node_id, node_num, Mesh, Target};
 pub const PROTOCOL: &str = "mesh";
 /// Meshtastic's port for apps on the network.
 const TCP_PORT: u16 = 4403;
-/// How long the radio may take to send its node list and settings after connecting.
+/// How long the radio may take to send its node list and settings after connecting (Bluetooth
+/// is slower, and may wait for the pairing dialog).
 const CONFIG_TIMEOUT: Duration = Duration::from_secs(30);
+const BLE_CONFIG_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long another node may take to answer a request (it may be several hops away).
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+/// A remote admin session key is good for 300 s on the node; a fresh one is asked for before then.
+const PASSKEY_LIFE: Duration = Duration::from_secs(240);
 /// A radio's long name, at most (the radio's own limit is 39 bytes).
 const MAX_LONG_NAME: usize = 39;
 /// The radio retries a few times and then reports an error; without any answer by now, the
@@ -51,6 +59,8 @@ pub enum Link {
     Serial { port: String },
     /// A node on the network: "192.168.1.20" or "meshtastic.local:4403".
     Tcp { address: String },
+    /// A radio over Bluetooth, by the name it advertises ("Heltec_a1b2", "MeshCore-Willem").
+    Bluetooth { name: String },
 }
 
 impl Link {
@@ -58,21 +68,35 @@ impl Link {
         match self {
             Link::Serial { port } => port.rsplit('/').next().unwrap_or(port).to_owned(),
             Link::Tcp { address } => address.clone(),
+            Link::Bluetooth { name } => name.clone(),
         }
     }
 
-    /// Connects and asks the radio for its settings (which it then sends as packets).
-    async fn open(&self) -> Result<(PacketReceiver, ConnectedStreamApi<Configured>)> {
+    fn config_timeout(&self) -> Duration {
+        if matches!(self, Link::Bluetooth { .. }) { BLE_CONFIG_TIMEOUT } else { CONFIG_TIMEOUT }
+    }
+
+    /// Connects and asks the radio for its settings (which it then sends as packets). Over
+    /// Bluetooth, the link under the radio's new name when it was renamed.
+    async fn open(&self) -> Result<(PacketReceiver, ConnectedStreamApi<Configured>, Option<Link>)> {
         let api = StreamApi::new();
+        let mut renamed = None;
         let (packets, api) = match self {
             Link::Serial { port } => api.connect(utils::stream::build_serial_stream(port.clone(), None, None, None).map_err(err)?).await,
             Link::Tcp { address } => {
                 let address = if address.contains(':') { address.trim().to_owned() } else { format!("{}:{TCP_PORT}", address.trim()) };
                 api.connect(utils::stream::build_tcp_stream(address).await.map_err(|e| AdapterError::Network(e.to_string()))?).await
             }
+            Link::Bluetooth { name } => {
+                let (stream, now) = ble::meshtastic(name).await?;
+                if now != *name {
+                    renamed = Some(Link::Bluetooth { name: now });
+                }
+                api.connect(stream).await
+            }
         };
         let api = api.configure(utils::generate_rand_id()).await.map_err(err)?;
-        Ok((packets, api))
+        Ok((packets, api, renamed))
     }
 }
 
@@ -116,9 +140,10 @@ pub(crate) fn now() -> Timestamp {
 
 /// Adds a radio: connects, waits for its node list and settings, and takes its name.
 pub async fn login(link: Link, data_dir: &Path) -> Result<(Arc<MeshAdapter>, Vec<u8>)> {
-    let (mut packets, api) = link.open().await?;
+    let (mut packets, api, renamed) = link.open().await?;
+    let link = renamed.unwrap_or(link);
     let mut mesh = Mesh::new(AccountId(String::new()), 0);
-    let done = tokio::time::timeout(CONFIG_TIMEOUT, async {
+    let done = tokio::time::timeout(link.config_timeout(), async {
         while let Some(packet) = packets.recv().await {
             let complete = matches!(packet.payload_variant, Some(from_radio::PayloadVariant::ConfigCompleteId(_)));
             mesh.ingest(packet, now());
@@ -160,6 +185,9 @@ enum Command {
     Config { config: protobufs::Config, done: oneshot::Sender<Result<()>> },
     /// A channel slot: added, changed, or turned off.
     Channel { channel: protobufs::Channel, done: oneshot::Sender<Result<()>> },
+    /// A packet of our own making (a request to a node, an admin message): answered once the
+    /// expected answer comes (None: once it's handed to the radio).
+    Request { packet: protobufs::MeshPacket, expect: Option<ask::Expect>, done: oneshot::Sender<Result<protobufs::MeshPacket>> },
 }
 
 /// The radios signed in, so the host can reach one's settings (they aren't part of the
@@ -190,7 +218,11 @@ struct Outbound {
 
 pub struct MeshAdapter {
     account: Mutex<Account>,
-    session: Mutex<Session>,
+    session: Arc<Mutex<Session>>,
+    /// Remote admin session keys, per node, with when they came.
+    passkeys: Mutex<HashMap<u32, (Vec<u8>, Instant)>>,
+    /// Nodes opened for administering: their LoRa settings, the base for a change.
+    remote_lora: Mutex<HashMap<u32, protobufs::config::LoRaConfig>>,
     /// Where the history is kept ("…/mesh").
     dir: PathBuf,
     history: Mutex<Option<Arc<History>>>,
@@ -207,7 +239,9 @@ impl MeshAdapter {
         let mesh = Arc::new(Mutex::new(Mesh::new(account.id.clone(), session.node)));
         Self {
             account: Mutex::new(account),
-            session: Mutex::new(session),
+            session: Arc::new(Mutex::new(session)),
+            passkeys: Mutex::default(),
+            remote_lora: Mutex::default(),
             dir: data_dir.join("mesh"),
             history: Mutex::new(None),
             reads: Mutex::default(),
@@ -302,7 +336,11 @@ impl MeshAdapter {
 
     pub fn radio_settings(&self) -> radio::RadioSettings {
         let mesh = self.mesh.lock().unwrap();
-        radio::settings(mesh.lora.as_ref(), &mesh.settings, 0)
+        let mut settings = radio::settings(mesh.lora.as_ref(), &mesh.settings, 0);
+        let fixed = mesh.position_config.as_ref().is_some_and(|p| p.fixed_position);
+        settings.location = mesh.nodes.get(&mesh.me).and_then(|n| n.position).map(|(latitude, longitude)| radio::Location { latitude, longitude, fixed });
+        settings.security = mesh.security.as_ref().filter(|s| !s.public_key.is_empty()).map(radio::security);
+        settings
     }
 
     /// Region, preset and hops; the radio restarts to apply them.
@@ -398,6 +436,175 @@ impl MeshAdapter {
     }
 }
 
+/// Asking other nodes things, the radio's own location and who may administer it, and
+/// administering another node over the mesh.
+impl MeshAdapter {
+    async fn request(&self, packet: protobufs::MeshPacket, expect: Option<ask::Expect>) -> Result<protobufs::MeshPacket> {
+        let outbox = self.outbox.lock().unwrap().clone().ok_or_else(|| err("not connected to the radio"))?;
+        let (done, answer) = oneshot::channel();
+        outbox.send(Command::Request { packet, expect, done }).map_err(|_| err("not connected to the radio"))?;
+        answer.await.map_err(|_| AdapterError::Network("the radio went away".into()))?
+    }
+
+    fn me(&self) -> u32 {
+        self.mesh.lock().unwrap().me
+    }
+
+    fn node(user_id: &str) -> Result<u32> {
+        node_num(user_id).ok_or_else(|| err(format!("{user_id} isn't a node id")))
+    }
+
+    /// The way to a node and back, through the nodes that passed it on.
+    pub async fn traceroute(&self, node: &str) -> Result<ask::Route> {
+        let (to, me) = (Self::node(node)?, self.me());
+        let answer = self.request(ask::traceroute(me, to), Some(ask::Expect::Reply)).await?;
+        ask::route(&answer, me, &self.mesh.lock().unwrap()).ok_or_else(|| err("the answer couldn't be read"))
+    }
+
+    /// Asks a node where it is (ours isn't sent along). None: it doesn't share its position.
+    pub async fn ask_position(&self, node: &str) -> Result<Option<(f64, f64)>> {
+        let (to, me) = (Self::node(node)?, self.me());
+        let answer = self.request(ask::position(me, to, None), Some(ask::Expect::Reply)).await?;
+        let found = ask::position_of(&answer);
+        if let Some(position) = found {
+            self.mesh.lock().unwrap().nodes.entry(to).or_default().position = Some(position);
+        }
+        Ok(found)
+    }
+
+    /// Asks a node for its battery, voltage and air time.
+    pub async fn ask_telemetry(&self, node: &str) -> Result<ask::Telemetry> {
+        let (to, me) = (Self::node(node)?, self.me());
+        let answer = self.request(ask::telemetry(me, to), Some(ask::Expect::Reply)).await?;
+        let found = ask::telemetry_of(&answer).ok_or_else(|| err("the answer couldn't be read"))?;
+        if let Some(battery) = found.battery {
+            self.mesh.lock().unwrap().nodes.entry(to).or_default().battery = Some(battery);
+        }
+        Ok(found)
+    }
+
+    /// Fixes the radio's position (it then tells the mesh this one instead of its GPS's).
+    pub async fn set_position(&self, lat: f64, lon: f64) -> Result<()> {
+        ask::valid(lat, lon).map_err(err)?;
+        let me = self.me();
+        self.request(ask::admin(me, me, protobufs::admin_message::PayloadVariant::SetFixedPosition(ask::fixed(lat, lon)), vec![], false), None).await?;
+        let mut mesh = self.mesh.lock().unwrap();
+        mesh.nodes.entry(me).or_default().position = Some((lat, lon));
+        mesh.position_config.get_or_insert_with(Default::default).fixed_position = true;
+        Ok(())
+    }
+
+    /// Takes the fixed position away (the radio's GPS, if it has one, takes over).
+    pub async fn clear_position(&self) -> Result<()> {
+        let me = self.me();
+        self.request(ask::admin(me, me, protobufs::admin_message::PayloadVariant::RemoveFixedPosition(true), vec![], false), None).await?;
+        let mut mesh = self.mesh.lock().unwrap();
+        mesh.nodes.entry(me).or_default().position = None;
+        mesh.position_config.get_or_insert_with(Default::default).fixed_position = false;
+        Ok(())
+    }
+
+    /// Who may administer this radio over the mesh (their radios' public keys), and whether it's
+    /// managed: then only they can change it, not Trixcomm over USB or Bluetooth.
+    pub async fn set_admin(&self, keys: &[String], managed: bool) -> Result<()> {
+        let keys = radio::parse_admin_keys(keys).map_err(err)?;
+        if managed && keys.is_empty() {
+            return Err(err("add an admin key first: a managed radio can only be changed by its admins"));
+        }
+        let mut security = self.mesh.lock().unwrap().security.clone().ok_or_else(|| err("the radio hasn't sent its security settings (it needs firmware 2.5 or later)"))?;
+        // Sent back whole: a radio given no private key makes new keys.
+        if security.private_key.len() != 32 {
+            return Err(err("the radio didn't share its keys, so its security settings can't be changed from here"));
+        }
+        security.admin_key = keys;
+        security.is_managed = managed;
+        let config = protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Security(security)) };
+        self.command(|done| Command::Config { config, done }).await
+    }
+
+    /// An admin "get" to another node; its answer brings a session key for the changes after.
+    async fn remote_get(&self, to: u32, variant: protobufs::admin_message::PayloadVariant) -> Result<protobufs::AdminMessage> {
+        let me = self.me();
+        let answer = self.request(ask::admin(me, to, variant, vec![], true), Some(ask::Expect::Reply)).await?;
+        let message = ask::admin_of(&answer).ok_or_else(|| err("the answer couldn't be read"))?;
+        if !message.session_passkey.is_empty() {
+            self.passkeys.lock().unwrap().insert(to, (message.session_passkey.clone(), Instant::now()));
+        }
+        Ok(message)
+    }
+
+    /// An admin change on another node, with a fresh enough session key (asked for first).
+    async fn remote_set(&self, to: u32, variant: protobufs::admin_message::PayloadVariant) -> Result<()> {
+        let fresh = |a: &Self| a.passkeys.lock().unwrap().get(&to).filter(|(_, at)| at.elapsed() < PASSKEY_LIFE).map(|(k, _)| k.clone());
+        let key = match fresh(self) {
+            Some(key) => key,
+            None => {
+                self.remote_get(to, protobufs::admin_message::PayloadVariant::GetOwnerRequest(true)).await?;
+                fresh(self).ok_or_else(|| err("that node didn't start an admin session (firmware 2.5 or later?)"))?
+            }
+        };
+        let me = self.me();
+        self.request(ask::admin(me, to, variant, key, false), Some(ask::Expect::Ack)).await.map(drop)
+    }
+
+    /// Opens another node for administering: its names, LoRa settings and position. Fails when
+    /// it doesn't list this radio's key as an admin key.
+    pub async fn remote_open(&self, node: &str) -> Result<radio::RemoteNode> {
+        use protobufs::admin_message::{ConfigType, PayloadVariant as A};
+        use protobufs::config::PayloadVariant as C;
+        let to = Self::node(node)?;
+        let owner = match self.remote_get(to, A::GetOwnerRequest(true)).await?.payload_variant {
+            Some(A::GetOwnerResponse(user)) => user,
+            _ => return Err(err("that node didn't say who it is")),
+        };
+        let lora = match self.remote_get(to, A::GetConfigRequest(ConfigType::LoraConfig as i32)).await?.payload_variant {
+            Some(A::GetConfigResponse(protobufs::Config { payload_variant: Some(C::Lora(lora)) })) => Some(lora),
+            _ => None,
+        };
+        let fixed = match self.remote_get(to, A::GetConfigRequest(ConfigType::PositionConfig as i32)).await?.payload_variant {
+            Some(A::GetConfigResponse(protobufs::Config { payload_variant: Some(C::Position(p)) })) => p.fixed_position,
+            _ => false,
+        };
+        let position = self.mesh.lock().unwrap().nodes.get(&to).and_then(|n| n.position);
+        if let Some(lora) = &lora {
+            self.remote_lora.lock().unwrap().insert(to, lora.clone());
+        }
+        Ok(radio::remote(node_id(to), owner, lora.as_ref(), fixed, position))
+    }
+
+    pub async fn remote_rename(&self, node: &str, long: &str, short: &str) -> Result<()> {
+        let (long, short) = (long.trim(), short.trim());
+        if long.is_empty() || long.len() > MAX_LONG_NAME || short.is_empty() || short.len() > 4 {
+            return Err(err(format!("a name is 1 to {MAX_LONG_NAME} bytes, a short name 1 to 4")));
+        }
+        let user = protobufs::User { long_name: long.to_owned(), short_name: short.to_owned(), ..Default::default() };
+        self.remote_set(Self::node(node)?, protobufs::admin_message::PayloadVariant::SetOwner(user)).await
+    }
+
+    /// Another node's region, preset and hops (it restarts to apply them).
+    pub async fn remote_set_lora(&self, node: &str, region: &str, preset: &str, hop_limit: u32) -> Result<()> {
+        let to = Self::node(node)?;
+        let current = self.remote_lora.lock().unwrap().get(&to).cloned().ok_or_else(|| err("open the node first"))?;
+        let lora = radio::changed_lora(Some(&current), region, preset, hop_limit).map_err(err)?;
+        let config = protobufs::Config { payload_variant: Some(protobufs::config::PayloadVariant::Lora(lora.clone())) };
+        self.remote_set(to, protobufs::admin_message::PayloadVariant::SetConfig(config)).await?;
+        self.remote_lora.lock().unwrap().insert(to, lora);
+        Ok(())
+    }
+
+    pub async fn remote_set_position(&self, node: &str, lat: f64, lon: f64) -> Result<()> {
+        ask::valid(lat, lon).map_err(err)?;
+        let to = Self::node(node)?;
+        self.remote_set(to, protobufs::admin_message::PayloadVariant::SetFixedPosition(ask::fixed(lat, lon))).await?;
+        self.mesh.lock().unwrap().nodes.entry(to).or_default().position = Some((lat, lon));
+        Ok(())
+    }
+
+    pub async fn remote_reboot(&self, node: &str) -> Result<()> {
+        self.remote_set(Self::node(node)?, protobufs::admin_message::PayloadVariant::RebootSeconds(5)).await
+    }
+}
+
 /// Catches the packet the library sends, so its id is known (and it shows as our message).
 struct Router {
     me: u32,
@@ -477,26 +684,68 @@ struct Waiting {
 
 /// Holds the connection: passes on what the radio says, sends what's queued, and reconnects
 /// (the radio unplugged, the node rebooted) with growing pauses.
-async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc::UnboundedReceiver<Command>) {
+/// A request waiting for its answer.
+struct Pending {
+    to: u32,
+    expect: ask::Expect,
+    done: oneshot::Sender<Result<protobufs::MeshPacket>>,
+    since: Instant,
+}
+
+async fn run(session: Arc<Mutex<Session>>, account: AccountId, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc::UnboundedReceiver<Command>) {
     let mut up = None;
     let mut wait = Duration::from_secs(2);
     let mut waiting: HashMap<u32, Waiting> = HashMap::new();
+    let mut requests: HashMap<u32, Pending> = HashMap::new();
     let mut tick = tokio::time::interval(Duration::from_secs(5));
     loop {
+        let (link, expected) = {
+            let s = session.lock().unwrap();
+            (s.link.clone(), s.node)
+        };
         let reason = match link.open().await {
             Err(e) => e.to_string(),
-            Ok((mut packets, mut api)) => {
+            Ok((mut packets, mut api, renamed)) => {
+                if let Some(renamed) = renamed {
+                    // Found under its new Bluetooth name: kept, so it's found at once next time.
+                    let mut s = session.lock().unwrap();
+                    s.link = renamed;
+                    if let Ok(blob) = serde_json::to_vec(&*s) {
+                        out.forward(AdapterEvent::SessionChanged { account: account.clone(), session: blob });
+                    }
+                }
                 mesh.lock().unwrap().reset_channels();
                 let reason = loop {
                     tokio::select! {
                         packet = packets.recv() => {
                             let Some(packet) = packet else { break "the radio went away".to_owned() };
+                            if let Some(from_radio::PayloadVariant::MyInfo(info)) = &packet.payload_variant {
+                                // Another radio on that port (or the only one in Bluetooth reach).
+                                if expected != 0 && info.my_node_num != expected {
+                                    break format!("a different radio answered ({}, not {})", node_id(info.my_node_num), node_id(expected));
+                                }
+                            }
                             if let Some(from_radio::PayloadVariant::Packet(p)) = &packet.payload_variant {
                                 if let Some((id, from, code)) = acks::routing(p) {
                                     if let Some(outcome) = waiting.get(&id).and_then(|w| acks::outcome(w.to, from, code)) {
                                         if let Some(w) = waiting.remove(&id) {
                                             settle(&mesh, &out, w, outcome);
                                         }
+                                    }
+                                    if let Some(r) = requests.get(&id) {
+                                        if code != 0 {
+                                            let r = requests.remove(&id).expect("just seen");
+                                            let _ = r.done.send(Err(AdapterError::Other(acks::reason(code, false).to_owned())));
+                                        } else if r.expect == ask::Expect::Ack && from == r.to {
+                                            let r = requests.remove(&id).expect("just seen");
+                                            let _ = r.done.send(Ok(p.clone()));
+                                        }
+                                    }
+                                }
+                                if let Some((id, from)) = ask::reply(p) {
+                                    if requests.get(&id).is_some_and(|r| r.expect == ask::Expect::Reply && r.to == from) {
+                                        let r = requests.remove(&id).expect("just seen");
+                                        let _ = r.done.send(Ok(p.clone()));
                                     }
                                 }
                             }
@@ -554,9 +803,27 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
                                     }
                                     let _ = done.send(result);
                                 }
+                                Command::Request { packet, expect, done } => {
+                                    let (id, to) = (packet.id, packet.to);
+                                    match api.send_to_radio_packet(Some(protobufs::to_radio::PayloadVariant::Packet(packet.clone()))).await {
+                                        Err(e) => drop(done.send(Err(err(e)))),
+                                        Ok(()) => match expect {
+                                            None => drop(done.send(Ok(packet))),
+                                            Some(expect) => {
+                                                requests.insert(id, Pending { to, expect, done, since: Instant::now() });
+                                            }
+                                        },
+                                    }
+                                }
                             }
                         }
                         _ = tick.tick() => {
+                            let late: Vec<u32> = requests.iter().filter(|(_, r)| r.since.elapsed() > REQUEST_TIMEOUT).map(|(id, _)| *id).collect();
+                            for id in late {
+                                if let Some(r) = requests.remove(&id) {
+                                    let _ = r.done.send(Err(AdapterError::Other("no answer from that node".into())));
+                                }
+                            }
                             let late: Vec<u32> = waiting.iter().filter(|(_, w)| w.since.elapsed() > ACK_TIMEOUT).map(|(id, _)| *id).collect();
                             for id in late {
                                 if let Some(w) = waiting.remove(&id) {
@@ -574,6 +841,9 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
         for (_, w) in waiting.drain() {
             settle(&mesh, &out, w, acks::Outcome::Delivered);
         }
+        for (_, r) in requests.drain() {
+            let _ = r.done.send(Err(AdapterError::Network("the radio went away before the answer came".into())));
+        }
         if out.events.is_closed() {
             return;
         }
@@ -587,6 +857,7 @@ async fn run(link: Link, mesh: Arc<Mutex<Mesh>>, out: Arc<Out>, mut outbox: mpsc
             match queued {
                 Command::Send(q) => drop(q.done.send(Err(gone()))),
                 Command::Rename { done, .. } | Command::Config { done, .. } | Command::Channel { done, .. } => drop(done.send(Err(gone()))),
+                Command::Request { done, .. } => drop(done.send(Err(gone()))),
             }
         }
         tokio::time::sleep(wait).await;
@@ -680,8 +951,7 @@ impl ProtocolAdapter for MeshAdapter {
         let (outbox, queued) = mpsc::unbounded_channel();
         *self.outbox.lock().unwrap() = Some(outbox);
         *self.events.lock().unwrap() = Some(events);
-        let link = self.session.lock().unwrap().link.clone();
-        let task = tokio::spawn(run(link, self.mesh.clone(), out, queued));
+        let task = tokio::spawn(run(self.session.clone(), self.account.lock().unwrap().id.clone(), self.mesh.clone(), out, queued));
         if let Some(old) = self.task.lock().unwrap().replace(task) {
             old.abort();
         }
@@ -795,6 +1065,8 @@ mod tests {
         let session = Session { link: Link::Tcp { address: "192.168.1.20".into() }, node: 7, history_key: None };
         let json = serde_json::to_string(&session).unwrap();
         assert_eq!(json, r#"{"link":{"kind":"tcp","address":"192.168.1.20"},"node":7}"#);
+        let ble: Link = serde_json::from_str(r#"{"kind":"bluetooth","name":"Heltec_a1b2"}"#).unwrap();
+        assert_eq!(ble.describe(), "Heltec_a1b2");
         let back: Session = serde_json::from_str(r#"{"link":{"kind":"serial","port":"/dev/ttyACM0"},"node":1}"#).unwrap();
         assert_eq!(back.link, Link::Serial { port: "/dev/ttyACM0".into() });
         assert_eq!(back.link.describe(), "ttyACM0");

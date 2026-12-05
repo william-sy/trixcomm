@@ -5,6 +5,7 @@ import { backend, isLive, type DeviceInfo, type Profile } from "./backend";
 import { dateLocale, t } from "./i18n";
 import { useOrgs } from "./store";
 import { VERIFIED_EVENT } from "./VerificationDialog";
+import { NodeActions, RemoteAdmin, RepeaterConsole } from "./MeshTools";
 import type { Conversation } from "./types";
 
 /** Opens the profile card for `userId` near the clicked element. */
@@ -30,6 +31,10 @@ export function ProfileCard({ account, userId, at, convs, onClose, onOpen, onNot
   const [error, setError] = useState<string | null>(null);
   const [pos, setPos] = useState(at);
   const card = useRef<HTMLDivElement>(null);
+  // A mesh tool opened from the card (it stays open behind it).
+  const [tool, setTool] = useState<"admin" | "console" | null>(null);
+  const toolOpen = useRef(false);
+  toolOpen.current = tool !== null;
   const dm = convs.find((c) => c.orgId === account && c.dmUser === userId);
   const shared = (profile?.shared ?? []).map((k) => convs.find((c) => c.id === k)).filter((c): c is Conversation => !!c && c.kind !== "direct");
 
@@ -42,8 +47,8 @@ export function ProfileCard({ account, userId, at, convs, onClose, onOpen, onNot
   }, [account, userId]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const onDown = (e: MouseEvent) => card.current && !card.current.contains(e.target as Node) && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !toolOpen.current && onClose();
+    const onDown = (e: MouseEvent) => !toolOpen.current && card.current && !card.current.contains(e.target as Node) && onClose();
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);
     return () => {
@@ -102,6 +107,11 @@ export function ProfileCard({ account, userId, at, convs, onClose, onOpen, onNot
       </div>
       {profile?.absence && <AbsenceNote absence={profile.absence} />}
       {profile?.radio && <RadioNote node={profile.radio} />}
+      {profile?.radio && org && (org.protocol === "mesh" || org.protocol === "meshcore") && profile.userId !== me && (
+        <NodeActions account={account} protocol={org.protocol} userId={userId} radio={profile.radio} onTool={setTool} />
+      )}
+      {tool === "admin" && <RemoteAdmin account={account} node={userId} name={name} onClose={() => setTool(null)} />}
+      {tool === "console" && <RepeaterConsole account={account} contact={userId} name={name} room={profile?.radio?.role === "room"} onClose={() => setTool(null)} />}
       <div className="profile-actions">
         <button className="btn primary small" onClick={chat}>{t("profile.chat")}</button>
         <button className="btn small" onClick={() => navigator.clipboard.writeText(userId).catch(() => {})}>{t("profile.copyId")}</button>

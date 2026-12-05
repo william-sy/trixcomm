@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use meshtastic::protobufs::{self, channel::Role, config::lo_ra_config::{ModemPreset, RegionCode}};
 use meshtastic::Message as _;
@@ -63,6 +63,49 @@ pub struct RadioSettings {
     pub regions: Vec<String>,
     pub presets: Vec<String>,
     pub channels: Vec<ChannelView>,
+    /// Where the radio says it is (None: no position yet).
+    pub location: Option<Location>,
+    /// Who may administer the radio (None: firmware before 2.5, or not sent yet).
+    pub security: Option<Security>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Location {
+    pub latitude: f64,
+    pub longitude: f64,
+    /// Set by hand (rather than from the radio's GPS).
+    pub fixed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Security {
+    /// The radio's public key (base64): what someone adds to their node's admin keys to let
+    /// this radio administer it.
+    pub public_key: String,
+    /// The keys (base64) of the radios that may administer this one, at most 3.
+    pub admin_keys: Vec<String>,
+    /// Managed: changed only by an admin over the mesh (not over USB or Bluetooth any more).
+    pub managed: bool,
+}
+
+pub fn security(config: &protobufs::config::SecurityConfig) -> Security {
+    Security { public_key: STANDARD.encode(&config.public_key), admin_keys: config.admin_key.iter().filter(|k| !k.is_empty()).map(|k| STANDARD.encode(k)).collect(), managed: config.is_managed }
+}
+
+/// Admin keys as typed (base64, as Meshtastic's apps show them): each 32 bytes, at most 3.
+pub fn parse_admin_keys(keys: &[String]) -> Result<Vec<Vec<u8>>, String> {
+    let keys: Vec<&str> = keys.iter().map(|k| k.trim()).filter(|k| !k.is_empty()).collect();
+    if keys.len() > 3 {
+        return Err("a radio takes at most 3 admin keys".into());
+    }
+    keys.iter()
+        .map(|k| match STANDARD.decode(k).or_else(|_| STANDARD_NO_PAD.decode(k.trim_end_matches('='))) {
+            Ok(bytes) if bytes.len() == 32 => Ok(bytes),
+            _ => Err(format!("{k} isn't a radio's public key (44 characters of base64)")),
+        })
+        .collect()
 }
 
 /// The region names the radio knows, as it calls them.
@@ -94,6 +137,38 @@ pub fn settings(lora: Option<&protobufs::config::LoRaConfig>, channels: &BTreeMa
         regions: regions(),
         presets: presets(),
         channels: channels.iter().map(|(i, s)| ChannelView { index: *i, name: s.name.clone(), primary: *i == primary, key: key_kind(&s.psk) }).collect(),
+        location: None,
+        security: None,
+    }
+}
+
+/// Another node, opened for administering.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteNode {
+    pub id: String,
+    pub long_name: String,
+    pub short_name: String,
+    pub region: String,
+    pub preset: String,
+    pub hop_limit: u32,
+    pub regions: Vec<String>,
+    pub presets: Vec<String>,
+    pub location: Option<Location>,
+}
+
+pub fn remote(id: String, owner: protobufs::User, lora: Option<&protobufs::config::LoRaConfig>, fixed: bool, position: Option<(f64, f64)>) -> RemoteNode {
+    let s = settings(lora, &BTreeMap::new(), 0);
+    RemoteNode {
+        id,
+        long_name: owner.long_name,
+        short_name: owner.short_name,
+        region: s.region,
+        preset: s.preset,
+        hop_limit: s.hop_limit,
+        regions: s.regions,
+        presets: s.presets,
+        location: position.map(|(latitude, longitude)| Location { latitude, longitude, fixed }),
     }
 }
 

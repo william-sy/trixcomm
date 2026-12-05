@@ -11,13 +11,13 @@ async-trait.workspace = true
 futures.workspace = true
 serde.workspace = true
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "sync", "macros", "time"] }
+tokio = { version = "1", features = ["rt", "sync", "macros", "time", "io-util"] }
 rand = "0.9"
 log = "0.4"
 # The same store cipher the search index uses (history kept on disk, encrypted).
 matrix-sdk-store-encryption = "0.19"
 # The Meshtastic project's own library (serial and TCP, the radio's protobufs).
-meshtastic = { version = "0.1.9", default-features = false, features = ["tokio"] }
+meshtastic = { version = "0.1.9", default-features = false, features = ["tokio", "serde", "bluetooth-le"] }
 
 # Channel links (the radio's settings as base64) and their QR codes; the versions trix-matrix
 # and the desktop host already use.
@@ -26,8 +26,13 @@ qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 
 # MeshCore's companion radio protocol (a port of the project's Python library); hashtag
 # channels' keys are a SHA-256 of their name.
-meshcore-rs = { version = "0.2.0", default-features = false, features = ["serial", "tcp"] }
+meshcore-rs = { version = "0.2.0", default-features = false, features = ["serial", "tcp", "ble"] }
 sha2 = "0.10"
+
+# Bluetooth (LE), the same library both radio crates use: finding radios nearby, and our own
+# Meshtastic link over it (see ble.rs).
+btleplug = "0.12"
+uuid = "1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

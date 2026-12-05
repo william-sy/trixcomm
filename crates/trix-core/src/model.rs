@@ -150,6 +150,9 @@ pub struct RadioNode {
     pub snr: Option<f32>,
     /// How many nodes passed its packets on to reach us (0: heard directly).
     pub hops_away: Option<u32>,
+    /// Where it last said it is, in degrees (only when it shares its position).
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
 }
 
 /// An out of office notice.
