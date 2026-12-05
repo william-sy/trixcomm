@@ -1,7 +1,8 @@
 # Roadmap
 
 ## Decisions (2026-12-05)
-- Potentials next: mini games (22) and mobile (26). Matrix calls and widgets need a newer Matrix
+- Potential next: mobile (26); mini games (22) dropped the same day (a chat app stays a chat
+  app). Matrix calls and widgets need a newer Matrix
   server (one could be spun up for testing, as the Mattermost/Zulip ones were).
 - macOS notifications go together with signing (Developer ID, notarisation).
 - Teams and Chat list filling in after start: fine as it is (the alternative is holding the app
@@ -219,11 +220,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        window that has your attention; windows remembered. About 1–1.5 days
 21. [ ] L. Tabs in chats: Matrix room widgets (a website, a shared notepad, a dashboard) as tabs that
        sync with Element, "Add website tab"; for Talk a linked note or a Nextcloud Deck board
-22. [ ] L. Mini games, not during calls; our own designs. Matrix: two players in a direct chat with
-       moves as our own (encrypted, invisible) event type, only the invite and result as normal
-       messages; both need Trixcomm (a room widget would make it playable in Element Desktop/Web too).
-       Talk: not for two players (every move would be a visible chat line). Single-player puzzles
-       work for everyone. L for the first game with its frame, each next one smaller
+22. [-] (Dropped 2026-12-05: there are good games online; Trixcomm stays a chat app.) Mini games.
 23. [ ] S per language. More languages: quick to translate, but each needs someone who speaks it to
        check the result
 24. [ ] M–L / XL. (Waits for a test server.) SIP calls (idea 2026-11-26): a SIP account as its own connector (calls only),
