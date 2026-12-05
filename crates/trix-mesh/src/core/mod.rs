@@ -31,7 +31,7 @@ use trix_core::*;
 use crate::history::{History, Record};
 use crate::{err, key_bytes, new_key, now, Link, Out, ReceiverStream};
 pub use state::MAX_TEXT;
-use state::{degrees, hashtag_secret, hex, short_hash, unhex, Core, Target, PUBLIC_SECRET, TXT_CLI};
+use state::{degrees, hashtag_secret, hex, permissions_of, short_hash, unhex, with_permissions, Core, Target, PUBLIC_SECRET, TXT_CLI};
 
 pub const PROTOCOL: &str = "meshcore";
 /// MeshCore's port for apps on the network (its Wi-Fi companion firmware).
@@ -164,6 +164,8 @@ enum Command {
     Logout { key: [u8; 32], done: oneshot::Sender<Result<()>> },
     /// A command for a repeater (or room server) we're logged in to; answered with its reply.
     Cli { prefix: String, command: String, done: oneshot::Sender<Result<String>> },
+    /// A contact written back to the radio (its permissions changed).
+    Contact { contact: meshcore_rs::events::Contact, done: oneshot::Sender<Result<()>> },
     /// Asks a node for its status or its sensors' readings.
     Ask { key: [u8; 32], what: BinaryReqType, done: oneshot::Sender<Result<Answer>> },
 }
@@ -431,6 +433,20 @@ impl MeshCoreAdapter {
             self.session_changed(&session);
         }
         result
+    }
+
+    /// What a contact may ask for when "who may ask" is "contacts I allow": battery (1),
+    /// location (2), sensors (4).
+    pub fn contact_permissions(&self, contact: &str) -> Result<u8> {
+        let (prefix, _) = self.key_of(contact)?;
+        Ok(self.core.lock().unwrap().peers.get(&prefix).map(|p| permissions_of(p.contact.flags)).unwrap_or(0))
+    }
+
+    pub async fn set_contact_permissions(&self, contact: &str, permissions: u8) -> Result<()> {
+        let (prefix, _) = self.key_of(contact)?;
+        let mut contact = self.core.lock().unwrap().peers.get(&prefix).map(|p| p.contact.clone()).ok_or_else(|| err("that contact isn't on the radio any more"))?;
+        contact.flags = with_permissions(contact.flags, permissions);
+        self.command(|done| Command::Contact { contact, done }).await
     }
 
     /// Whether Trixcomm logs in to this contact by itself at connecting.
@@ -748,7 +764,7 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
             let gone = || AdapterError::Network("not connected to the radio".into());
             match command {
                 Command::Send { done, .. } => drop(done.send(Err(gone()))),
-                Command::Rename { done, .. } | Command::Channel { done, .. } | Command::Advert { done } | Command::Location { done, .. } | Command::Permissions { done, .. } | Command::Login { done, .. } | Command::Logout { done, .. } => drop(done.send(Err(gone()))),
+                Command::Rename { done, .. } | Command::Channel { done, .. } | Command::Advert { done } | Command::Location { done, .. } | Command::Permissions { done, .. } | Command::Login { done, .. } | Command::Logout { done, .. } | Command::Contact { done, .. } => drop(done.send(Err(gone()))),
                 Command::Cli { done, .. } => drop(done.send(Err(gone()))),
                 Command::Ask { done, .. } => drop(done.send(Err(gone()))),
             }
@@ -871,6 +887,15 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
                 }
                 Err(e) => drop(done.send(Err(err(e)))),
             }
+        }
+        Command::Contact { contact, done } => {
+            let result = commands.lock().await.add_contact(&contact).await.map_err(err);
+            if result.is_ok() {
+                if let Some(peer) = core.lock().unwrap().peers.get_mut(&hex(&contact.public_key[..6])) {
+                    peer.contact = contact;
+                }
+            }
+            let _ = done.send(result);
         }
         Command::Ask { key, what, done } => match commands.lock().await.send_binary_req(key.to_vec(), what).await {
             Ok(sent) => asked.asks.push((hex(&sent.expected_ack), hex(&key[..6]), done, Instant::now())),

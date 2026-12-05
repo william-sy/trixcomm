@@ -2088,6 +2088,8 @@ pub fn run() {
             mesh::meshcore_cli,
             mesh::meshcore_status,
             mesh::meshcore_telemetry,
+            mesh::meshcore_contact_permissions,
+            mesh::meshcore_set_contact_permissions,
             sign_out,
             conversations,
             teams,

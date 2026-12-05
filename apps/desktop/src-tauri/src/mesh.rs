@@ -191,3 +191,15 @@ pub async fn meshcore_status(account: String, contact: String) -> CmdResult<trix
 pub async fn meshcore_telemetry(account: String, contact: String) -> CmdResult<Vec<trix_mesh::core::lpp::Reading>> {
     core(&account)?.telemetry(&contact).await.map_err(|e| e.to_string())
 }
+
+/// What a MeshCore contact may ask for (battery 1, location 2, sensors 4), when "who may ask" is
+/// set to the contacts you allow.
+#[tauri::command]
+pub async fn meshcore_contact_permissions(account: String, contact: String) -> CmdResult<u8> {
+    core(&account)?.contact_permissions(&contact).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn meshcore_set_contact_permissions(account: String, contact: String, permissions: u8) -> CmdResult<()> {
+    core(&account)?.set_contact_permissions(&contact, permissions).await.map_err(|e| e.to_string())
+}

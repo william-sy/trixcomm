@@ -276,12 +276,12 @@ function AccountCard({ org, settings, set }: { org: Org } & Section) {
       {error && <p className="error">{error}</p>}
       {cropping && <ImageCropper title={t("settings.accounts.changePicture")} onCrop={(png) => backend.setAvatar(org.id, png)} onClose={() => setCropping(false)} />}
       {org.protocol === "matrix" && <ContactInfos org={org} />}
-      {org.protocol === "mesh" ? <RadioCard org={org} /> : org.protocol === "meshcore" ? <MeshCoreCard account={org.id} /> : <Sessions org={org} />}
+      {org.protocol === "mesh" || org.protocol === "meshcore" ? <RadioCard org={org} /> : <Sessions org={org} />}
     </section>
   );
 }
 
-/** A Meshtastic radio: how it's doing (its name is edited above, as for any account). */
+/** A mesh radio: how it's doing (its name is edited above, as for any account), its settings. */
 function RadioCard({ org }: { org: Org }) {
   const [radio, setRadio] = useState<Profile["radio"]>(null);
   useEffect(() => {
@@ -291,7 +291,7 @@ function RadioCard({ org }: { org: Org }) {
     <div className="radio-card">
       <p className="hint">{t("settings.accounts.radioHint")}</p>
       {radio && <RadioNote node={radio} />}
-      <RadioSettings account={org.id} />
+      {org.protocol === "meshcore" ? <MeshCoreCard account={org.id} /> : <RadioSettings account={org.id} />}
     </div>
   );
 }

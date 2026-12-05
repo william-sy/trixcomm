@@ -692,6 +692,9 @@ export const backend = {
   /** A command for a repeater (its CLI); its reply. */
   meshcoreCli: (account: string, contact: string, command: string) => invoke<string>("meshcore_cli", { account, contact, command }),
   meshcoreStatus: (account: string, contact: string) => invoke<MeshCoreStatus>("meshcore_status", { account, contact }),
+  /** What a contact may ask for (battery 1, location 2, sensors 4) when "who may ask" is the contacts you allow. */
+  meshcoreContactPermissions: (account: string, contact: string) => invoke<number>("meshcore_contact_permissions", { account, contact }),
+  meshcoreSetContactPermissions: (account: string, contact: string, permissions: number) => invoke<void>("meshcore_set_contact_permissions", { account, contact, permissions }),
   meshcoreTelemetry: (account: string, contact: string) => invoke<MeshCoreReading[]>("meshcore_telemetry", { account, contact }),
   /** A MeshCore radio's channels. */
   meshcoreSettings: (account: string) => invoke<MeshCoreSettings>("meshcore_settings", { account }),

@@ -105,6 +105,31 @@ export function NodeActions({ account, protocol, userId, radio, onTool }: { acco
       {error && <p className="error small">{error}</p>}
       {answer && <AnswerView answer={answer} />}
       {radio.latitude !== null && radio.longitude !== null && !answer && <p className="hint">{t("mesh.lastPosition")} <Place lat={radio.latitude} lon={radio.longitude} /></p>}
+      {!mesh && !server && <ContactAllow account={account} contact={userId} />}
+    </div>
+  );
+}
+
+/** What a MeshCore contact may ask your radio for, when "who may ask" is set to the contacts you
+ * allow (Settings → Accounts → the radio). */
+function ContactAllow({ account, contact }: { account: string; contact: string }) {
+  const [bits, setBits] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { void backend.meshcoreContactPermissions(account, contact).then(setBits).catch(() => setBits(null)); }, [account, contact]);
+  if (bits === null) return null;
+  const flip = (bit: number) => {
+    const next = bits ^ bit;
+    setBits(next);
+    setError(null);
+    backend.meshcoreSetContactPermissions(account, contact, next).catch((e) => { setBits(bits); setError(String(e)); });
+  };
+  return (
+    <div className="mesh-allow">
+      <span className="hint">{t("mesh.mayAsk")}</span>
+      {([[1, "meshcore.allowBase"], [2, "meshcore.allowLocation"], [4, "meshcore.allowSensors"]] as const).map(([bit, label]) => (
+        <label key={bit}><input type="checkbox" checked={(bits & bit) !== 0} onChange={() => flip(bit)} /> {t(label)}</label>
+      ))}
+      {error && <p className="error small">{error}</p>}
     </div>
   );
 }

@@ -52,7 +52,7 @@ impl Target {
 }
 
 /// A contact the radio knows.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Peer {
     pub name: String,
     pub public_key: [u8; 32],
@@ -64,6 +64,18 @@ pub struct Peer {
     pub path_len: i8,
     /// Where its advert said it is (degrees), when it shares that.
     pub position: Option<(f64, f64)>,
+    /// The contact as the radio has it, to write back changed (its permissions).
+    pub contact: Contact,
+}
+
+/// What a contact may ask for (the bits above the "favourite" bit of its flags): its battery
+/// (1), location (2), sensors (4). Used when "who may ask" is set to "contacts I allow".
+pub fn permissions_of(flags: u8) -> u8 {
+    (flags >> 1) & 0b111
+}
+
+pub fn with_permissions(flags: u8, permissions: u8) -> u8 {
+    (flags & !0b1110) | ((permissions & 0b111) << 1)
 }
 
 /// Microdegrees (as MeshCore sends them) to degrees; None for 0, 0 (not shared).
@@ -155,7 +167,7 @@ impl Core {
         for c in contacts {
             let prefix = hex(&c.public_key[..6]);
             let before = self.name_of(&prefix);
-            self.peers.insert(prefix.clone(), Peer { name: c.adv_name.clone(), public_key: c.public_key, kind: c.contact_type, last_advert: c.last_advert, path_len: c.path_len, position: degrees(c.adv_lat, c.adv_lon) });
+            self.peers.insert(prefix.clone(), Peer { name: c.adv_name.clone(), public_key: c.public_key, kind: c.contact_type, last_advert: c.last_advert, path_len: c.path_len, position: degrees(c.adv_lat, c.adv_lon), contact: c.clone() });
             if self.chats.contains(&prefix) && self.name_of(&prefix) != before {
                 events.push(AdapterEvent::ConversationUpserted(self.chat(&prefix)));
             }
@@ -386,6 +398,13 @@ mod tests {
         // Our own post, sent back by the room: ours.
         let mine = ContactMessage { signature: Some([1, 2, 3, 4]), sender_timestamp: 1_800_000_001, ..post };
         assert!(matches!(&c.contact_msg(&mine, 0)[..], [AdapterEvent::Message(m)] if m.from_me));
+    }
+
+    #[test]
+    fn contact_permissions_sit_above_the_favourite_bit() {
+        assert_eq!(with_permissions(0b0001, 0b101), 0b1011);
+        assert_eq!(permissions_of(0b1011), 0b101);
+        assert_eq!(with_permissions(0b1111, 0), 0b0001);
     }
 
     #[test]

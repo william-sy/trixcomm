@@ -151,8 +151,10 @@ export function Login({ dialog, onDone, onCancel }: Props) {
                 <button key={id} className={`kind-tile kind-${id}`} disabled={soon} title={soon ? t("login.soon") : undefined}
                   onClick={() => { if (soon) return; pickProtocol(id as Protocol); setStep({ kind: "server" }); }}>
                   <span className="kind-badge"><Badge /></span>
-                  <b>{t(`login.protocol.${id}`)}{soon && <span className="kind-soon">{t("login.soon")}</span>}</b>
-                  <span className="kind-text">{t(`login.pick.${id}`)}</span>
+                  <span className="kind-words">
+                    <b>{t(`login.protocol.${id}`)}{soon && <span className="kind-soon">{t("login.soon")}</span>}</b>
+                    <span className="kind-text">{t(`login.pick.${id}`)}</span>
+                  </span>
                 </button>
               ))}
             </div>

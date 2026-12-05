@@ -1805,12 +1805,14 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .radio-card { margin-top: 8px; }
 
 /* Add account, step 1: what kind, as tiles with a picture. */
-.kind-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.kind-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .12s, transform .12s; }
+.kind-tiles { display: flex; flex-direction: column; gap: 6px; }
+.kind-tile { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .12s, transform .12s; }
+.kind-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .kind-tile:hover, .kind-tile:focus-visible { border-color: var(--accent); transform: translateY(-1px); }
 .kind-tile b { font-size: 14px; }
 .kind-text { font-size: 12px; line-height: 1.35; color: var(--text-muted); }
-.kind-badge { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; color: #fff; background: var(--kind, var(--accent)); }
+.kind-badge { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: #fff; background: var(--kind, var(--accent)); }
+.kind-tile .kind-badge svg { width: 22px; height: 22px; }
 .kind-badge.small { width: 30px; height: 30px; border-radius: 8px; }
 .kind-badge.small svg { width: 20px; height: 20px; }
 .kind-matrix { --kind: #0f9d76; }
@@ -1821,12 +1823,16 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 /* Step 2: the chosen kind's settings, with the way back above. */
 .kind-back { align-self: flex-start; margin: -6px 0 2px; }
 .kind-title { display: flex; align-items: center; gap: 10px; }
-@media (max-width: 420px) { .kind-tiles { grid-template-columns: 1fr; } }
 
 /* A Meshtastic radio's settings on its account card. */
-.radio-settings { margin-top: 10px; }
-.radio-settings h3 { font-size: 13px; margin: 16px 0 6px; }
-.radio-settings select { height: 30px; }
+.radio-settings { margin-top: 14px; }
+/* Settings → Accounts → a radio: inputs with their button in a row's control; wide rows' fields take the width. */
+.set-inline { display: flex; align-items: center; gap: 8px; }
+.set-inline.grow { flex: 1; min-width: 0; }
+.login-card.settings .set-row .set-control .set-inline.grow input { width: auto; flex: 1; min-width: 0; }
+.set-row.wide .set-control .radio-share { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.set-row.wide .set-control .mesh-keys { flex: 1; }
+.set-label .radio-channel-head { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .radio-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .radio-confirm { margin: 8px 0; padding: 10px 12px; border-radius: 6px; background: var(--bg-hover); font-size: 13px; }
 .radio-confirm p { margin: 0 0 4px; }
@@ -1854,6 +1860,8 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 
 /* Mesh radios: places, what a node answered, the repeater console, remote admin. */
 .mesh-place { white-space: nowrap; }
+.mesh-allow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; font-size: 13px; }
+.mesh-allow label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .mesh-location .hint { margin: 4px 0; }
 .mesh-actions .radio-actions { margin: 0 0 6px; }
 .mesh-actions .hint, .mesh-actions .error { margin: 4px 0; }
