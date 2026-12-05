@@ -363,8 +363,8 @@ function CoreChannels({ account, s, run }: { account: string; s: MeshCoreSetting
  * each contact's profile. */
 function CorePermissions({ account, p, run }: { account: string; p: MeshCorePermissions; run: Run }) {
   const set = (change: Partial<MeshCorePermissions>) => run(backend.meshcoreSetPermissions(account, { ...p, ...change }));
-  const who = (field: "telemetryBase" | "telemetryLocation" | "telemetryEnvironment", label: string) => (
-    <Row label={label}>
+  const who = (field: "telemetryBase" | "telemetryLocation" | "telemetryEnvironment", label: string, hint?: string) => (
+    <Row label={label} hint={hint}>
       <select value={p[field]} onChange={(e) => void set({ [field]: Number(e.target.value) })}>
         <option value={0}>{t("meshcore.allow.0")}</option>
         <option value={1}>{t("meshcore.allow.1")}</option>
@@ -375,8 +375,8 @@ function CorePermissions({ account, p, run }: { account: string; p: MeshCorePerm
   return (
     <Group title={t("meshcore.permissions")}>
       <Row hint={t("meshcore.permissionsHint")} />
-      {who("telemetryBase", t("meshcore.allowBase"))}
-      {who("telemetryLocation", t("meshcore.allowLocation"))}
+      {who("telemetryBase", t("meshcore.allowBase"), t("meshcore.allowBaseHint"))}
+      {who("telemetryLocation", t("meshcore.allowLocation"), t("meshcore.allowLocationHint"))}
       {who("telemetryEnvironment", t("meshcore.allowSensors"))}
     </Group>
   );

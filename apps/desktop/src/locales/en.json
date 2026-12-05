@@ -1912,5 +1912,11 @@
   "meshcore.autoAddHint": "Radios that announce themselves become contacts without asking.",
   "meshcore.shareLocationHint": "Others see the location above when your radio announces itself.",
   "meshcore.key": "Channel key",
-  "mesh.mayAsk": "May ask for:"
+  "mesh.mayAsk": "May ask for:",
+  "meshcore.allowCommands": "Commands",
+  "meshcore.allowCommandsHint": "They may send your radio commands (its CLI) from their console; whatever \"who may ask\" is set to.",
+  "meshcore.allowBaseHint": "Needed for any answer: without it the radio doesn't answer at all.",
+  "meshcore.allowLocationHint": "Only its GPS position, when the GPS is on. A location set by hand goes out in announcements instead.",
+  "mesh.commandsTitle": "Commands for {name}",
+  "mesh.commandsHint": "Commands for their radio's CLI (ver, clock, get radio…). It answers only when its owner allows your radio commands (on their side: your contact → Commands)."
 }

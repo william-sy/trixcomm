@@ -46,6 +46,7 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 /// The firmware's codes for what the protocol library doesn't cover.
 const CMD_SEND_TXT_MSG: u8 = 2;
 const CMD_SET_OTHER_PARAMS: u8 = 38;
+const CMD_SEND_BINARY_REQ: u8 = 50;
 /// What MeshCore's radios call themselves over Bluetooth: "MeshCore-" and their name.
 const BLE_PREFIX: &str = "MeshCore-";
 
@@ -435,8 +436,8 @@ impl MeshCoreAdapter {
         result
     }
 
-    /// What a contact may ask for when "who may ask" is "contacts I allow": battery (1),
-    /// location (2), sensors (4).
+    /// What a contact may do when "who may ask" is "contacts I allow": ask for the battery (1),
+    /// location (2), sensors (4); and send this radio commands (8, whatever "who may ask" is).
     pub fn contact_permissions(&self, contact: &str) -> Result<u8> {
         let (prefix, _) = self.key_of(contact)?;
         Ok(self.core.lock().unwrap().peers.get(&prefix).map(|p| permissions_of(p.contact.flags)).unwrap_or(0))
@@ -690,6 +691,11 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
                                         let _ = asked.asks.remove(i).2.send(Ok(Answer::Status(status)));
                                     }
                                 }
+                                (EventType::BinaryResponse, EventPayload::BinaryResponse { data, .. }) => {
+                                    if let Some(i) = event.attributes.get("tag").and_then(|tag| asked.asks.iter().position(|a| a.0 == *tag)) {
+                                        let _ = asked.asks.remove(i).2.send(Ok(Answer::Telemetry(data)));
+                                    }
+                                }
                                 (EventType::TelemetryResponse, EventPayload::Telemetry(data)) => {
                                     if let Some(i) = event.attributes.get("tag").and_then(|tag| asked.asks.iter().position(|a| a.0 == *tag || a.1 == *tag)) {
                                         let _ = asked.asks.remove(i).2.send(Ok(Answer::Telemetry(data)));
@@ -739,7 +745,7 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
                                 let _ = asked.cli.remove(&prefix).expect("just seen").0.send(Err(err("no reply (are you logged in?)")));
                             }
                             while let Some(i) = asked.asks.iter().position(|a| late(&a.3)) {
-                                let _ = asked.asks.remove(i).2.send(Err(err("no answer (out of reach, or log in first)")));
+                                let _ = asked.asks.remove(i).2.send(Err(err("no answer: out of reach, or it doesn't let you ask (it has to allow you at least its battery; a repeater wants you logged in)")));
                             }
                         }
                     }
@@ -896,6 +902,19 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
                 }
             }
             let _ = done.send(result);
+        }
+        // Telemetry as MeshCore's own apps ask for it: the type, then 4 reserved bytes (the first
+        // is a mask of permissions *not* wanted: 0, all of them). Its answer comes back as a plain
+        // binary response, matched by its tag below.
+        Command::Ask { key, what: BinaryReqType::Telemetry, done } => {
+            let mut frame = vec![CMD_SEND_BINARY_REQ];
+            frame.extend_from_slice(&key);
+            frame.extend_from_slice(&[BinaryReqType::Telemetry as u8, 0, 0, 0, 0]);
+            match commands.lock().await.send(&frame, Some(EventType::MsgSent)).await {
+                Ok(meshcore_rs::MeshCoreEvent { payload: EventPayload::MsgSent(sent), .. }) => asked.asks.push((hex(&sent.expected_ack), hex(&key[..6]), done, Instant::now())),
+                Ok(_) => drop(done.send(Err(err("the radio refused the request")))),
+                Err(e) => drop(done.send(Err(err(e)))),
+            }
         }
         Command::Ask { key, what, done } => match commands.lock().await.send_binary_req(key.to_vec(), what).await {
             Ok(sent) => asked.asks.push((hex(&sent.expected_ack), hex(&key[..6]), done, Instant::now())),

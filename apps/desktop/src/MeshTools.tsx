@@ -99,7 +99,7 @@ export function NodeActions({ account, protocol, userId, radio, onTool }: { acco
         {!mesh && <button className="btn small" disabled={!!busy} onClick={() => ask("status", backend.meshcoreStatus(account, userId).then((s) => ({ kind: "status", s })))}>{t("mesh.askStatus")}</button>}
         {!mesh && <button className="btn small" disabled={!!busy} onClick={() => ask("readings", backend.meshcoreTelemetry(account, userId).then((r) => ({ kind: "readings", r })))}>{t("mesh.askReadings")}</button>}
         {mesh && <button className="btn small" onClick={() => onTool("admin")}>{t("mesh.administer")}</button>}
-        {!mesh && server && <button className="btn small" onClick={() => onTool("console")}>{radio.role === "room" ? t("mesh.roomLogin") : t("mesh.console")}</button>}
+        {!mesh && <button className="btn small" onClick={() => onTool("console")}>{radio.role === "room" ? t("mesh.roomLogin") : t("mesh.console")}</button>}
       </div>
       {busy && <p className="hint">{t("mesh.asking")}</p>}
       {error && <p className="error small">{error}</p>}
@@ -126,8 +126,8 @@ function ContactAllow({ account, contact }: { account: string; contact: string }
   return (
     <div className="mesh-allow">
       <span className="hint">{t("mesh.mayAsk")}</span>
-      {([[1, "meshcore.allowBase"], [2, "meshcore.allowLocation"], [4, "meshcore.allowSensors"]] as const).map(([bit, label]) => (
-        <label key={bit}><input type="checkbox" checked={(bits & bit) !== 0} onChange={() => flip(bit)} /> {t(label)}</label>
+      {([[1, "meshcore.allowBase"], [2, "meshcore.allowLocation"], [4, "meshcore.allowSensors"], [8, "meshcore.allowCommands"]] as const).map(([bit, label]) => (
+        <label key={bit} title={bit === 8 ? t("meshcore.allowCommandsHint") : undefined}><input type="checkbox" checked={(bits & bit) !== 0} onChange={() => flip(bit)} /> {t(label)}</label>
       ))}
       {error && <p className="error small">{error}</p>}
     </div>
@@ -198,11 +198,13 @@ function ToolDialog({ title, onClose, children, wide }: { title: string; onClose
   );
 }
 
-/** A MeshCore repeater or room server: log in, then (a repeater) send it commands. */
-export function RepeaterConsole({ account, contact, name, room, onClose }: { account: string; contact: string; name: string; room: boolean; onClose: () => void }) {
+/** A MeshCore node's console. A repeater or room server: log in first (a room server then
+ * sends its posts). Someone's own radio: no login, it takes commands when its owner allows
+ * yours to send them. */
+export function RepeaterConsole({ account, contact, name, room, login: needsLogin = true, onClose }: { account: string; contact: string; name: string; room: boolean; login?: boolean; onClose: () => void }) {
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(!needsLogin);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [command, setCommand] = useState("");
@@ -237,7 +239,7 @@ export function RepeaterConsole({ account, contact, name, room, onClose }: { acc
     setCommand(next < 0 ? "" : history[next]!);
   };
   return (
-    <ToolDialog title={room ? t("mesh.roomTitle", { name }) : t("mesh.consoleTitle", { name })} onClose={onClose} wide={!room}>
+    <ToolDialog title={room ? t("mesh.roomTitle", { name }) : needsLogin ? t("mesh.consoleTitle", { name }) : t("mesh.commandsTitle", { name })} onClose={onClose} wide={!room}>
       {!loggedIn ? (
         <form onSubmit={login}>
           <p className="muted">{room ? t("mesh.roomIntro") : t("mesh.consoleIntro")}</p>
@@ -262,7 +264,7 @@ export function RepeaterConsole({ account, contact, name, room, onClose }: { acc
       ) : (
         <div className="mesh-console">
           <div className="mesh-console-log" ref={log}>
-            {!lines.length && <p className="hint">{t("mesh.consoleHint")}</p>}
+            {!lines.length && <p className="hint">{needsLogin ? t("mesh.consoleHint") : t("mesh.commandsHint")}</p>}
             {lines.map((l, i) => (
               <div key={i}>
                 <div className="mesh-cmd">&gt; {l.cmd}</div>
@@ -275,9 +277,11 @@ export function RepeaterConsole({ account, contact, name, room, onClose }: { acc
             <input autoFocus value={command} spellCheck={false} maxLength={150} placeholder="ver · clock · get radio · advert" onKeyDown={recall} onChange={(e) => setCommand(e.target.value)} />
             <button className="btn small primary" disabled={busy || !command.trim()}>{t("mesh.send")}</button>
           </form>
-          <div className="dialog-buttons">
-            <button className="btn" onClick={() => void logout()}>{t("mesh.logout")}</button>
-          </div>
+          {needsLogin && (
+            <div className="dialog-buttons">
+              <button className="btn" onClick={() => void logout()}>{t("mesh.logout")}</button>
+            </div>
+          )}
         </div>
       )}
       {error && <p className="error">{error}</p>}

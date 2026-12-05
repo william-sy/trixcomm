@@ -68,14 +68,15 @@ pub struct Peer {
     pub contact: Contact,
 }
 
-/// What a contact may ask for (the bits above the "favourite" bit of its flags): its battery
-/// (1), location (2), sensors (4). Used when "who may ask" is set to "contacts I allow".
+/// What a contact may do (the bits above the "favourite" bit of its flags): ask for the battery
+/// (1), location (2), sensors (4) when "who may ask" is "contacts I allow"; send this radio
+/// commands, its CLI (8).
 pub fn permissions_of(flags: u8) -> u8 {
-    (flags >> 1) & 0b111
+    (flags >> 1) & 0b1111
 }
 
 pub fn with_permissions(flags: u8, permissions: u8) -> u8 {
-    (flags & !0b1110) | ((permissions & 0b111) << 1)
+    (flags & !0b1_1110) | ((permissions & 0b1111) << 1)
 }
 
 /// Microdegrees (as MeshCore sends them) to degrees; None for 0, 0 (not shared).
@@ -405,6 +406,8 @@ mod tests {
         assert_eq!(with_permissions(0b0001, 0b101), 0b1011);
         assert_eq!(permissions_of(0b1011), 0b101);
         assert_eq!(with_permissions(0b1111, 0), 0b0001);
+        // Commands (the firmware's "remote CLI allowed", 0x10).
+        assert_eq!(with_permissions(0, 8), 0x10);
     }
 
     #[test]

@@ -111,7 +111,7 @@ export function ProfileCard({ account, userId, at, convs, onClose, onOpen, onNot
         <NodeActions account={account} protocol={org.protocol} userId={userId} radio={profile.radio} onTool={setTool} />
       )}
       {tool === "admin" && <RemoteAdmin account={account} node={userId} name={name} onClose={() => setTool(null)} />}
-      {tool === "console" && <RepeaterConsole account={account} contact={userId} name={name} room={profile?.radio?.role === "room"} onClose={() => setTool(null)} />}
+      {tool === "console" && <RepeaterConsole account={account} contact={userId} name={name} room={profile?.radio?.role === "room"} login={!!profile?.radio?.role} onClose={() => setTool(null)} />}
       <div className="profile-actions">
         <button className="btn primary small" onClick={chat}>{t("profile.chat")}</button>
         <button className="btn small" onClick={() => navigator.clipboard.writeText(userId).catch(() => {})}>{t("profile.copyId")}</button>

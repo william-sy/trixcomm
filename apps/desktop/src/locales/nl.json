@@ -1912,5 +1912,11 @@
   "meshcore.autoAddHint": "Radio's die zich aankondigen worden contact zonder te vragen.",
   "meshcore.shareLocationHint": "Anderen zien de locatie hierboven als je radio zich aankondigt.",
   "meshcore.key": "Kanaalsleutel",
-  "mesh.mayAsk": "Mag vragen om:"
+  "mesh.mayAsk": "Mag vragen om:",
+  "meshcore.allowCommands": "Opdrachten",
+  "meshcore.allowCommandsHint": "Ze mogen je radio opdrachten sturen (zijn CLI) vanuit hun console; los van wie mag vragen.",
+  "meshcore.allowBaseHint": "Nodig voor elk antwoord: zonder dit antwoordt de radio helemaal niet.",
+  "meshcore.allowLocationHint": "Alleen zijn gps-positie, als de gps aan staat. Een met de hand ingestelde locatie gaat mee in aankondigingen.",
+  "mesh.commandsTitle": "Opdrachten voor {name}",
+  "mesh.commandsHint": "Opdrachten voor de CLI van hun radio (ver, clock, get radio…). Hij antwoordt alleen als de eigenaar jouw radio opdrachten toestaat (aan hun kant: jouw contact → Opdrachten)."
 }
