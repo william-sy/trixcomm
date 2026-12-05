@@ -226,7 +226,10 @@ impl Directory {
         let content = m["content"].as_str().unwrap_or_default();
         let (text, uploads) = split_uploads(content);
         let mut events = vec![];
-        if !text.trim().is_empty() || uploads.is_empty() {
+        // A poll or todo list ("/poll …", "/todo …"): its widget instead of the command's text.
+        if let Some(body) = self.widget_body(id, m["submessages"].as_array().map(Vec::as_slice).unwrap_or_default()) {
+            events.push(base(id.to_string(), pos(id, 0), body));
+        } else if !text.trim().is_empty() || uploads.is_empty() {
             events.push(base(id.to_string(), pos(id, 0), self.text_body(&text)));
         }
         for (i, (name, path)) in uploads.iter().enumerate() {
@@ -262,7 +265,7 @@ impl Directory {
     /// server made whole.
     pub fn text_body(&self, content: &str) -> MessageBody {
         let text = self.plain(content);
-        let html = markdown_html(&text);
+        let html = markdown_html(&inline_math(&text)).map(|h| math_html(&h));
         MessageBody::Text { plain: text, html }
     }
 
@@ -305,6 +308,135 @@ pub fn pos(id: u64, n: u64) -> TimelinePos {
 /// The position "read up to and with message `id`".
 pub fn read_pos(id: u64) -> TimelinePos {
     id * 16 + 15
+}
+
+impl Directory {
+    /// A widget message's body: a poll (its results fetched by the UI), or a todo list's text.
+    pub fn widget_body(&self, id: u64, submessages: &[Value]) -> Option<MessageBody> {
+        match widget(submessages)? {
+            Widget::Poll(p) => Some(MessageBody::Poll { id: id.to_string(), question: p.question }),
+            Widget::Todo(t) => {
+                let mut lines = vec![];
+                if !t.title.is_empty() {
+                    lines.push(format!("**{}**", t.title));
+                }
+                for task in &t.tasks {
+                    let mark = if task.done { "- [x]" } else { "- [ ]" };
+                    lines.push(if task.desc.is_empty() { format!("{mark} {}", task.task) } else { format!("{mark} {}: {}", task.task, task.desc) });
+                }
+                Some(self.text_body(&lines.join("\n")))
+            }
+        }
+    }
+}
+
+/// A Zulip widget, from its message's submessages (the first one starts it; the rest change it).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Widget {
+    Poll(Poll),
+    Todo(Todo),
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Poll {
+    pub question: String,
+    /// (key, text): "canned,0" for the first options, "<sender>,<n>" for ones added later.
+    pub options: Vec<(String, String)>,
+    /// Who voted for which option.
+    pub votes: BTreeMap<String, std::collections::BTreeSet<u64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Todo {
+    pub title: String,
+    pub tasks: Vec<Task>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Task {
+    /// "0,canned" for the first tasks, "<n>,<sender>" for ones added later.
+    pub key: String,
+    pub task: String,
+    pub desc: String,
+    pub done: bool,
+}
+
+pub fn widget(submessages: &[Value]) -> Option<Widget> {
+    let parsed: Vec<(u64, Value)> = submessages
+        .iter()
+        .filter(|s| s["msg_type"].as_str().unwrap_or("widget") == "widget")
+        .filter_map(|s| Some((s["sender_id"].as_u64().unwrap_or(0), serde_json::from_str::<Value>(s["content"].as_str()?).ok()?)))
+        .collect();
+    let (_, first) = parsed.first()?;
+    let extra = &first["extra_data"];
+    match first["widget_type"].as_str()? {
+        "poll" => {
+            let mut poll = Poll { question: extra["question"].as_str().unwrap_or_default().to_owned(), ..Default::default() };
+            for (i, o) in extra["options"].as_array().into_iter().flatten().enumerate() {
+                poll.options.push((format!("canned,{i}"), o.as_str().unwrap_or_default().to_owned()));
+            }
+            for (sender, c) in &parsed[1..] {
+                match c["type"].as_str() {
+                    Some("vote") => {
+                        let Some(key) = c["key"].as_str() else { continue };
+                        let voters = poll.votes.entry(key.to_owned()).or_default();
+                        if c["vote"].as_i64() == Some(-1) {
+                            voters.remove(sender);
+                        } else {
+                            voters.insert(*sender);
+                        }
+                    }
+                    Some("new_option") => {
+                        let key = format!("{sender},{}", c["idx"].as_u64().unwrap_or(0));
+                        poll.options.push((key, c["option"].as_str().unwrap_or_default().to_owned()));
+                    }
+                    Some("question") => poll.question = c["question"].as_str().unwrap_or_default().to_owned(),
+                    _ => {}
+                }
+            }
+            Some(Widget::Poll(poll))
+        }
+        "todo" => {
+            let mut todo = Todo { title: extra["task_list_title"].as_str().unwrap_or_default().to_owned(), ..Default::default() };
+            for (i, t) in extra["tasks"].as_array().into_iter().flatten().enumerate() {
+                todo.tasks.push(Task { key: format!("{i},canned"), task: t["task"].as_str().unwrap_or_default().to_owned(), desc: t["desc"].as_str().unwrap_or_default().to_owned(), done: false });
+            }
+            for (sender, c) in &parsed[1..] {
+                match c["type"].as_str() {
+                    Some("new_task") => {
+                        let key = format!("{},{sender}", c["key"].as_u64().map(|k| k.to_string()).or(c["key"].as_str().map(ToOwned::to_owned)).unwrap_or_default());
+                        todo.tasks.push(Task { key, task: c["task"].as_str().unwrap_or_default().to_owned(), desc: c["desc"].as_str().unwrap_or_default().to_owned(), done: c["completed"].as_bool().unwrap_or(false) });
+                    }
+                    Some("strike") => {
+                        if let Some(task) = todo.tasks.iter_mut().find(|t| Some(t.key.as_str()) == c["key"].as_str()) {
+                            task.done = !task.done;
+                        }
+                    }
+                    Some("new_task_list_title") => todo.title = c["title"].as_str().unwrap_or_default().to_owned(),
+                    _ => {}
+                }
+            }
+            Some(Widget::Todo(todo))
+        }
+        _ => None,
+    }
+}
+
+/// A poll as Trixcomm shows it; `ours`: we started it.
+pub fn poll_view(poll: &Poll, me: u64, ours: bool) -> PollView {
+    let count = |key: &str| poll.votes.get(key).map(|v| v.len() as u32).unwrap_or(0);
+    let voters: std::collections::BTreeSet<u64> = poll.votes.values().flatten().copied().collect();
+    PollView {
+        question: poll.question.clone(),
+        answers: poll.options.iter().map(|(k, text)| (k.clone(), text.clone(), count(k))).collect(),
+        // Zulip polls take a vote on each option.
+        max_selections: poll.options.len().max(1) as u32,
+        disclosed: true,
+        ended: false,
+        mine: poll.options.iter().filter(|(k, _)| poll.votes.get(k).is_some_and(|v| v.contains(&me))).map(|(k, _)| k.clone()).collect(),
+        voters: voters.len() as u32,
+        ours,
+    }
 }
 
 pub fn reaction_id(message: u64, user: u64, code: &str) -> String {
@@ -458,6 +590,60 @@ fn file_body(name: &str, path: &str) -> MessageBody {
     MessageBody::File { name, media: format!("upload:{path}"), kind, mime: (!mime.is_empty()).then(|| mime.to_owned()), size: None, caption: None, voice: None }
 }
 
+/// Marks inline maths ("$$x^2$$", on one line) as code with a marker, for `math_html` to find.
+const MATH: char = '\u{f8ff}';
+
+pub fn inline_math(text: &str) -> String {
+    if !text.contains("$$") {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut in_fence = false;
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+        }
+        if in_fence {
+            out.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        while let Some(start) = rest.find("$$") {
+            let after = &rest[start + 2..];
+            let Some(end) = after.find("$$").filter(|e| *e > 0) else { break };
+            let tex = &after[..end];
+            let ticks = if tex.contains('`') { "``" } else { "`" };
+            out.push_str(&rest[..start]);
+            out.push_str(&format!("{ticks}{MATH}{tex}{ticks}"));
+            rest = &after[end + 2..];
+        }
+        out.push_str(rest);
+    }
+    out
+}
+
+/// Maths in the HTML as Matrix writes it (`data-mx-maths`, which the app sets with KaTeX):
+/// the marked inline code, and ```math blocks.
+pub fn math_html(html: &str) -> String {
+    let mut out = html.to_owned();
+    let open = format!("<code>{MATH}");
+    while let Some(start) = out.find(&open) {
+        let Some(len) = out[start..].find("</code>") else { break };
+        let tex = out[start + open.len()..start + len].to_owned();
+        out.replace_range(start..start + len + "</code>".len(), &format!("<span data-mx-maths=\"{tex}\"><code>{tex}</code></span>"));
+    }
+    let block = "<pre><code class=\"language-math\">";
+    while let Some(start) = out.find(block) {
+        let Some(len) = out[start..].find("</code></pre>") else { break };
+        let tex = out[start + block.len()..start + len].trim_end().to_owned();
+        out.replace_range(start..start + len + "</code></pre>".len(), &format!("<div data-mx-maths=\"{tex}\"><pre><code>{tex}</code></pre></div>"));
+    }
+    out
+}
+
 /// Markdown as HTML, only when there's formatting in it; typed HTML shown as text.
 pub fn markdown_html(text: &str) -> Option<String> {
     use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -572,6 +758,42 @@ mod tests {
         assert_eq!(spoilers("before\n```spoiler The end\nthey win\n```\nafter"), "before\n> **Spoiler: The end**\n> they win\n\nafter");
         let d = dir();
         assert_eq!(rewrite_mentions("hi [Anna](https://matrix.to/#/9)!", |id| d.users.get(&id).map(|u| u.name.clone())), "hi @**Anna|9**!");
+    }
+
+    #[test]
+    fn maths_as_matrix_writes_it() {
+        let d = dir();
+        let MessageBody::Text { plain, html: Some(html) } = d.text_body("area $$\\pi r^2$$ and\n```math\nx < 1\n```") else { panic!() };
+        assert_eq!(plain, "area $$\\pi r^2$$ and\n```math\nx < 1\n```");
+        assert!(html.contains(r#"<span data-mx-maths="\pi r^2"><code>\pi r^2</code></span>"#), "{html}");
+        assert!(html.contains(r#"<div data-mx-maths="x &lt; 1"><pre><code>x &lt; 1</code></pre></div>"#), "{html}");
+        // In a code block it stays as typed.
+        assert_eq!(inline_math("```\n$$a$$\n```"), "```\n$$a$$\n```");
+    }
+
+    #[test]
+    fn polls_and_todo_lists() {
+        let sub = |sender: u64, c: Value| json!({ "msg_type": "widget", "sender_id": sender, "content": c.to_string() });
+        let poll = vec![
+            sub(9, json!({ "widget_type": "poll", "extra_data": { "question": "Lunch?", "options": ["Pizza", "Sushi"] } })),
+            sub(7, json!({ "type": "vote", "key": "canned,1", "vote": 1 })),
+            sub(9, json!({ "type": "new_option", "idx": 1, "option": "Soup" })),
+            sub(9, json!({ "type": "vote", "key": "9,1", "vote": 1 })),
+            sub(7, json!({ "type": "vote", "key": "9,1", "vote": 1 })),
+            sub(7, json!({ "type": "vote", "key": "9,1", "vote": -1 })),
+        ];
+        let Some(Widget::Poll(p)) = widget(&poll) else { panic!() };
+        let view = poll_view(&p, ME, false);
+        assert_eq!(view.answers, vec![("canned,0".into(), "Pizza".into(), 0), ("canned,1".into(), "Sushi".into(), 1), ("9,1".into(), "Soup".into(), 1)]);
+        assert_eq!((view.mine.clone(), view.voters), (vec!["canned,1".to_owned()], 2));
+        let todo = vec![
+            sub(9, json!({ "widget_type": "todo", "extra_data": { "task_list_title": "Release", "tasks": [{ "task": "Build", "desc": "" }] } })),
+            sub(7, json!({ "type": "new_task", "key": 1, "task": "Test", "desc": "on a server", "completed": false })),
+            sub(7, json!({ "type": "strike", "key": "0,canned" })),
+        ];
+        let d = dir();
+        let MessageBody::Text { plain, .. } = d.widget_body(5, &todo).unwrap() else { panic!() };
+        assert_eq!(plain, "**Release**\n- [x] Build\n- [ ] Test: on a server");
     }
 
     #[test]

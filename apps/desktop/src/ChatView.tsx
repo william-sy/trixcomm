@@ -1,5 +1,6 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { Avatar } from "./Avatar";
+import { reactionPicture, useCustomEmoji } from "./customEmoji";
 import { backend, formatTime, isLive, type ScheduledMessage, type SearchHit, type UploadProgress } from "./backend";
 import { Highlight } from "./TitleBar";
 import { Lightbox, MediaBody, MediaMenu, useMediaUi, type MediaActions } from "./Media";
@@ -615,7 +616,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
           </div>
         )}
         <Composer unknownCommands={org.protocol === "zulip" ? "text" : org.protocol === "mattermost" ? "remote" : undefined} key={`${conv.id}:${seed?.n ?? 0}`} initial={seed?.text ?? conv.draft} onDraft={(text) => keepDraft(conv.id, text) && dispatch({ type: "draft", id: conv.id, text })} onEditLast={() => editLast(mainList)} replyTo={replyTo} placeholder={posts ? t("chatView.newPost") : undefined} onCancelReply={() => setReplyTo(null)} onTyping={(t) => isLive && currentSettings().shareTyping && backend.setTyping(conv.id, t).catch(() => {})}
-          onPoll={isLive && !conv.invitedBy && (org.protocol === "matrix" || org.protocol === "talk") ? () => setPollDialog(true) : undefined}
+          onPoll={isLive && !conv.invitedBy && (org.protocol === "matrix" || org.protocol === "talk" || org.protocol === "zulip") ? () => setPollDialog(true) : undefined}
           onCommand={(name, args) => {
             if (name === "jumptodate") return void jumpToDate(args);
             if (name === "poll") return setPollDialog(true);
@@ -634,7 +635,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             setReplyTo(null);
           } : undefined}
           onVoice={isLive && !mesh ? (v) => backend.sendVoice(conv.id, v).catch((e) => onNotice(String(e))) : undefined}
-          account={conv.orgId} getPacks={isLive && org.protocol === "matrix" ? () => backend.imagePacks(conv.id) : undefined}
+          account={conv.orgId} getPacks={isLive && ["matrix", "mattermost", "zulip"].includes(org.protocol) ? () => backend.imagePacks(conv.id) : undefined}
           onSticker={isLive && org.protocol === "matrix" ? (img) => backend.sendSticker(conv.id, img.url, img.body ?? img.shortcode).catch((e) => onNotice(String(e))) : undefined} />
         </>}
       </main>
@@ -850,6 +851,8 @@ function ScheduledItem({ message, account, onEdit }: { message: ScheduledMessage
 
 function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, lastInRun = true, quoted, thread, onReply, onThread, onReact, onEdit, onDelete, onForward, onPin, pinned, gallery, media, onStatus, query, current, postMode, tick, onRetry, onDiscard }: ItemProps) {
   const keyHelp = useContext(KeyHelpContext)(account);
+  // The account's custom emoji: pictures for ":name:" reactions, and offered in the picker.
+  const emoji = useCustomEmoji(account);
   const visual = m.media?.kind === "image" || m.media?.kind === "sticker";
   const previewUrl = useMemo(() => (m.deleted || m.media || m.poll ? undefined : previewLink(m.body, m.html)), [m.deleted, m.media, m.poll, m.body, m.html]);
   const openProfile = useOpenProfile();
@@ -997,7 +1000,9 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
               {onReact && (
                 <span className="emoji-anchor">
                   <button className={`icon-btn ${popup === "emoji" ? "on" : ""}`} title={t("message.moreReactions")} onClick={(e) => openPopup("emoji", e, 320, 352)}>＋</button>
-                  {popup === "emoji" && <EmojiPicker style={popupStyle} onPick={(e) => { onReact(e); setPopup(null); }} onClose={() => setPopup(null)} />}
+                  {popup === "emoji" && <EmojiPicker style={popupStyle} onPick={(e) => { onReact(e); setPopup(null); }} onClose={() => setPopup(null)}
+                    account={account} packs={emoji.size ? [{ name: "", images: [...emoji].map(([shortcode, url]) => ({ shortcode, url, body: null, emoticon: true, sticker: false })) }] : undefined}
+                    onPickCustom={(img) => { onReact(img.url.startsWith("mxc://") ? img.url : `:${img.shortcode}:`); setPopup(null); }} />}
                 </span>
               )}
               {onReact && <span className="sep" />}
@@ -1024,7 +1029,7 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
           <div className="reactions">
             {m.reactions.map((r) => (
               <button key={r.key} className={`reaction ${r.mine ? "mine" : ""}`} title={r.senders.join(", ")} onClick={() => onReact?.(r.key)} disabled={!onReact}>
-                {r.key} <span>{r.count}</span>
+                {reactionPicture(account, r.key, emoji) ? <img className="reaction-emoji" src={reactionPicture(account, r.key, emoji)} alt={r.key} /> : r.key} <span>{r.count}</span>
               </button>
             ))}
           </div>

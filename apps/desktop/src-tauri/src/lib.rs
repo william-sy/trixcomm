@@ -991,6 +991,14 @@ async fn image_packs(state: State<'_, AppState>, key: String) -> CmdResult<Vec<t
     adapter_for(&state, &id.account.0)?.image_packs(Some(&id)).await.map_err(|e| e.to_string())
 }
 
+/// An account's custom emoji (its server's own, or a Matrix account's packs), to show ":name:"
+/// as the picture in messages and reactions.
+#[tauri::command]
+async fn custom_emoji(state: State<'_, AppState>, account: String) -> CmdResult<Vec<trix_core::PackImage>> {
+    let packs = adapter_for(&state, &account)?.image_packs(None).await.unwrap_or_default();
+    Ok(packs.into_iter().flat_map(|p| p.images).filter(|i| i.emoticon).collect())
+}
+
 #[tauri::command]
 async fn own_pack(state: State<'_, AppState>, account: String) -> CmdResult<trix_core::ImagePack> {
     adapter_for(&state, &account)?.own_pack().await.map_err(|e| e.to_string())
@@ -2283,6 +2291,7 @@ pub fn run() {
             send_file_bytes,
             send_voice,
             image_packs,
+            custom_emoji,
             send_sticker,
             poll,
             vote,

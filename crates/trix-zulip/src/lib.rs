@@ -153,6 +153,8 @@ struct State {
     /// The newest message id at all (to catch up from after a gap).
     max_id: u64,
     typing: HashMap<String, Vec<(u64, Instant)>>,
+    /// Widget messages (polls, todo lists): their conversation, sender and submessages so far.
+    widgets: HashMap<u64, (String, u64, Vec<Value>)>,
 }
 
 impl ZulipAdapter {
@@ -244,6 +246,9 @@ impl Inner {
                 if unread && m["flags"].is_array() {
                     state.unread.entry(remote.clone()).or_default().insert(id);
                 }
+                if let Some(subs) = m["submessages"].as_array().filter(|s| !s.is_empty()) {
+                    state.widgets.insert(id, (remote.clone(), sender, subs.clone()));
+                }
                 state.seen.insert(id, (remote.clone(), sender)).is_none()
             };
             if !fresh && !collect {
@@ -286,7 +291,7 @@ impl Inner {
     /// direct message chats; then loads recent messages (or what came while away).
     async fn register(self: &Arc<Self>) -> Result<()> {
         self.learn_emoji().await;
-        let event_types = json!(["message", "update_message", "delete_message", "reaction", "typing", "subscription", "stream", "update_message_flags", "presence", "realm_user", "user_topic"]).to_string();
+        let event_types = json!(["message", "update_message", "delete_message", "reaction", "typing", "subscription", "stream", "update_message_flags", "presence", "realm_user", "user_topic", "submessage"]).to_string();
         let fetch = json!(["message", "update_message_flags", "realm_user", "subscription", "recent_private_conversations", "user_topic", "presence"]).to_string();
         let capabilities = json!({ "notification_settings_null": true, "bulk_message_deletion": true, "stream_typing_notifications": true, "user_settings_object": true, "empty_topic_name": true }).to_string();
         let form = [("event_types", event_types), ("fetch_event_types", fetch), ("apply_markdown", "false".into()), ("client_gravatar", "false".into()), ("slim_presence", "true".into()), ("include_subscribers", "false".into()), ("client_capabilities", capabilities)];
@@ -638,6 +643,29 @@ impl Inner {
                     }
                 }
             }
+            // A vote, a new option or task, a task done: the poll is fetched again, a todo list redrawn.
+            "submessage" => {
+                let Some(id) = e["message_id"].as_u64() else { return };
+                let widget = {
+                    let mut state = self.state.lock().unwrap();
+                    state.widgets.get_mut(&id).map(|(remote, sender, subs)| {
+                        subs.push(json!({ "msg_type": e["msg_type"], "sender_id": e["sender_id"], "content": e["content"] }));
+                        (remote.clone(), *sender, subs.clone())
+                    })
+                };
+                let Some((remote, sender, subs)) = widget else { return };
+                let dir = self.dir.lock().unwrap();
+                let conversation = dir.id(&remote);
+                let event = match convert::widget(&subs) {
+                    Some(convert::Widget::Poll(_)) => Some(AdapterEvent::PollChanged { conversation, poll: id.to_string() }),
+                    Some(convert::Widget::Todo(_)) => dir.widget_body(id, &subs).map(|body| AdapterEvent::Edited { conversation, target: MessageId(id.to_string()), sender: sender.to_string(), body, at: now() }),
+                    None => None,
+                };
+                drop(dir);
+                if let Some(event) = event {
+                    self.emit(event);
+                }
+            }
             // Channels joined, left, renamed: everything again with a new queue.
             "subscription" | "stream" => self.state.lock().unwrap().queue = None,
             _ => {}
@@ -806,8 +834,10 @@ impl ProtocolAdapter for ZulipAdapter {
     async fn redact(&self, _conversation: &ConversationId, id: &MessageId) -> Result<()> {
         let parts: Vec<&str> = id.0.splitn(3, ':').collect();
         if let [message, _, code] = parts[..] {
+            // A built-in emoji's code is in Zulip's table; otherwise it's the organisation's own.
             let name = self.inner.dir.lock().unwrap().emoji.code_to_name.get(code).cloned();
-            let mut form = vec![("emoji_code", code.to_owned()), ("reaction_type", "unicode_emoji".to_owned())];
+            let kind = if name.is_some() { "unicode_emoji" } else { "realm_emoji" };
+            let mut form = vec![("emoji_code", code.to_owned()), ("reaction_type", kind.to_owned())];
             if let Some(name) = name {
                 form.push(("emoji_name", name));
             }
@@ -881,7 +911,22 @@ impl ProtocolAdapter for ZulipAdapter {
         self.send(conversation, Outgoing { text, ..Default::default() }).await.map(drop)
     }
 
-    /// "user:<id>" (a picture), "upload:/user_uploads/…" (a file someone sent).
+    /// The organisation's own emoji, as a pack (shown for ":name:", offered in the pickers).
+    async fn image_packs(&self, _conversation: Option<&ConversationId>) -> Result<Vec<ImagePack>> {
+        let answer = self.inner.api.get("/realm/emoji", &[]).await?;
+        let mut images: Vec<PackImage> = answer["emoji"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, e)| e["deactivated"].as_bool() != Some(true))
+            .filter_map(|(_, e)| Some(PackImage { shortcode: e["name"].as_str()?.to_owned(), url: format!("emoji:{}", e["source_url"].as_str()?), body: None, emoticon: true, sticker: false }))
+            .collect();
+        images.sort_by(|a, b| a.shortcode.cmp(&b.shortcode));
+        Ok(if images.is_empty() { vec![] } else { vec![ImagePack { name: self.account().org_name, images }] })
+    }
+
+    /// "user:<id>" (a picture), "upload:/user_uploads/…" (a file someone sent), "emoji:<url>" (an
+    /// organisation's own emoji).
     async fn fetch_media(&self, media: &str, _thumbnail: Option<(u32, u32)>) -> Result<Vec<u8>> {
         if let Some(rest) = media.strip_prefix("user:") {
             let id: u64 = rest.split('?').next().and_then(|i| i.parse().ok()).ok_or_else(|| err("not a user"))?;
@@ -897,6 +942,12 @@ impl ProtocolAdapter for ZulipAdapter {
                 }
             }
             return self.inner.api.bytes(path).await;
+        }
+        if let Some(url) = media.strip_prefix("emoji:") {
+            if url.contains("..") {
+                return Err(err("not an emoji"));
+            }
+            return self.inner.api.bytes(url).await;
         }
         Err(err("not a Zulip picture or file"))
     }
@@ -959,6 +1010,46 @@ impl ProtocolAdapter for ZulipAdapter {
         self.inner.show(&target);
         let key = self.inner.dir.lock().unwrap().id(&target.remote()).key();
         Ok(CommandOutput { message: String::new(), open: Some(key), text: None })
+    }
+
+    /// A Zulip poll's results (counted from its votes).
+    async fn poll(&self, conversation: &ConversationId, poll: &str) -> Result<PollView> {
+        let id: u64 = poll.parse().map_err(|_| err("not a Zulip poll"))?;
+        let known = self.inner.state.lock().unwrap().widgets.get(&id).map(|(_, _, subs)| subs.clone());
+        let subs = match known {
+            Some(k) => k,
+            None => {
+                // Not seen yet (an older message): fetched with its submessages.
+                let narrow = json!([{ "operator": "id", "operand": id }]).to_string();
+                let page = self.inner.fetch(&id.to_string(), 0, 0, &narrow).await?;
+                let m = page["messages"].as_array().and_then(|m| m.first()).cloned().ok_or_else(|| err("that poll is gone"))?;
+                let subs = m["submessages"].as_array().cloned().unwrap_or_default();
+                let sender = m["sender_id"].as_u64().unwrap_or(0);
+                self.inner.state.lock().unwrap().widgets.insert(id, (conversation.remote.clone(), sender, subs.clone()));
+                subs
+            }
+        };
+        let Some(convert::Widget::Poll(p)) = convert::widget(&subs) else { return Err(err("not a poll")) };
+        // Zulip polls don't end: never offered as ours to end.
+        Ok(convert::poll_view(&p, self.inner.me(), false))
+    }
+
+    /// Votes as Zulip takes them: one option at a time, on or off (the difference from now).
+    async fn vote(&self, conversation: &ConversationId, poll: &str, answers: &[String]) -> Result<()> {
+        let id: u64 = poll.parse().map_err(|_| err("not a Zulip poll"))?;
+        let now_mine = self.poll(conversation, poll).await?.mine;
+        let changes: Vec<(&String, i32)> = answers.iter().filter(|a| !now_mine.contains(a)).map(|a| (a, 1)).chain(now_mine.iter().filter(|m| !answers.contains(m)).map(|m| (m, -1))).collect();
+        for (key, vote) in changes {
+            let content = json!({ "type": "vote", "key": key, "vote": vote }).to_string();
+            self.inner.api.form(Method::POST, "/submessage", &[("message_id", id.to_string()), ("msg_type", "widget".into()), ("content", content)]).await?;
+        }
+        Ok(())
+    }
+
+    /// A new poll: Zulip's "/poll" message (the question, then an option per line).
+    async fn create_poll(&self, conversation: &ConversationId, question: &str, answers: &[String], _max_selections: u32, _disclosed: bool) -> Result<()> {
+        let text = std::iter::once(format!("/poll {}", question.trim())).chain(answers.iter().map(|a| a.trim().to_owned()).filter(|a| !a.is_empty())).collect::<Vec<_>>().join("\n");
+        self.send(conversation, Outgoing { text, ..Default::default() }).await.map(drop)
     }
 
     /// All of a channel's topics, shown or not (Browse in the team's menu), the most recent first.

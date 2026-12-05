@@ -786,8 +786,23 @@ impl ProtocolAdapter for MattermostAdapter {
         self.inner.create_post(body).await.map(drop)
     }
 
+    /// The server's own (custom) emoji, as a pack: shown for ":name:" in messages and reactions,
+    /// and offered in the emoji pickers.
+    async fn image_packs(&self, _conversation: Option<&ConversationId>) -> Result<Vec<ImagePack>> {
+        let mut images = vec![];
+        for page in 0..10 {
+            let list = self.inner.api.get(&format!("/emoji?page={page}&per_page=200&sort=name")).await?;
+            let list = list.as_array().cloned().unwrap_or_default();
+            images.extend(list.iter().filter_map(|e| Some(PackImage { shortcode: e["name"].as_str()?.to_owned(), url: format!("emoji:{}", e["id"].as_str()?), body: None, emoticon: true, sticker: false })));
+            if list.len() < 200 {
+                break;
+            }
+        }
+        Ok(if images.is_empty() { vec![] } else { vec![ImagePack { name: self.account().org_name, images }] })
+    }
+
     /// "file:<id>" (a thumbnail or preview when asked for a small one), "user:<id>" (a picture),
-    /// "team:<id>" (a team's icon).
+    /// "team:<id>" (a team's icon), "emoji:<id>" (a custom emoji).
     async fn fetch_media(&self, media: &str, thumbnail: Option<(u32, u32)>) -> Result<Vec<u8>> {
         let id = |rest: &str| rest.split('?').next().unwrap_or_default().to_owned();
         let ok = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric());
@@ -802,6 +817,8 @@ impl ProtocolAdapter for MattermostAdapter {
             format!("/users/{}/image", id(rest))
         } else if let Some(rest) = media.strip_prefix("team:") {
             format!("/teams/{}/image", id(rest))
+        } else if let Some(rest) = media.strip_prefix("emoji:") {
+            format!("/emoji/{}/image", id(rest))
         } else {
             return Err(err("not a Mattermost picture or file"));
         };

@@ -11,6 +11,8 @@ import { useOpenProfile } from "./Profile";
 import { HASHTAG, markTerm } from "./searchQuery";
 import { parseRoomLink, useOpenRoomLink } from "./roomLinks";
 import { pillFor, pillPicture } from "./chatLinks";
+import { hasCustom, SHORTCODE, useCustomEmoji } from "./customEmoji";
+import { renderMath, useMathReady } from "./math";
 import { dateLocale, locale, t } from "./i18n";
 
 /** Adds someone's custom emoji to your own pack (same image, a free name). */
@@ -29,13 +31,44 @@ const ALLOWED_TAGS = [
   "strong", "em", "s", "strike", "code", "hr", "br", "div", "table", "thead", "tbody", "tr", "th", "td", "caption", "pre",
   "span", "img", "details", "summary",
 ];
-const ALLOWED_ATTR = ["href", "src", "alt", "title", "width", "height", "start", "colspan", "rowspan", "class", "data-mx-color", "data-mx-bg-color", "data-mx-spoiler", "data-mx-emoticon", "color"];
+const ALLOWED_ATTR = ["href", "src", "alt", "title", "width", "height", "start", "colspan", "rowspan", "class", "data-mx-color", "data-mx-bg-color", "data-mx-spoiler", "data-mx-emoticon", "data-mx-maths", "color"];
 
 const SAFE_URI = /^(?:(?:https?|mailto|mxc|matrix|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
 
 const MENTION = /^https:\/\/matrix\.to\/#\/[@!#]/;
 
-function sanitize(html: string, account: string, own: string[], sent: Date): string {
+/** A plain message as HTML (when it has custom emoji to show as pictures). */
+function plainHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!).replace(/\n/g, "<br>");
+}
+
+/** ":name:" (outside code) as the account's custom emoji picture. */
+function customEmojiIn(doc: Document, root: Element, account: string, emoji: Map<string, string>) {
+  const texts: Text[] = [];
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre")) texts.push(n as Text);
+  for (const node of texts) {
+    const value = node.nodeValue ?? "";
+    const found = [...value.matchAll(SHORTCODE)].filter((m) => emoji.has(m[1]!));
+    if (!found.length) continue;
+    const parts = doc.createDocumentFragment();
+    let at = 0;
+    for (const m of found) {
+      parts.append(value.slice(at, m.index));
+      const img = doc.createElement("img");
+      img.className = "custom-emoji";
+      img.setAttribute("src", mediaUrl(account, emoji.get(m[1]!)!, 64) ?? "");
+      img.setAttribute("alt", m[0]);
+      img.setAttribute("title", m[0]);
+      parts.append(img);
+      at = m.index! + m[0].length;
+    }
+    parts.append(value.slice(at));
+    node.replaceWith(parts);
+  }
+}
+
+function sanitize(html: string, account: string, own: string[], sent: Date, emoji?: Map<string, string>, math?: boolean): string {
   // DOMPurify drops URL schemes it doesn't know; Matrix images use mxc:// (turned into
   // our own media URLs below), so allow that next to the usual web/mail links.
   const clean = DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR, ALLOW_DATA_ATTR: false, ALLOWED_URI_REGEXP: SAFE_URI });
@@ -124,6 +157,8 @@ function sanitize(html: string, account: string, own: string[], sent: Date): str
     if (color && /^#[0-9a-f]{3,8}$/i.test(color)) (el as HTMLElement).style.color = color;
     if (bg && /^#[0-9a-f]{3,8}$/i.test(bg)) (el as HTMLElement).style.backgroundColor = bg;
   }
+  if (emoji?.size) customEmojiIn(doc, root, account, emoji);
+  if (math) renderMath(root);
   return root.innerHTML;
 }
 
@@ -274,7 +309,13 @@ export function RichText({ body, html, account, query, sent }: {
   // Again when a language loads that a code block here was waiting for.
   const languages = useHighlightVersion();
   const sentAt = useMemo(() => new Date(sent ?? Date.now()), [sent]);
-  const safe = useMemo(() => (html ? sanitize(html, account, own, sentAt) : null), [html, account, own, languages, sentAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const emoji = useCustomEmoji(account);
+  // A plain message with custom emoji in it goes the formatted way, to show their pictures.
+  const custom = hasCustom(html ?? body, emoji);
+  const source = html ?? (custom ? plainHtml(body) : undefined);
+  // Formulas: KaTeX loads the first time a message has one.
+  const mathReady = useMathReady(!!source?.includes("data-mx-maths"));
+  const safe = useMemo(() => (source ? sanitize(source, account, own, sentAt, custom ? emoji : undefined, mathReady) : null), [source, account, own, languages, sentAt, custom, emoji, mathReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const openProfile = useOpenProfile();
   const openRoomLink = useOpenRoomLink();
   const openHashtag = useOpenHashtag();

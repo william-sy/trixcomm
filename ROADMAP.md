@@ -680,8 +680,9 @@ check tried against chat.zulip.org).
       "@**Name|id**"; slash commands Trixcomm doesn't know sent as text (Zulip's /poll, /todo);
       spoilers shown as a quote. Tried live 2026-12-05 on a test Zulip 11.6 (sign-in, channels and
       topics, messages, sending and receiving over the event queue)
-- [ ] Custom emoji pictures (reactions show keys as text for every protocol: a UI change first),
-      maths (KaTeX), Zulip polls and todo lists as widgets here
+- [x] Custom emoji pictures (in messages, reactions and the pickers; for every protocol, Matrix's
+      mxc reactions too), maths with KaTeX (as Matrix's data-mx-maths, so Element's maths shows
+      too), Zulip polls as Trixcomm polls (voting, new polls) and todo lists as checklists
 
 ## Mattermost
 First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the
@@ -698,7 +699,8 @@ server check and the live connection's TLS tried against community.mattermost.co
       by the server (Mattermost's and integrations'), mentions picked in the composer sent as
       "@username", history crawled into the local search index. Tried live 2026-12-05 on a test
       Mattermost 12.2 (sign-in, teams, channels, DMs, sending, receiving over the WebSocket)
-- [ ] Custom emoji pictures (as for Zulip), single sign-on tried live
+- [x] Custom emoji pictures (as for Zulip). [ ] Single sign-on tried live (the free edition only
+      signs in through GitLab)
 
 ## Slash commands (parity with Element)
 Reference: `Reference+pictures/commands`.

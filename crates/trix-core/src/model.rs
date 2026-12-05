@@ -315,7 +315,7 @@ pub struct ImagePack {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PackImage {
     pub shortcode: String,
-    /// mxc:// URL.
+    /// Matrix: an mxc:// URL; other protocols: a media id their adapter fetches.
     pub url: String,
     pub body: Option<String>,
     pub emoticon: bool,

@@ -1880,3 +1880,7 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 .mesh-cmd { color: var(--accent); }
 .mesh-admin .radio-inline select { height: 30px; min-width: 0; }
 .mesh-admin .radio-inline input.short { flex: 0 0 64px; }
+
+/* Custom emoji (a server's own, or a Matrix pack's) in messages and reactions. */
+img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
+.reaction img.reaction-emoji { height: 16px; width: auto; vertical-align: -3px; }

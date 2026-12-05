@@ -816,6 +816,8 @@ export const backend = {
   joinRoom: (account: string, address: string, via: string | null = null) => invoke<CommandOutput>("join_room", { account, address, via }),
   directory: (account: string, server: string, term: string, spaces: boolean) =>
     invoke<DirectoryRoom[]>("directory", { account, server: server || null, term, spaces }),
+  /** An account's custom emoji (its server's own, or a Matrix account's packs). */
+  customEmoji: (account: string) => invoke<PackImage[]>("custom_emoji", { account }),
   spaceRooms: (account: string, space: string) => invoke<DirectoryRoom[]>("space_rooms", { account, space }),
   homeServer: (account: string) => invoke<string | null>("home_server", { account }),
   securityPage: (account: string) => invoke<string | null>("security_page", { account }),
