@@ -1928,7 +1928,6 @@
   "login.mattermostTokenHint": "Maak er een in Mattermost: je foto → Profiel → Beveiliging → Persoonlijke toegangstokens (een beheerder moet ze toestaan).",
   "login.mattermostUseToken": "Een persoonlijk toegangstoken gebruiken",
   "login.mattermostUsePassword": "Inloggen met een wachtwoord",
-  "login.mattermostSso": "Deze server kan ook inloggen met {services}. Dat kan Trixcomm nog niet: log je zo in, gebruik dan een persoonlijk toegangstoken.",
   "login.sso.gitlab": "GitLab",
   "login.sso.google": "Google",
   "login.sso.office365": "Microsoft",
@@ -1942,6 +1941,5 @@
   "login.zulipLogin": "E-mail of gebruikersnaam",
   "login.zulipKey": "API-sleutel",
   "login.zulipKeyHint": "In Zulip: Persoonlijke instellingen → Account en privacy → API-sleutel.",
-  "login.zulipUseKey": "Een API-sleutel gebruiken",
-  "login.zulipSso": "Deze organisatie kan ook inloggen met {services}. Dat kan Trixcomm nog niet: log je zo in, gebruik dan je API-sleutel."
+  "login.zulipUseKey": "Een API-sleutel gebruiken"
 }

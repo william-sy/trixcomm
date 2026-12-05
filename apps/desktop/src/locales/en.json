@@ -1928,7 +1928,6 @@
   "login.mattermostTokenHint": "Make one in Mattermost: your picture → Profile → Security → Personal access tokens (an administrator has to allow them).",
   "login.mattermostUseToken": "Use a personal access token instead",
   "login.mattermostUsePassword": "Sign in with a password instead",
-  "login.mattermostSso": "This server also signs in with {services}. Trixcomm can't do that yet: if that's how you sign in, use a personal access token.",
   "login.sso.gitlab": "GitLab",
   "login.sso.google": "Google",
   "login.sso.office365": "Microsoft",
@@ -1942,6 +1941,5 @@
   "login.zulipLogin": "Email or username",
   "login.zulipKey": "API key",
   "login.zulipKeyHint": "In Zulip: Personal settings → Account & privacy → API key.",
-  "login.zulipUseKey": "Use an API key instead",
-  "login.zulipSso": "This organisation also signs in with {services}. Trixcomm can't do that yet: if that's how you sign in, use your API key."
+  "login.zulipUseKey": "Use an API key instead"
 }

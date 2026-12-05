@@ -1,6 +1,7 @@
 mod audio_out;
 mod links;
 mod mesh;
+mod sso;
 mod nextcloud;
 mod ntfy;
 mod phone;
@@ -2106,6 +2107,8 @@ pub fn run() {
             zulip_server,
             login_zulip,
             login_zulip_key,
+            sso::login_zulip_sso,
+            sso::login_mattermost_sso,
             mesh::meshcore_settings,
             mesh::meshcore_add_channel,
             mesh::meshcore_remove_channel,

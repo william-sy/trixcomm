@@ -77,6 +77,30 @@ pub async fn login_password(server: &str, login: &str, password: &str, mfa: Opti
     finish(server, token, false).await
 }
 
+/// Single sign-on, as Mattermost's mobile apps do it: the service's page, ending on an
+/// `mmauth://callback` address (caught by the window it opened in) with the session's token, or
+/// with the token in the window's cookies. The page to open.
+pub fn sso_url(server: &str, service: &str) -> String {
+    let server = api::normalize(server);
+    if service == "saml" {
+        format!("{server}/login/sso/saml?action=mobile&redirect_to=mmauth%3A%2F%2Fcallback")
+    } else {
+        format!("{server}/oauth/{service}/mobile_login?redirect_to=mmauth%3A%2F%2Fcallback")
+    }
+}
+
+/// The session token in the `mmauth://callback?MMAUTHTOKEN=…` address, when the server put it there.
+pub fn sso_token(callback: &str) -> Option<String> {
+    let url = reqwest::Url::parse(callback).ok()?;
+    let token = url.query_pairs().find(|(k, _)| k == "MMAUTHTOKEN").map(|(_, v)| v.into_owned());
+    token
+}
+
+/// Finishes single sign-on with the session's token (a session: revoked at sign-out).
+pub async fn login_session(server: &str, token: &str) -> Result<(Arc<MattermostAdapter>, Vec<u8>)> {
+    finish(api::normalize(server), token.trim().to_owned(), false).await
+}
+
 /// Signs in with a personal access token (Profile → Security → Personal access tokens, when the
 /// server allows them).
 pub async fn login_token(server: &str, token: &str) -> Result<(Arc<MattermostAdapter>, Vec<u8>)> {
@@ -889,6 +913,14 @@ impl<T> futures::Stream for ReceiverStream<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_sign_on_addresses() {
+        assert_eq!(sso_url("chat.acme.org", "gitlab"), "https://chat.acme.org/oauth/gitlab/mobile_login?redirect_to=mmauth%3A%2F%2Fcallback");
+        assert!(sso_url("chat.acme.org", "saml").contains("/login/sso/saml?action=mobile"));
+        assert_eq!(sso_token("mmauth://callback?MMAUTHTOKEN=abc&MMCSRF=x").as_deref(), Some("abc"));
+        assert_eq!(sso_token("mmauth://callback"), None);
+    }
 
     #[test]
     fn sessions_and_ids() {

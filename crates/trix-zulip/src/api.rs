@@ -93,8 +93,16 @@ pub struct ServerInfo {
     pub password: bool,
     /// The login must be an email address (otherwise an LDAP username works too).
     pub email_login: bool,
-    /// Sign-in through other services in the browser (Google, GitHub, SAML …): not yet.
-    pub sso: Vec<String>,
+    /// Sign-in through other services (Google, GitHub, SAML …), in a window of Trixcomm's.
+    pub sso: Vec<Sso>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sso {
+    pub name: String,
+    /// Where it starts, on the server ("/accounts/login/social/google").
+    pub url: String,
 }
 
 pub async fn server_info(server: &str) -> Result<ServerInfo> {
@@ -113,7 +121,7 @@ fn info_from(server: &str, s: &Value) -> ServerInfo {
         version: s["zulip_version"].as_str().map(|v| v.split('-').next().unwrap_or(v).to_owned()),
         password: on("password") || on("email") || on("ldap"),
         email_login: s["require_email_format_usernames"].as_bool().unwrap_or(true),
-        sso: s["external_authentication_methods"].as_array().into_iter().flatten().filter_map(|m| m["display_name"].as_str().map(ToOwned::to_owned)).collect(),
+        sso: s["external_authentication_methods"].as_array().into_iter().flatten().filter_map(|m| Some(Sso { name: m["display_name"].as_str()?.to_owned(), url: m["login_url"].as_str()?.to_owned() })).collect(),
     }
 }
 
@@ -124,11 +132,11 @@ mod tests {
     #[test]
     fn reads_how_a_server_signs_in() {
         let s = serde_json::json!({ "realm_name": "Acme", "realm_uri": "https://acme.zulipchat.com/", "zulip_version": "10.4-dev-12", "require_email_format_usernames": true,
-            "authentication_methods": { "password": true, "github": true }, "external_authentication_methods": [{ "name": "github", "display_name": "GitHub" }] });
+            "authentication_methods": { "password": true, "github": true }, "external_authentication_methods": [{ "name": "github", "display_name": "GitHub", "login_url": "/accounts/login/social/github" }] });
         let info = info_from("https://acme.zulipchat.com", &s);
         assert_eq!((info.server.as_str(), info.name.as_str(), info.version.as_deref()), ("https://acme.zulipchat.com", "Acme", Some("10.4")));
         assert!(info.password && info.email_login);
-        assert_eq!(info.sso, vec!["GitHub"]);
+        assert_eq!(info.sso, vec![Sso { name: "GitHub".into(), url: "/accounts/login/social/github".into() }]);
     }
 }
 

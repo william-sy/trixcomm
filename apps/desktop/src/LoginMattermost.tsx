@@ -3,9 +3,9 @@ import { backend, type MattermostServer, type ZulipServer } from "./backend";
 import { t } from "./i18n";
 
 // Signing in to a Mattermost or Zulip server, after its address. Mattermost: an email or username
-// and password (and the 2FA code, once the server asks for it), or a personal access token. Zulip:
-// an email and password, or its API key. Single sign-on (GitLab, SAML, Google …) isn't supported
-// yet: a server that only has that is told to use a token or key.
+// and password (and the 2FA code, once the server asks for it), a personal access token, or single
+// sign-on. Zulip: an email and password, its API key, or single sign-on. Single sign-on (GitLab,
+// SAML, Google …) opens the service's page in a window of Trixcomm's.
 
 export function MattermostSignIn({ info, onDone, onBack }: { info: MattermostServer; onDone: () => void; onBack: () => void }) {
   const [useToken, setUseToken] = useState(!info.password && !info.ldap);
@@ -17,6 +17,11 @@ export function MattermostSignIn({ info, onDone, onBack }: { info: MattermostSer
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const host = new URL(info.server).host;
+  const sso = (signIn: Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    signIn.then(onDone, (err) => setError(String(err))).finally(() => setBusy(false));
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -40,7 +45,14 @@ export function MattermostSignIn({ info, onDone, onBack }: { info: MattermostSer
       <button type="button" className="link back kind-back" onClick={onBack}>{t("login.otherServer")}</button>
       <h1>{t("login.signInTo", { server: info.name !== "Mattermost" ? info.name : host })}</h1>
       <p className="muted">{host}{info.version ? ` · Mattermost ${info.version}` : ""}</p>
-      {info.sso.length > 0 && <p className="hint">{t("login.mattermostSso", { services: info.sso.map((s) => t(`login.sso.${s}` as never)).join(", ") })}</p>}
+      {info.sso.length > 0 && (
+        <div className="sso">
+          {info.sso.map((s) => (
+            <button key={s} type="button" className="btn wide" disabled={busy} onClick={() => sso(backend.loginMattermostSso(info.server, s))}>{t("login.continueWith", { provider: t(`login.sso.${s}` as never) })}</button>
+          ))}
+          <div className="or"><span>{t("login.or")}</span></div>
+        </div>
+      )}
       {useToken ? (
         <label>
           {t("login.mattermostToken")}
@@ -83,6 +95,11 @@ export function ZulipSignIn({ info, onDone, onBack }: { info: ZulipServer; onDon
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const host = new URL(info.server).host;
+  const sso = (signIn: Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    signIn.then(onDone, (err) => setError(String(err))).finally(() => setBusy(false));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -94,7 +111,14 @@ export function ZulipSignIn({ info, onDone, onBack }: { info: ZulipServer; onDon
       <button type="button" className="link back kind-back" onClick={onBack}>{t("login.otherServer")}</button>
       <h1>{t("login.signInTo", { server: info.name })}</h1>
       <p className="muted">{host}{info.version ? ` · Zulip ${info.version}` : ""}</p>
-      {info.sso.length > 0 && <p className="hint">{t("login.zulipSso", { services: info.sso.join(", ") })}</p>}
+      {info.sso.length > 0 && (
+        <div className="sso">
+          {info.sso.map((s) => (
+            <button key={s.url} type="button" className="btn wide" disabled={busy} onClick={() => sso(backend.loginZulipSso(info.server, s.url))}>{t("login.continueWith", { provider: s.name })}</button>
+          ))}
+          <div className="or"><span>{t("login.or")}</span></div>
+        </div>
+      )}
       <label>
         {useKey || info.emailLogin ? t("login.email") : t("login.zulipLogin")}
         <input autoFocus value={login} autoComplete="username" onChange={(e) => setLogin(e.target.value)} placeholder={t("login.mattermostLoginPlaceholder")} />

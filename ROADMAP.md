@@ -646,17 +646,18 @@ Their feature list, and where Trixcomm stands:
 Prep (2026-12-05): order Mattermost, then Zulip, with a spike for browser sign-in (SSO) alongside.
 Shared needs: emoji names both ways (both send reactions by name), incoming formatting (Mattermost
 sends Markdown, Zulip HTML), a sign-in step that asks the server which methods it offers.
-SSO: both official apps get the login back through their own link scheme (`zulip://`,
-`mattermost://`), which Trixcomm shouldn't take over; to try: signing in inside a Trixcomm window
-and taking the session from it (Mattermost: the `MMAUTHTOKEN` cookie; Zulip: fetch an API key
-with the session). Until then: password or token. No test servers on this machine (no Docker):
-live testing on a real server by the user.
+SSO (built 2026-12-05, untried): both servers' mobile sign-in ends by sending the app to its own
+address (`zulip://login?…` with the API key encrypted with our one-time pad, `mmauth://callback`
+with the session token, or the token in the cookie). Trixcomm opens the service's page in a
+window of its own and catches that address there, so it never registers (takes over) the official
+apps' link schemes with the system; the window gets no access to Trixcomm. No test servers on
+this machine (no Docker): live testing on a real server by the user.
 
 ## Zulip
 First version built 2026-12-05 (crate `trix-zulip`), not yet tried with an account (the server
 check tried against chat.zulip.org).
 - [x] Sign in: email (or LDAP username) and password, or an API key; the server says which methods
-      it has. [ ] SSO in the browser (see Prep above)
+      it has. SSO (Google, GitHub, SAML …) in a sign-in window (see Prep)
 - [x] Decided 2026-12-05 (option A): a Zulip channel ("stream") is a team, its topics are its
       channels (as Zulip's own sidebar nests recent topics under channels: the 20 most recent and
       any with unread); a new topic is "New channel" in that team; direct messages and group DMs
@@ -673,7 +674,7 @@ check tried against chat.zulip.org).
 First version built 2026-12-05 (crate `trix-mattermost`), not yet tried with an account (the
 server check and the live connection's TLS tried against community.mattermost.com).
 - [x] Sign in: password (+ 2FA code when asked), personal access token; the server says which
-      methods it has. [ ] SSO in the browser (see Prep above)
+      methods it has. SSO (GitLab, Google, Microsoft, OpenID, SAML) in a sign-in window (see Prep)
 - [x] Teams and channels as teams/channels; direct and group messages as chats; favourites
 - [x] Live events (WebSocket), catching up after a gap; how far each channel was read, synced
 - [x] Send / edit / delete, reactions (names ↔ emoji), threads (replies), mentions, Markdown, pins

@@ -22,11 +22,12 @@
   and logged in again whenever the radio connects). A repeater then takes commands in a console
   (its CLI); a room server sends its posts into its chat, under their authors' names.
 - **Mattermost (early):** + Add account → Mattermost. Sign in with your password (and 2FA code)
-  or a personal access token; single sign-on isn't supported yet. Teams and their channels, direct
+  or a personal access token, or through GitLab, Google, Microsoft, OpenID or SAML (in a sign-in
+  window). Teams and their channels, direct
   and group messages, threads, reactions, files, editing and deleting, pins, typing, who's online,
   favourites and muting; live, and caught up after being offline.
-- **Zulip (early):** + Add account → Zulip. Sign in with your email and password or your API key;
-  single sign-on isn't supported yet. Each channel is a team with its recent topics as channels
+- **Zulip (early):** + Add account → Zulip. Sign in with your email and password, your API key,
+  or the organisation's Google, GitHub, SAML … sign-in (in a sign-in window). Each channel is a team with its recent topics as channels
   (a new topic: New channel in its team), direct and group messages are chats. Reactions, files,
   editing and deleting, typing, who's online, muting topics, what's read kept in step with Zulip.
 

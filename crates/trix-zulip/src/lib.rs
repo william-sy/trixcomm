@@ -25,7 +25,7 @@ use tokio::task::JoinHandle;
 use trix_core::adapter::{AdapterError, History, Result};
 use trix_core::*;
 
-pub use api::{server_info, ServerInfo};
+pub use api::{server_info, ServerInfo, Sso};
 use api::Api;
 use convert::{read_pos, Directory, Emoji, Stream, Target, User};
 
@@ -68,6 +68,33 @@ pub async fn login_password(server: &str, username: &str, password: &str) -> Res
     let key = answer["api_key"].as_str().ok_or_else(|| err("the server gave no API key"))?;
     let email = answer["email"].as_str().unwrap_or(username).trim();
     finish(info, email.to_owned(), key.to_owned()).await
+}
+
+/// Single sign-on, as Zulip's mobile apps do it: the service's sign-in page with a one-time pad
+/// of ours; at the end the server sends the API key, encrypted with that pad, to a `zulip://`
+/// address (caught by the window it opened in). The page to open, and the pad.
+pub fn sso_start(server: &str, login_url: &str) -> (String, String) {
+    let otp: String = (0..32).map(|_| format!("{:02x}", rand::random::<u8>())).collect();
+    let server = api::normalize(server);
+    let start = if login_url.starts_with("http") { login_url.to_owned() } else { format!("{server}{login_url}") };
+    let sep = if start.contains('?') { '&' } else { '?' };
+    (format!("{start}{sep}mobile_flow_otp={otp}"), otp)
+}
+
+/// Finishes single sign-on with the `zulip://login?…` address the server ended on.
+pub async fn login_sso(server: &str, callback: &str, otp: &str) -> Result<(Arc<ZulipAdapter>, Vec<u8>)> {
+    let url = reqwest::Url::parse(callback).map_err(|_| err("the sign-in ended somewhere unexpected"))?;
+    let query: HashMap<String, String> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let email = query.get("email").ok_or_else(|| err("the sign-in didn't say who you are"))?;
+    let key = query.get("otp_encrypted_api_key").and_then(|k| otp_decrypt(k, otp)).ok_or_else(|| err("the sign-in sent no usable key"))?;
+    login_key(server, email, &key).await
+}
+
+/// Zulip's one-time-pad: each byte of the key (as hex) XOR the pad's.
+fn otp_decrypt(encrypted: &str, otp: &str) -> Option<String> {
+    let bytes = |s: &str| (0..s.len() / 2).map(|i| u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()).collect::<Option<Vec<u8>>>();
+    let (e, o) = (bytes(encrypted)?, bytes(otp)?);
+    (e.len() <= o.len() && !e.is_empty()).then(|| e.iter().zip(&o).map(|(a, b)| (a ^ b) as char).collect())
 }
 
 /// Signs in with an API key (Personal settings → Account & privacy → API key).
@@ -959,6 +986,16 @@ impl<T> futures::Stream for ReceiverStream<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_one_time_pad_round_trips() {
+        let (url, otp) = sso_start("acme.zulipchat.com", "/accounts/login/social/google");
+        assert!(url.starts_with("https://acme.zulipchat.com/accounts/login/social/google?mobile_flow_otp=") && otp.len() == 64);
+        // As Zulip encrypts it: each character's code XOR the pad's byte, as two hex digits.
+        let key = "abcdefghijklmnopqrstuvwxyz012345";
+        let encrypted: String = key.bytes().enumerate().map(|(i, c)| format!("{:02x}", c ^ u8::from_str_radix(&otp[i * 2..i * 2 + 2], 16).unwrap())).collect();
+        assert_eq!(otp_decrypt(&encrypted, &otp).as_deref(), Some(key));
+    }
 
     #[test]
     fn ids_and_narrows() {
