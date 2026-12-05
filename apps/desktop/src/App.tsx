@@ -76,19 +76,43 @@ export function App() {
   const [pendingCall, setPendingCall] = useState<string | null>(null);
   const { staged, stagingKey, stagePaths, pickFiles, addFiles, removeStaged, clearStaged } = useStagedFiles(useCallback((m: string) => setNotice(m), []));
   // Our own status per account, as chosen in this app; remembered across restarts.
-  const [ownPresence, setOwnPresence] = useState<Record<string, { presence: PresenceState; status?: string }>>(() => {
+  const [ownPresence, setOwnPresence] = useState<Record<string, { presence: PresenceState; status?: string; statusUntil?: number }>>(() => {
     try { return JSON.parse(localStorage.getItem(PRESENCE_KEY) ?? "{}"); } catch { return {}; }
   });
   const setPresence = (orgId: string, presence: PresenceState, status?: string) => {
     // Picking a status yourself ends do not disturb.
     if (dndActive()) setDnd(null);
     setOwnPresence((s) => {
-      const next = { ...s, [orgId]: { presence, status } };
+      const next = { ...s, [orgId]: { ...s[orgId], presence, status } };
       try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
       return next;
     });
     if (isLive) backend.setPresence(orgId, presence, status ?? null).catch((e) => setNotice(String(e)));
   };
+  // Your status message (sent by the effect below, with do not disturb's or a meeting's in mind).
+  const setStatus = (orgIds: string[], status: string | null, until: number | null) => {
+    setOwnPresence((s) => {
+      const next = { ...s };
+      for (const id of orgIds) next[id] = { presence: s[id]?.presence ?? "available", ...(status ? { status, ...(until ? { statusUntil: until } : {}) } : {}) };
+      try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+      return next;
+    });
+    // Cleared: said so outright (empty text), which also clears one set elsewhere. While do not
+    // disturb or a meeting shows a status of its own, that one is sent instead (below).
+    if (isLive && !status && !dnd && !meetingStatus) {
+      for (const id of orgIds) backend.setPresence(id, ownPresence[id]?.presence ?? "available", "").catch((e) => setNotice(String(e)));
+    }
+  };
+  // A status set to clear after a while: cleared then (or at start, when it ended meanwhile).
+  useEffect(() => {
+    const check = () => {
+      const ended = Object.entries(ownPresence).filter(([, p]) => p.statusUntil && p.statusUntil <= Date.now()).map(([id]) => id);
+      if (ended.length) setStatus(ended, null, null);
+    };
+    check();
+    const timer = window.setInterval(check, 30_000);
+    return () => window.clearInterval(timer);
+  }, [ownPresence]); // eslint-disable-line react-hooks/exhaustive-deps
   const [settings, setSettingsState] = useState(loadSettings);
   // Matrix 1:1 calls; ringing also shows a system notification in case the window is hidden.
   const convsRef = useRef(state.convs);
@@ -159,7 +183,7 @@ export function App() {
       if (before[id] === undefined || before[id] === presenceSent.current[id]) continue;
       backend.setPresence(id, shownPresence[id]?.presence ?? "available", shownPresence[id]?.status ?? null).catch(() => {});
     }
-  }, [dnd, meetingStatus, orgIds.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dnd, meetingStatus, orgIds.join("|"), orgIds.map((id) => shownPresence[id]?.status ?? "").join("\n")]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoAway = useAutoAway(orgIds, shownPresence, settings.awayAfter);
   // ntfy add-on: the core forwards notifications while it's on ("away": no input for the
   // auto-away time, or 5 minutes when auto-away is off).
@@ -786,7 +810,7 @@ export function App() {
           {cloudOrgs.length > 0 ? <MoreApps orgs={cloudOrgs} /> : <RailItem icon={<MoreIcon />} label="" soon />}
         </nav>
         <div className="main">
-          <TitleBar orgFilter={state.orgFilter} query={query} onQuery={setQuery} onSettings={() => setShowSettings("general")} onPresence={setPresence} dnd={dnd} onDnd={setDnd} onOpenMessage={openMessage} onAddAccount={addAccount} onSignOut={signOut} onSecurity={setSecurityFor} />
+          <TitleBar orgFilter={state.orgFilter} query={query} onQuery={setQuery} onSettings={() => setShowSettings("general")} onPresence={setPresence} ownStatus={ownPresence} onStatus={setStatus} dnd={dnd} onDnd={setDnd} onOpenMessage={openMessage} onAddAccount={addAccount} onSignOut={signOut} onSecurity={setSecurityFor} />
           {attention && (
             <SecurityBanner org={attention} status={security[attention.id]!} onFix={() => setSecurityFor(attention.id)}
               onDismiss={() => setDismissed(new Set([...dismissed, attention.id]))} />

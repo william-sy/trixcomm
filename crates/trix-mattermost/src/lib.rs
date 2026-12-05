@@ -55,7 +55,7 @@ struct Session {
     personal_token: bool,
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
@@ -141,6 +141,8 @@ struct Inner {
     socket: Mutex<Option<mpsc::UnboundedSender<String>>>,
     seq: AtomicU64,
     wake: Notify,
+    /// The status message last set from here.
+    status_sent: trix_core::status::Sent,
 }
 
 /// A page of posts, oldest first, and the oldest's id when there are more before it.
@@ -158,13 +160,15 @@ struct State {
     synced_at: u64,
     /// Who is typing where, until when.
     typing: HashMap<String, Vec<(String, Instant)>>,
+    /// The people with a DM: online or not (their status message is in the directory).
+    presence: HashMap<String, Presence>,
 }
 
 impl MattermostAdapter {
     fn new(account: Account, session: Session) -> Self {
         let api = Api { http: api::client(), server: session.server.clone(), token: session.token.clone() };
         let dir = Directory::new(account.id.clone(), session.user_id.clone());
-        let inner = Inner { account: Mutex::new(account), session, api, dir: Mutex::new(dir), state: Mutex::default(), events: Mutex::new(None), socket: Mutex::new(None), seq: AtomicU64::new(1), wake: Notify::new() };
+        let inner = Inner { account: Mutex::new(account), session, api, dir: Mutex::new(dir), state: Mutex::default(), events: Mutex::new(None), socket: Mutex::new(None), seq: AtomicU64::new(1), wake: Notify::new(), status_sent: Default::default() };
         Self { inner: Arc::new(inner), task: Mutex::new(None) }
     }
 
@@ -400,7 +404,7 @@ impl Inner {
             if let Ok(Value::Array(statuses)) = self.api.post("/users/status/ids", &json!(partners)).await {
                 for s in statuses {
                     if let (Some(user), Some(status)) = (s["user_id"].as_str(), s["status"].as_str()) {
-                        self.emit(AdapterEvent::PresenceChanged { user_id: user.to_owned(), presence: presence(status), status: None });
+                        self.presence_changed(user, Some(presence(status)));
                     }
                 }
             }
@@ -532,7 +536,7 @@ impl Inner {
                 }
                 self.emit(AdapterEvent::OwnReadReceipt { conversation, thread_root: None, pos: at, at: now(), all_threads: true });
             }
-            Live::Status { user, status } => self.emit(AdapterEvent::PresenceChanged { user_id: user, presence: presence(&status), status: None }),
+            Live::Status { user, status } => self.presence_changed(&user, Some(presence(&status))),
             Live::ChannelsChanged => {
                 let _ = self.sync().await;
             }
@@ -543,7 +547,10 @@ impl Inner {
             }
             Live::UserUpdated(u) => {
                 if let Some((id, user)) = User::from_json(&u) {
-                    self.dir.lock().unwrap().users.insert(id.clone(), user);
+                    let status_changed = self.dir.lock().unwrap().users.insert(id.clone(), user.clone()).is_none_or(|old| old.status != user.status);
+                    if status_changed {
+                        self.presence_changed(&id, None);
+                    }
                     // Their DM is named after them.
                     let dm = {
                         let state = self.state.lock().unwrap();
@@ -556,6 +563,26 @@ impl Inner {
                 }
             }
         }
+    }
+
+    /// Someone's presence (or, with None, their status message) changed: passed on with both.
+    fn presence_changed(&self, user: &str, presence: Option<Presence>) {
+        let presence = {
+            let mut state = self.state.lock().unwrap();
+            match presence {
+                Some(p) => {
+                    state.presence.insert(user.to_owned(), p);
+                    p
+                }
+                // Only for the people whose presence we follow (the ones with a DM).
+                None => match state.presence.get(user) {
+                    Some(p) => *p,
+                    None => return,
+                },
+            }
+        };
+        let status = self.dir.lock().unwrap().users.get(user).and_then(|u| u.status.clone());
+        self.emit(AdapterEvent::PresenceChanged { user_id: user.to_owned(), presence, status });
     }
 
     fn typing_stopped(&self, channel: &str, user: &str) {
@@ -1010,14 +1037,37 @@ impl ProtocolAdapter for MattermostAdapter {
         Ok(())
     }
 
-    async fn set_presence(&self, presence: Presence, _status_message: Option<String>) -> Result<()> {
+    async fn set_presence(&self, presence: Presence, status_message: Option<String>) -> Result<()> {
         let status = match presence {
             Presence::Available => "online",
             Presence::Away => "away",
             Presence::Busy => "dnd",
             Presence::Offline => "offline",
         };
-        self.inner.api.put("/users/me/status", &json!({ "user_id": self.inner.me(), "status": status })).await.map(drop)
+        self.inner.api.put("/users/me/status", &json!({ "user_id": self.inner.me(), "status": status })).await?;
+        // The custom status (emoji name and text), only when it changed.
+        if self.inner.status_sent.changed(status_message.as_deref()) {
+            let status_message = status_message.filter(|s| !s.trim().is_empty());
+            let sent = match status_message.as_deref().map(trix_core::status::split) {
+                Some((emoji, text)) => {
+                    // An emoji Mattermost has no name for stays in the text; without one, its default.
+                    let (name, text) = match emoji.as_deref() {
+                        Some(e) => match emoji::name(e) {
+                            Some(name) => (name.to_owned(), text),
+                            None => ("speech_balloon".to_owned(), format!("{e} {text}").trim().to_owned()),
+                        },
+                        None => ("speech_balloon".to_owned(), text),
+                    };
+                    self.inner.api.put("/users/me/status/custom", &json!({ "emoji": name, "text": text })).await
+                }
+                None => self.inner.api.delete("/users/me/status/custom").await,
+            };
+            if let Err(e) = sent {
+                self.inner.status_sent.forget();
+                return Err(e);
+            }
+        }
+        Ok(())
     }
 
     async fn set_favourite(&self, conversation: &ConversationId, value: bool) -> Result<()> {

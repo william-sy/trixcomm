@@ -1884,3 +1884,18 @@ button.files-map-block:hover { filter: brightness(1.12); outline: 2px solid var(
 /* Custom emoji (a server's own, or a Matrix pack's) in messages and reactions. */
 img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .reaction img.reaction-emoji { height: 16px; width: auto; vertical-align: -3px; }
+
+/* Your status message, in the account menu. */
+.status-line { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.status-line .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-icon { width: 16px; text-align: center; font-size: 13px; }
+.status-edit { display: flex; flex-direction: column; gap: 8px; padding: 6px 10px 8px; }
+.status-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.status-preset { padding: 2px 8px; border-radius: 12px; background: var(--accent-soft); color: var(--text); font-size: 12px; }
+.status-preset:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.status-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.status-row select { width: auto; margin-left: auto; }
+.status-row.check input { width: auto; }
+.status-edit .hint { margin: 0; }
+.status-buttons { display: flex; gap: 6px; align-items: center; }
+.status-buttons .spacer { flex: 1; }

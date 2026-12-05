@@ -133,6 +133,8 @@ struct Inner {
     state: Mutex<State>,
     events: Mutex<Option<mpsc::UnboundedSender<AdapterEvent>>>,
     wake: Notify,
+    /// The status message last set from here.
+    status_sent: trix_core::status::Sent,
 }
 
 #[derive(Default)]
@@ -155,13 +157,16 @@ struct State {
     typing: HashMap<String, Vec<(u64, Instant)>>,
     /// Widget messages (polls, todo lists): their conversation, sender and submessages so far.
     widgets: HashMap<u64, (String, u64, Vec<Value>)>,
+    /// People's presence, and their status messages (text, and the emoji as shown).
+    presence: HashMap<u64, Presence>,
+    statuses: HashMap<u64, (String, Option<String>)>,
 }
 
 impl ZulipAdapter {
     fn new(account: Account, session: Session) -> Self {
         let api = Api { http: api::client(), server: session.server.clone(), email: session.email.clone(), key: session.key.clone() };
         let dir = Directory::new(account.id.clone(), session.user_id, session.server.clone());
-        let inner = Inner { account: Mutex::new(account), session, api, dir: Mutex::new(dir), state: Mutex::default(), events: Mutex::new(None), wake: Notify::new() };
+        let inner = Inner { account: Mutex::new(account), session, api, dir: Mutex::new(dir), state: Mutex::default(), events: Mutex::new(None), wake: Notify::new(), status_sent: Default::default() };
         Self { inner: Arc::new(inner), task: Mutex::new(None) }
     }
 
@@ -196,6 +201,44 @@ fn presence(status: &str) -> Presence {
 }
 
 impl Inner {
+    /// Someone's presence (or, with None, their status message) changed: passed on with both.
+    fn presence_changed(&self, user: u64, presence: Option<Presence>) {
+        let (presence, status) = {
+            let mut state = self.state.lock().unwrap();
+            let presence = match presence {
+                Some(p) => {
+                    state.presence.insert(user, p);
+                    p
+                }
+                None => state.presence.get(&user).copied().unwrap_or(Presence::Offline),
+            };
+            let status = state.statuses.get(&user).and_then(|(text, emoji)| trix_core::status::join(emoji.as_deref(), text));
+            (presence, status)
+        };
+        self.emit(AdapterEvent::PresenceChanged { user_id: user.to_string(), presence, status });
+    }
+
+    /// A status as Zulip sends it (all of it, or in an event only what changed).
+    fn status_changed(&self, user: u64, st: &Value, emit: bool) {
+        {
+            let mut state = self.state.lock().unwrap();
+            let entry = state.statuses.entry(user).or_default();
+            if let Some(text) = st["status_text"].as_str() {
+                entry.0 = text.to_owned();
+            }
+            if let Some(name) = st["emoji_name"].as_str() {
+                entry.1 = match (name, st["reaction_type"].as_str(), st["emoji_code"].as_str()) {
+                    ("", _, _) => None,
+                    (_, Some("unicode_emoji"), Some(code)) => Some(Emoji::emoji(code)),
+                    (name, _, _) => Some(format!(":{name}:")),
+                };
+            }
+        }
+        if emit {
+            self.presence_changed(user, None);
+        }
+    }
+
     fn emit(&self, event: AdapterEvent) {
         if let Some(tx) = self.events.lock().unwrap().as_ref() {
             let _ = tx.send(event);
@@ -291,8 +334,8 @@ impl Inner {
     /// direct message chats; then loads recent messages (or what came while away).
     async fn register(self: &Arc<Self>) -> Result<()> {
         self.learn_emoji().await;
-        let event_types = json!(["message", "update_message", "delete_message", "reaction", "typing", "subscription", "stream", "update_message_flags", "presence", "realm_user", "user_topic", "submessage"]).to_string();
-        let fetch = json!(["message", "update_message_flags", "realm_user", "subscription", "recent_private_conversations", "user_topic", "presence"]).to_string();
+        let event_types = json!(["message", "update_message", "delete_message", "reaction", "typing", "subscription", "stream", "update_message_flags", "presence", "realm_user", "user_topic", "submessage", "user_status"]).to_string();
+        let fetch = json!(["message", "update_message_flags", "realm_user", "subscription", "recent_private_conversations", "user_topic", "presence", "user_status"]).to_string();
         let capabilities = json!({ "notification_settings_null": true, "bulk_message_deletion": true, "stream_typing_notifications": true, "user_settings_object": true, "empty_topic_name": true }).to_string();
         let form = [("event_types", event_types), ("fetch_event_types", fetch), ("apply_markdown", "false".into()), ("client_gravatar", "false".into()), ("slim_presence", "true".into()), ("include_subscribers", "false".into()), ("client_capabilities", capabilities)];
         let state = self.api.send(self.api.request(Method::POST, "/register").timeout(Duration::from_secs(120)).form(&form)).await?;
@@ -425,14 +468,19 @@ impl Inner {
             self.emit_read(&remote, if first { 0 } else { now() });
         }
 
-        // Who's online.
+        // Status messages, then who's online (passed on with them).
+        for (user, st) in state["user_status"].as_object().into_iter().flatten() {
+            if let Ok(user_id) = user.parse::<u64>() {
+                self.status_changed(user_id, st, false);
+            }
+        }
         for (user, p) in state["presences"].as_object().into_iter().flatten() {
             let Ok(user_id) = user.parse::<u64>() else { continue };
             let active = p["active_timestamp"].as_u64().unwrap_or(0);
             let idle = p["idle_timestamp"].as_u64().unwrap_or(0);
             let secs = now() / 1000;
             let presence = if secs.saturating_sub(active) < 140 { Presence::Available } else if secs.saturating_sub(idle) < 140 { Presence::Away } else { Presence::Offline };
-            self.emit(AdapterEvent::PresenceChanged { user_id: user_id.to_string(), presence, status: None });
+            self.presence_changed(user_id, Some(presence));
         }
         Ok(())
     }
@@ -627,7 +675,12 @@ impl Inner {
             "presence" => {
                 if let Some(user) = e["user_id"].as_u64() {
                     let status = e["presence"]["aggregated"]["status"].as_str().or(e["presence"]["website"]["status"].as_str()).unwrap_or("active");
-                    self.emit(AdapterEvent::PresenceChanged { user_id: user.to_string(), presence: presence(status), status: None });
+                    self.presence_changed(user, Some(presence(status)));
+                }
+            }
+            "user_status" => {
+                if let Some(user) = e["user_id"].as_u64() {
+                    self.status_changed(user, &e, true);
                 }
             }
             "user_topic" => {
@@ -1117,9 +1170,26 @@ impl ProtocolAdapter for ZulipAdapter {
         self.inner.api.form(Method::POST, "/typing", &form).await.map(drop)
     }
 
-    async fn set_presence(&self, presence: Presence, _status_message: Option<String>) -> Result<()> {
+    async fn set_presence(&self, presence: Presence, status_message: Option<String>) -> Result<()> {
         let status = if presence == Presence::Available { "active" } else { "idle" };
-        self.inner.api.form(Method::POST, "/users/me/presence", &[("status", status.into()), ("slim_presence", "true".into())]).await.map(drop)
+        self.inner.api.form(Method::POST, "/users/me/presence", &[("status", status.into()), ("slim_presence", "true".into())]).await?;
+        // The status message (text and an emoji Zulip knows by name), only when it changed.
+        if self.inner.status_sent.changed(status_message.as_deref()) {
+            let status_message = status_message.filter(|s| !s.trim().is_empty());
+            let (emoji, text) = status_message.as_deref().map(trix_core::status::split).unwrap_or_default();
+            let known = emoji.as_deref().and_then(|e| self.inner.dir.lock().unwrap().emoji.of(e));
+            let mut form = vec![("status_text", text.clone()), ("emoji_name", String::new())];
+            match (known, emoji) {
+                (Some((code, name)), _) => form = vec![("status_text", text), ("emoji_name", name), ("emoji_code", code), ("reaction_type", "unicode_emoji".into())],
+                (None, Some(e)) => form[0].1 = format!("{e} {text}").trim().to_owned(),
+                (None, None) => {}
+            }
+            if let Err(e) = self.inner.api.form(Method::POST, "/users/me/status", &form).await {
+                self.inner.status_sent.forget();
+                return Err(e);
+            }
+        }
+        Ok(())
     }
 
     /// A topic muted or not (Zulip has no mentions-only level for a topic: that unmutes it).

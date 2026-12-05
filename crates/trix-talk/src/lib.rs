@@ -205,6 +205,8 @@ pub struct TalkAdapter {
     features: Mutex<Option<Vec<String>>>,
     /// How this Nextcloud translates, once asked.
     translator: Mutex<Option<Translator>>,
+    /// The status message last set from here.
+    status_sent: trix_core::status::Sent,
 }
 
 /// How a Nextcloud translates text.
@@ -288,7 +290,7 @@ fn placeholder_account(id: AccountId, session: &Session) -> Account {
 
 impl TalkAdapter {
     fn new(account: Account, session: Session) -> Self {
-        Self { account: Mutex::new(account), session, http: client(), state: Default::default(), task: Mutex::new(None), watch_task: Mutex::new(None), dav_user: Mutex::new(None), wake: Default::default(), features: Mutex::new(None), translator: Mutex::new(None) }
+        Self { account: Mutex::new(account), session, http: client(), state: Default::default(), task: Mutex::new(None), watch_task: Mutex::new(None), dav_user: Mutex::new(None), wake: Default::default(), features: Mutex::new(None), translator: Mutex::new(None), status_sent: Default::default() }
     }
 
     pub fn restore(account: Account, blob: &[u8]) -> Result<Arc<Self>> {
@@ -805,7 +807,7 @@ impl TalkAdapter {
                         "dnd" => Presence::Busy,
                         _ => Presence::Offline,
                     };
-                    let status_text = room["statusMessage"].as_str().filter(|s| !s.is_empty()).map(ToOwned::to_owned);
+                    let status_text = trix_core::status::join(room["statusIcon"].as_str(), room["statusMessage"].as_str().unwrap_or_default());
                     let _ = tx.send(AdapterEvent::PresenceChanged { user_id: user.to_owned(), presence, status: status_text });
                 }
             }
@@ -1652,7 +1654,7 @@ impl ProtocolAdapter for TalkAdapter {
         Ok(participants.as_array().is_some_and(|list| list.iter().any(|p| p["actorType"] == "users" && p["actorId"] == me.as_str())))
     }
 
-    async fn set_presence(&self, presence: Presence, _status_message: Option<String>) -> Result<()> {
+    async fn set_presence(&self, presence: Presence, status_message: Option<String>) -> Result<()> {
         let status = match presence {
             Presence::Available => "online",
             Presence::Away => "away",
@@ -1660,6 +1662,23 @@ impl ProtocolAdapter for TalkAdapter {
             Presence::Offline => "invisible",
         };
         self.ocs(self.request(Method::PUT, "/ocs/v2.php/apps/user_status/api/v1/user_status/status").form(&[("statusType", status)])).await?;
+        // The message (an emoji and text, as Nextcloud keeps them), only when it changed.
+        if self.status_sent.changed(status_message.as_deref()) {
+            let status_message = status_message.filter(|s| !s.trim().is_empty());
+            const MESSAGE: &str = "/ocs/v2.php/apps/user_status/api/v1/user_status/message";
+            let sent = match status_message.as_deref().map(trix_core::status::split) {
+                Some((icon, text)) => {
+                    let mut form = vec![("message", text)];
+                    form.extend(icon.map(|i| ("statusIcon", i)));
+                    self.ocs(self.request(Method::PUT, &format!("{MESSAGE}/custom")).form(&form)).await
+                }
+                None => self.ocs(self.request(Method::DELETE, MESSAGE)).await,
+            };
+            if let Err(e) = sent {
+                self.status_sent.forget();
+                return Err(e);
+            }
+        }
         Ok(())
     }
 

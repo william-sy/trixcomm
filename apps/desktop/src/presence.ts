@@ -24,7 +24,8 @@ export function useAutoAway(orgIds: string[], chosen: Chosen, awayAfterMin: numb
       if (applied.current.has(id)) continue;
       applied.current.add(id);
       const c = chosen[id];
-      if (c && c.presence !== "available") backend.setPresence(id, c.presence, c.status ?? null).catch(() => {});
+      // A status message too, so the adapter knows it was set from here (and clears it later).
+      if (c && (c.presence !== "available" || c.status)) backend.setPresence(id, c.presence, c.status ?? null).catch(() => {});
     }
   }, [orgIds.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 

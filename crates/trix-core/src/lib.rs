@@ -7,6 +7,7 @@ pub mod adapter;
 pub mod engine;
 pub mod model;
 pub mod query;
+pub mod status;
 pub mod texts;
 pub mod unread;
 

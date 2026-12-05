@@ -4,7 +4,7 @@ import { DND_FOREVER, dndEnd } from "./dnd";
 import { Avatar } from "./Avatar";
 import { useOrgs, type OrgFilter } from "./store";
 import { backend, formatTime, isLive, type SearchHit } from "./backend";
-import type { PresenceState } from "./types";
+import type { Org, PresenceState } from "./types";
 import { dateLocale, t } from "./i18n";
 import { matches } from "./shortcuts";
 import { markTerm } from "./searchQuery";
@@ -19,6 +19,9 @@ interface Props {
   onSecurity: (orgId: string) => void;
   onSettings: () => void;
   onPresence: (orgId: string, presence: PresenceState, status?: string) => void;
+  /** Your own status message per account (not do not disturb's or a meeting's), and until when. */
+  ownStatus: Record<string, { status?: string; statusUntil?: number }>;
+  onStatus: (orgIds: string[], status: string | null, until: number | null) => void;
   /** Do not disturb: until when, while it's on. */
   dnd: number | null;
   onDnd: (until: number | null) => void;
@@ -71,7 +74,65 @@ function DndChoice({ dnd, onDnd, onDone }: { dnd: number | null; onDnd: (until: 
   );
 }
 
-export function TitleBar({ orgFilter, query, onQuery, onAddAccount, onSignOut, onSecurity, onSettings, onPresence, dnd, onDnd, onOpenMessage }: Props) {
+/** The protocols whose servers keep a status message. */
+export const STATUS_PROTOCOLS = new Set(["matrix", "talk", "mattermost", "zulip"]);
+
+const STATUS_PRESETS = [["📅", "status.preset0"], ["🚌", "status.preset1"], ["🤒", "status.preset2"], ["🌴", "status.preset3"], ["🏠", "status.preset4"]] as const;
+const STATUS_CLEAR = [["never", "status.clear.never"], ["1h", "status.clear.1h"], ["4h", "status.clear.4h"], ["today", "status.clear.today"], ["week", "status.clear.week"]] as const;
+
+/** When a status set now ends: in an hour, four, tonight, at the end of the week; null: never. */
+function statusEnd(choice: string): number | null {
+  const d = new Date();
+  if (choice === "1h" || choice === "4h") return Date.now() + (choice === "1h" ? 1 : 4) * 3_600_000;
+  if (choice !== "today" && choice !== "week") return null;
+  if (choice === "week") d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  d.setHours(23, 59, 59, 0);
+  return d.getTime();
+}
+
+/** Your status message on an account: shown, and set or cleared (here or on all accounts). */
+function StatusLine({ org, own, others, onStatus }: { org: Org; own?: { status?: string; statusUntil?: number }; others: string[]; onStatus: Props["onStatus"] }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(own?.status ?? "");
+  const [clear, setClear] = useState("never");
+  const [all, setAll] = useState(true);
+  const ids = all ? [org.id, ...others] : [org.id];
+  const save = (status: string | null) => { onStatus(ids, status, status ? statusEnd(clear) : null); setOpen(false); };
+  const until = own?.statusUntil && new Date(own.statusUntil).toLocaleString(dateLocale(), { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  if (!open) {
+    return (
+      <button className="menu-item status-line" onClick={() => { setText(own?.status ?? ""); setOpen(true); }} title={until ? t("status.until", { time: until }) : undefined}>
+        <span className="status-icon">💬</span>
+        {own?.status ? <span className="status-text">{own.status}</span> : <span className="muted">{t("status.set")}</span>}
+      </button>
+    );
+  }
+  return (
+    <form className="status-edit" onSubmit={(e) => { e.preventDefault(); save(text.trim() || null); }}>
+      <input autoFocus value={text} maxLength={100} placeholder={t("status.placeholder")} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } }} />
+      <div className="status-presets">
+        {STATUS_PRESETS.map(([emoji, key]) => (
+          <button type="button" key={emoji} className="status-preset" onClick={() => setText(`${emoji} ${t(key)}`)}>{emoji} {t(key)}</button>
+        ))}
+      </div>
+      <label className="status-row">{t("status.clearAfter")}
+        <select value={clear} onChange={(e) => setClear(e.target.value)}>
+          {STATUS_CLEAR.map(([c, key]) => <option key={c} value={c}>{t(key)}</option>)}
+        </select>
+      </label>
+      {others.length > 0 && <label className="status-row check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("status.allAccounts")}</label>}
+      {org.protocol === "matrix" && <p className="hint small">{t("status.matrixHint")}</p>}
+      <div className="status-buttons">
+        {own?.status && <button type="button" className="btn small" onClick={() => save(null)}>{t("status.clear")}</button>}
+        <span className="spacer" />
+        <button type="button" className="btn small" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
+        <button className="btn small primary">{t("status.save")}</button>
+      </div>
+    </form>
+  );
+}
+
+export function TitleBar({ orgFilter, query, onQuery, onAddAccount, onSignOut, onSecurity, onSettings, onPresence, ownStatus, onStatus, dnd, onDnd, onOpenMessage }: Props) {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [showHits, setShowHits] = useState(false);
   const [indexed, setIndexed] = useState<number | null>(null);
@@ -173,6 +234,7 @@ export function TitleBar({ orgFilter, query, onQuery, onAddAccount, onSignOut, o
                     </button>
                   ))}
                 </div>
+                {STATUS_PROTOCOLS.has(o.protocol) && <StatusLine org={o} own={ownStatus[o.id]} others={orgs.filter((x) => x.id !== o.id && STATUS_PROTOCOLS.has(x.protocol)).map((x) => x.id)} onStatus={onStatus} />}
                 <button className="menu-item" onClick={() => { setOpen(false); onSecurity(o.id); }}><LockIcon /> {t("titlebar.security")}</button>
               </div>
             ))}

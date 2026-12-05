@@ -23,12 +23,15 @@ pub struct User {
     pub last_name: String,
     pub nickname: String,
     pub is_bot: bool,
+    /// Their custom status ("🌴 On holiday"), while it lasts.
+    pub status: Option<String>,
 }
 
 impl User {
     pub fn from_json(u: &Value) -> Option<(String, User)> {
         let s = |k: &str| u[k].as_str().unwrap_or_default().to_owned();
-        Some((u["id"].as_str()?.to_owned(), User { username: s("username"), first_name: s("first_name"), last_name: s("last_name"), nickname: s("nickname"), is_bot: u["is_bot"].as_bool().unwrap_or(false) }))
+        let status = custom_status(&u["props"]["customStatus"], crate::now()).or_else(|| custom_status(&u["props"]["custom_status"], crate::now()));
+        Some((u["id"].as_str()?.to_owned(), User { username: s("username"), first_name: s("first_name"), last_name: s("last_name"), nickname: s("nickname"), is_bot: u["is_bot"].as_bool().unwrap_or(false), status }))
     }
 
     /// Full name when they set one, otherwise their username.
@@ -388,6 +391,32 @@ pub fn people_in(posts: &[Value]) -> Vec<String> {
     ids
 }
 
+/// A custom status as Mattermost keeps it (a JSON string in the user's props: emoji name, text,
+/// when it ends), as one line; None when there's none or it has ended (`now` in milliseconds).
+pub fn custom_status(prop: &Value, now: u64) -> Option<String> {
+    let v: Value = serde_json::from_str(prop.as_str()?).ok()?;
+    let ends = v["expires_at"].as_str().and_then(iso_ms).filter(|_| !matches!(v["duration"].as_str(), None | Some("" | "dont_clear")));
+    if ends.is_some_and(|end| end <= now) {
+        return None;
+    }
+    let emoji = v["emoji"].as_str().filter(|e| !e.is_empty()).map(|name| crate::emoji::emoji(name).map(ToOwned::to_owned).unwrap_or_else(|| format!(":{name}:")));
+    trix_core::status::join(emoji.as_deref(), v["text"].as_str().unwrap_or_default())
+}
+
+/// "2026-12-05T22:59:59.999Z" → milliseconds since 1970 (UTC times only, as Mattermost writes them).
+pub fn iso_ms(s: &str) -> Option<u64> {
+    let num = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, m, d, hh, mm, ss) = (num(0..4)?, num(5..7)?, num(8..10)?, num(11..13)?, num(14..16)?, num(17..19)?);
+    let ms = if s.as_bytes().get(19) == Some(&b'.') { s.get(20..23).and_then(|f| f.parse::<i64>().ok()).unwrap_or(0) } else { 0 };
+    // Days since 1970-01-01 (Howard Hinnant's days_from_civil).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    u64::try_from(((days * 24 + hh) * 60 + mm) * 60_000 + ss * 1000 + ms).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,5 +494,17 @@ mod tests {
         let posts = ordered(&page);
         assert_eq!(posts.iter().map(|p| p["id"].as_str().unwrap()).collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(people_in(&posts), ["u1", "u2", "u3"]);
+    }
+
+    #[test]
+    fn reads_a_custom_status_while_it_lasts() {
+        assert_eq!(iso_ms("1970-01-02T00:00:01.500Z"), Some(86_401_500));
+        assert_eq!(iso_ms("2026-12-05T12:00:00Z"), Some(1_796_472_000_000));
+        let prop = json!(r#"{"emoji":"palm_tree","text":"On holiday","duration":"date_and_time","expires_at":"2026-12-05T12:00:00Z"}"#);
+        assert_eq!(custom_status(&prop, 1_796_471_999_000).as_deref(), Some("🌴 On holiday"));
+        assert_eq!(custom_status(&prop, 1_796_472_000_000), None);
+        let forever = json!(r#"{"emoji":"house","text":"Working from home","duration":"","expires_at":"0001-01-01T00:00:00Z"}"#);
+        assert_eq!(custom_status(&forever, u64::MAX).as_deref(), Some("🏠 Working from home"));
+        assert_eq!(custom_status(&json!(r#"{"emoji":"partyparrot","text":""}"#), 0).as_deref(), Some(":partyparrot:"));
     }
 }

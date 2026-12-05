@@ -171,7 +171,7 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        window. Messages already reach every webview (trix://messages); the work is moving sending,
        editing and reactions out of App.tsx (`act`) into a hook both windows use, then ChatView and
        Composer as they are. Files by drag and drop can follow. Talk calls only for now
-16. [~] M. Desk phone and headset buttons (2026-12-02: your own list of chats on the phone, chat ⋯ → Add to desk phone; speed dial 1–9 left out for now) (idea 2026-11-26, a Yealink MP45 arriving; the MP45 done
+16. [~] M. Desk phone and headset buttons (2026-12-02: your own list of chats on the phone, chat ⋯ → Add to desk phone; speed dial 1–9 dropped 2026-12-05) (idea 2026-11-26, a Yealink MP45 arriving; the MP45 done
        2026-11-29 with the yealink-mp45 crate, Settings → External devices; to be tested on the
        desk; other headsets still open): answer, hang
        up and mute from the device, its mute and ring lights in step with the call. Check first what
@@ -451,7 +451,7 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
 - [x] Devices: Talk app passwords (a button to Nextcloud's Security settings; no API for the list)
 - [x] Account: change profile picture and display name (Matrix and Talk); picture cropper
       (drag + zoom, round preview), also used for room pictures
-- [ ] Account: status (see extended profile fields)
+- [x] Account: status message (2026-12-05; see Teams feel)
 - [x] Email addresses and phone numbers linked to the account: list, remove, add an email
       (confirmation mail, then password or browser step)
 - [x] Notification sounds per type (message, mention/keyword, call): system default, none, or a
@@ -490,8 +490,13 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       or xprintidle on X11); "away after" 5–60 minutes or never
 - [x] Presence: idle time on KDE (org.freedesktop.ScreenSaver)
 - [ ] Presence: test the Windows/Linux idle paths on real machines (macOS tested 2026-11-18)
-- [ ] Status messages that other clients actually show (Matrix extended profile
-      fields); Element ignores presence status_msg, so the option is hidden for now
+- [x] Status messages (2026-12-05): account menu → Set a status message (presets, clear after
+      1 h / 4 h / today / this week, on all accounts at once). Sent as each server keeps it (Talk
+      icon + message, Mattermost custom status, Zulip status with emoji; Matrix presence
+      status_msg) and other people's shown from all four. Element ignores Matrix's status_msg
+      (said in the editor); no client shows MSC4133 profile fields yet, so nothing to do there.
+      Only sent when it changes, and a status set on the web is left alone until one is set or
+      cleared here. Not yet tried live
 - [x] More settings: Enter sends on/off, compact layout, own colours (chat background, chat list,
       side bar, bubbles)
 - [x] Emoji search by name and keyword, English + Dutch (emojibase data, loaded on first search)

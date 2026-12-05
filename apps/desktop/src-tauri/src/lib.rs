@@ -1054,8 +1054,9 @@ async fn send_voice(state: State<'_, AppState>, key: String, mime: String, data:
 }
 
 #[tauri::command]
+/// `status`: None, no status message from here; empty, the status message cleared on purpose.
 async fn set_presence(state: State<'_, AppState>, account: String, presence: Presence, status: Option<String>) -> CmdResult<()> {
-    adapter_for(&state, &account)?.set_presence(presence, status.filter(|s| !s.trim().is_empty())).await.map_err(|e| e.to_string())
+    adapter_for(&state, &account)?.set_presence(presence, status.map(|s| s.trim().to_owned())).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
