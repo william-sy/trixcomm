@@ -1,5 +1,30 @@
 # Release notes
 
+## 1.9.5 (2026-12-05)
+
+### New
+- **Status messages:** in the account menu (your picture, top right) → Set a status message.
+  Type your own or pick one (In a meeting, Commuting, Out sick, On holiday, Working from home),
+  have it cleared after an hour, four hours, today or this week, on one account or all of them.
+  It goes to Nextcloud Talk, Mattermost and Zulip as their own status (emoji and text) and to
+  Matrix; other people's status messages show in their chat, the chat list and their profile,
+  from all four. Element doesn't show Matrix status messages; Trixcomm does.
+- **Custom emoji pictures everywhere:** a Mattermost or Zulip server's own emoji and your Matrix
+  emoji packs show as pictures in messages, in reactions and in the emoji pickers (Matrix
+  reactions with a custom emoji too).
+- **Maths:** formulas from Element (and Zulip's `$$…$$` and math blocks) are shown typeset.
+- **Mattermost:** browse and join a team's channels (the team's menu), make new channels, the
+  list of threads you follow, slash commands of the server and its integrations, mentions picked
+  in the composer, older messages in full-history search.
+- **Zulip:** all of a channel's topics in Browse, polls you can vote in and start (as Trixcomm
+  polls), todo lists as checklists, spoilers, mentions picked in the composer, older messages in
+  full-history search, `/poll` and `/todo`.
+
+### Fixed
+- **Zulip froze Trixcomm** after you sent a message, or when scrolling back in a topic.
+- Mattermost and Zulip could freeze while browsing channels or opening a profile during a sync.
+- The account menu scrolls when it's taller than the window.
+
 ## 1.9.4 (2026-12-05)
 
 ### New
