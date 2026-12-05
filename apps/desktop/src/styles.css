@@ -257,7 +257,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .dnd-until input { width: auto; }
 .dnd-options .hint { padding: 2px 10px 0; margin: 0; }
 .p-offline { background: var(--text-subtle); }
-.account-menu { right: 0; top: 40px; width: 300px; }
+.account-menu { right: 0; top: 40px; width: 300px; max-height: calc(100vh - 52px); overflow-y: auto; overscroll-behavior: contain; }
 .account { padding: 4px 0 6px; }
 .account + .account { border-top: 1px solid var(--border); }
 .account-head { display: flex; justify-content: space-between; padding: 6px 10px; font-size: 12px; }
@@ -1895,7 +1895,8 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .status-preset:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .status-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .status-row select { width: auto; margin-left: auto; }
-.status-row.check input { width: auto; }
+.status-all { cursor: pointer; }
+.status-all input { width: auto; margin: 0; accent-color: var(--accent); }
 .status-edit .hint { margin: 0; }
 .status-buttons { display: flex; gap: 6px; align-items: center; }
 .status-buttons .spacer { flex: 1; }

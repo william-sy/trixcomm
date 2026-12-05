@@ -120,7 +120,7 @@ function StatusLine({ org, own, others, onStatus }: { org: Org; own?: { status?:
           {STATUS_CLEAR.map(([c, key]) => <option key={c} value={c}>{t(key)}</option>)}
         </select>
       </label>
-      {others.length > 0 && <label className="status-row check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("status.allAccounts")}</label>}
+      {others.length > 0 && <label className="status-row status-all"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("status.allAccounts")}</label>}
       {org.protocol === "matrix" && <p className="hint small">{t("status.matrixHint")}</p>}
       <div className="status-buttons">
         {own?.status && <button type="button" className="btn small" onClick={() => save(null)}>{t("status.clear")}</button>}
