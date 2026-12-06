@@ -528,7 +528,8 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       clicking quickly). Drawn on the captured drawing layer at the real pointer's tip (the host
       reports where the mouse is and whether it's pressed); clicks go through. Settings → Audio &
       video (with a preview), ➚ Pointer on the sharing bar. macOS and Windows; Linux: no clicks
-      shown, and nothing on Wayland (no global pointer position). Not yet tried in a call
+      shown, and nothing on Wayland (no global pointer position). Tried on macOS 2026-12-06;
+      style and size can also be picked on the sharing bar
 - [x] Calls as a window inside the app: floats over the chats (move by the header, resize from the
       corner, size remembered), or fill the app; minimise to the small panel as before
 - [x] Speaker choice before joining and during calls (🔊): the webview's own output choice where it
