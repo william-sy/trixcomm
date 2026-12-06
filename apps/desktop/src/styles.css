@@ -1904,3 +1904,6 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .pointer-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
 .share-bar .btn.small.on { background: rgba(255, 122, 26, 0.85) !important; color: #fff; }
 .pointer-preview { display: block; width: 100%; height: 160px; border-radius: 8px; border: 1px dashed var(--border); background: var(--bg-input); cursor: default; touch-action: none; }
+.share-select { width: auto; height: 28px; padding: 0 6px; border-radius: 6px; border: none; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 12px; }
+.share-select option { color: initial; }
+.share-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

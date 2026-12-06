@@ -49,7 +49,7 @@ pub async fn share_overlay(app: AppHandle, border: bool, width: u32, height: u32
         }
     }
     // Drawing needs the whole screen (we don't know where a shared window is).
-    let (bar_w, bar_h, hash) = if border { (600.0, 52.0, "share-bar:draw") } else { (360.0, 52.0, "share-bar") };
+    let (bar_w, bar_h, hash) = if border { (720.0, 52.0, "share-bar:draw") } else { (360.0, 52.0, "share-bar") };
     overlay(SHARE_BAR, hash)
         .position(pos.x + (size.width - bar_w) / 2.0, pos.y + 40.0)
         .inner_size(bar_w, bar_h)

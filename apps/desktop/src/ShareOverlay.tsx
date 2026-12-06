@@ -3,8 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { backend } from "./backend";
 import { t } from "./i18n";
-import { loadSettings } from "./settings";
-import { drawPointer, PointerState, type PointerStyle } from "./pointer";
+import { loadSettings, saveSettings } from "./settings";
+import { drawPointer, POINTER_STYLES, PointerState, type PointerStyle } from "./pointer";
 
 // The windows shown while you share your screen (see screenShare.ts): the main entry point
 // renders this instead of the app when the window was opened as #share-border, #share-bar
@@ -31,6 +31,12 @@ const setDraw = (tool: Tool | null, color: string) => void invoke("share_draw", 
 interface Pointer { style: PointerStyle; size: number }
 const savedPointer = (): Pointer => { const s = loadSettings(); return { style: s.sharePointer, size: s.sharePointerSize }; };
 const setPointer = (p: Pointer) => void invoke("share_pointer_style", { style: p.style, size: p.size }).catch(() => {});
+/** A style or size picked on the bar: used now and kept as the choice in Settings (the app
+ *  follows through the storage event). */
+const choosePointer = (p: Pointer) => {
+  setPointer(p);
+  saveSettings({ ...loadSettings(), sharePointer: p.style, sharePointerSize: p.size });
+};
 
 /** The big pointer as chosen in Settings, changed by the bar's button for this share. */
 function usePointer(): Pointer {
@@ -91,6 +97,16 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
       <span className="share-text" data-tauri-drag-region>{t("share.youreSharing")}</span>
       {canDraw && <button className="btn small" title={t("draw.hint")} onClick={() => setDraw("pen", draw.color)}>✎ {t("draw.start")}</button>}
       {canDraw && <button className={`btn small ${pointer.style !== "off" ? "on" : ""}`} title={t("pointer.hint")} aria-pressed={pointer.style !== "off"} onClick={togglePointer}>➚ {t("pointer.button")}</button>}
+      {canDraw && pointer.style !== "off" && (
+        <>
+          <select className="share-select" value={pointer.style} title={t("pointer.style")} aria-label={t("pointer.style")} onChange={(e) => choosePointer({ ...pointer, style: e.target.value as PointerStyle })}>
+            {POINTER_STYLES.filter((p) => p !== "off").map((p) => <option key={p} value={p}>{t(`pointer.${p}`)}</option>)}
+          </select>
+          <select className="share-select" value={pointer.size} title={t("pointer.size")} aria-label={t("pointer.size")} onChange={(e) => choosePointer({ ...pointer, size: Number(e.target.value) })}>
+            {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{["S", "M", "L", "XL"][n - 1]}</option>)}
+          </select>
+        </>
+      )}
       {stop}
     </div>
   );
