@@ -1,6 +1,7 @@
 import type { CameraQuality, IncomingVideo } from "./videoQuality";
 import type { NoiseSuppression } from "./noiseSuppression";
 import type { Ringtone } from "./ringtone";
+import type { PointerStyle } from "./pointer";
 import { setClock, setLanguage, type Clock, type Key } from "./i18n";
 import { applyWallpaper, type Wallpaper } from "./wallpaper";
 
@@ -132,6 +133,9 @@ export interface Settings {
   density: "comfortable" | "compact";
   /** Ringtone for incoming calls and meeting reminders; "custom" = your own file (its name). */
   ringtone: Ringtone;
+  /** The big pointer while sharing a whole screen (pointer.ts), and its size 1–4. */
+  sharePointer: PointerStyle;
+  sharePointerSize: number;
   /** A soft "tu-du" when someone joins or leaves a call (ringtone.ts playCallCue). */
   callCues: boolean;
   ringtoneName: string | null;
@@ -208,6 +212,8 @@ const defaults: Settings = {
   meetingReminder: "window",
   reminderMinutes: 5,
   ringtone: "tide",
+  sharePointer: "off",
+  sharePointerSize: 2,
   callCues: true,
   reminderSound: "chime",
   ringtoneName: null,

@@ -523,6 +523,12 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       out of the capture), "You're sharing · Stop sharing" in the call header; Talk (video server):
       screen offered with "sendoffer" like Talk's web app, also to people joining later; own name sent
       as nick (Talk showed the user id for raised hands)
+- [x] Big pointer while sharing a whole screen (2026-12-06, own designs): big arrow, spotlight,
+      comet (arrow with a tail) or pointing hand, four sizes, a ripple on each click (bigger when
+      clicking quickly). Drawn on the captured drawing layer at the real pointer's tip (the host
+      reports where the mouse is and whether it's pressed); clicks go through. Settings → Audio &
+      video (with a preview), ➚ Pointer on the sharing bar. macOS and Windows; Linux: no clicks
+      shown, and nothing on Wayland (no global pointer position). Not yet tried in a call
 - [x] Calls as a window inside the app: floats over the chats (move by the header, resize from the
       corner, size remembered), or fill the app; minimise to the small panel as before
 - [x] Speaker choice before joining and during calls (🔊): the webview's own output choice where it

@@ -2185,6 +2185,8 @@ pub fn run() {
             nextcloud::cloud_file_bytes,
             windows::share_draw,
             windows::share_draw_clear,
+            windows::share_pointer,
+            windows::share_pointer_style,
             windows::share_raise_bar,
             windows::open_call_window,
             audio_out::audio_outputs,

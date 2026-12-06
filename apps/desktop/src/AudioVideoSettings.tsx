@@ -9,6 +9,7 @@ import { processCamera, switchEffect } from "./cameraEffects";
 import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVideo } from "./videoQuality";
 import { applyGain, MIC_GAIN, NOISE_LEVELS, offeredNoise, processMic, type NoiseSuppression } from "./noiseSuppression";
 import { playCallCue } from "./ringtone";
+import { drawPointer, POINTER_STYLES, PointerState, type PointerStyle } from "./pointer";
 
 type Section = { settings: Settings; set: (patch: Partial<Settings>) => void };
 
@@ -135,6 +136,23 @@ export function AudioVideoSettings({ settings, set }: Section) {
           </select>
         </Row>
       </Group>
+      <Group title={t("pointer.group")}>
+        <Row label={t("pointer.style")} hint={t("pointer.styleHint")}>
+          <select value={settings.sharePointer ?? "off"} onChange={(e) => set({ sharePointer: e.target.value as PointerStyle })}>
+            {POINTER_STYLES.map((p) => <option key={p} value={p}>{t(`pointer.${p}`)}</option>)}
+          </select>
+        </Row>
+        {settings.sharePointer !== "off" && (
+          <>
+            <Row label={t("pointer.size")}>
+              <input type="range" min={1} max={4} step={1} value={settings.sharePointerSize ?? 2} onChange={(e) => set({ sharePointerSize: Number(e.target.value) })} aria-label={t("pointer.size")} />
+            </Row>
+            <Row hint={t("pointer.tryHint")} wide>
+              <PointerPreview style={settings.sharePointer} size={settings.sharePointerSize ?? 2} />
+            </Row>
+          </>
+        )}
+      </Group>
       <Group title={t("bg.title")}>
         <Row hint={t("bg.settingsHint")} wide>
           <BackgroundPicker value={settings.cameraEffect} onPick={(cameraEffect) => set({ cameraEffect })} />
@@ -143,6 +161,42 @@ export function AudioVideoSettings({ settings, set }: Section) {
       {error && <p className="error">{error}</p>}
       <p className="hint">{t("av.hint")}</p>
     </>
+  );
+}
+
+/** Try the big pointer: it follows the mouse over this box, clicks included. */
+function PointerPreview({ style, size }: { style: PointerStyle; size: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const state = useRef(new PointerState());
+  const at = useRef<[number, number] | null>(null);
+  const down = useRef(false);
+  useEffect(() => {
+    let frame = 0;
+    const render = () => {
+      const c = canvas.current;
+      const ctx = c?.getContext("2d");
+      if (c && ctx) {
+        const scale = window.devicePixelRatio || 1;
+        const { width, height } = c.getBoundingClientRect();
+        if (c.width !== Math.round(width * scale)) { c.width = Math.round(width * scale); c.height = Math.round(height * scale); }
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        const now = performance.now();
+        if (at.current) {
+          state.current.move(at.current[0], at.current[1], down.current, now);
+          drawPointer(ctx, style, size, at.current[0], at.current[1], state.current, now);
+        }
+      }
+      frame = requestAnimationFrame(render);
+    };
+    frame = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(frame);
+  }, [style, size]);
+  const place = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); at.current = [e.clientX - r.left, e.clientY - r.top]; };
+  return (
+    <canvas ref={canvas} className="pointer-preview"
+      onPointerMove={place} onPointerLeave={() => (at.current = null)}
+      onPointerDown={(e) => { place(e); down.current = true; }} onPointerUp={() => (down.current = false)} />
   );
 }
 

@@ -164,6 +164,45 @@ pub async fn share_raise_bar(app: AppHandle) {
     raise_share_bar(&app);
 }
 
+/// The big pointer while sharing a whole screen (Settings → Audio & video, or the bar's button):
+/// `style` "off", "arrow", "glow", "comet" or "hand", `size` 1–4. The drawing layer draws it.
+#[tauri::command]
+pub async fn share_pointer_style(app: AppHandle, style: String, size: u8) {
+    let payload = serde_json::json!({ "style": style, "size": size });
+    let _ = app.emit_to(SHARE_DRAW, "trix://pointer", payload.clone());
+    let _ = app.emit_to(SHARE_BAR, "trix://pointer", payload);
+}
+
+/// Where the mouse is over the drawing layer (logical pixels, the layer's own coordinates) and
+/// whether its button is down; asked by the layer every frame while the big pointer is on.
+/// The real pointer keeps working: the layer lets clicks through.
+#[tauri::command]
+pub fn share_pointer(app: AppHandle) -> Option<(f64, f64, bool)> {
+    let layer = app.get_webview_window(SHARE_DRAW)?;
+    let at = app.cursor_position().ok()?;
+    let origin = layer.inner_position().ok()?;
+    let scale = layer.scale_factor().ok()?;
+    Some(((at.x - f64::from(origin.x)) / scale, (at.y - f64::from(origin.y)) / scale, mouse_down()))
+}
+
+/// The main mouse button, held down anywhere (no permission needed for asking).
+fn mouse_down() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        objc2_app_kit::NSEvent::pressedMouseButtons() & 1 != 0
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+        // SAFETY: reads the key state; no pointers involved.
+        (unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON)) } as u16) & 0x8000 != 0
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        false
+    }
+}
+
 #[tauri::command]
 pub async fn share_draw_clear(app: AppHandle) {
     let _ = app.emit_to(SHARE_DRAW, "trix://draw-clear", ());

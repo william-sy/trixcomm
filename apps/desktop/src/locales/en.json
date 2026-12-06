@@ -1959,5 +1959,17 @@
   "login.zulipLogin": "Email or username",
   "login.zulipKey": "API key",
   "login.zulipKeyHint": "In Zulip: Personal settings → Account & privacy → API key.",
-  "login.zulipUseKey": "Use an API key instead"
+  "login.zulipUseKey": "Use an API key instead",
+  "pointer.group": "Sharing your screen",
+  "pointer.style": "Big pointer",
+  "pointer.styleHint": "Shown to the others when you share a whole screen, so they see where you point. Clicking works as usual.",
+  "pointer.off": "Off",
+  "pointer.arrow": "Big arrow",
+  "pointer.glow": "Spotlight",
+  "pointer.comet": "Comet (arrow with a tail)",
+  "pointer.hand": "Pointing hand",
+  "pointer.size": "Size",
+  "pointer.tryHint": "Try it here: move and click over the box (click quickly for bigger ripples). While sharing, ➚ Pointer on the sharing bar turns it on or off.",
+  "pointer.button": "Pointer",
+  "pointer.hint": "A big pointer the others can see"
 }

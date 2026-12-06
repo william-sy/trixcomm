@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { backend } from "./backend";
 import { t } from "./i18n";
+import { loadSettings } from "./settings";
+import { drawPointer, PointerState, type PointerStyle } from "./pointer";
 
 // The windows shown while you share your screen (see screenShare.ts): the main entry point
 // renders this instead of the app when the window was opened as #share-border, #share-bar
@@ -26,6 +28,20 @@ const TOOLS: { id: Tool; icon: string; label: Parameters<typeof t>[0] }[] = [
 
 const setDraw = (tool: Tool | null, color: string) => void invoke("share_draw", { tool, color }).catch(() => {});
 
+interface Pointer { style: PointerStyle; size: number }
+const savedPointer = (): Pointer => { const s = loadSettings(); return { style: s.sharePointer, size: s.sharePointerSize }; };
+const setPointer = (p: Pointer) => void invoke("share_pointer_style", { style: p.style, size: p.size }).catch(() => {});
+
+/** The big pointer as chosen in Settings, changed by the bar's button for this share. */
+function usePointer(): Pointer {
+  const [pointer, set] = useState(savedPointer);
+  useEffect(() => {
+    const off = listen<Pointer>("trix://pointer", (e) => set(e.payload));
+    return () => void off.then((f) => f());
+  }, []);
+  return pointer;
+}
+
 export function ShareOverlay() {
   if (kind === "share-border") return <div className="share-border" />;
   if (kind === "share-draw") return <DrawLayer />;
@@ -44,6 +60,12 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [draw]);
+  const pointer = usePointer();
+  // On with the style from Settings (or the arrow when Settings has it off), or off.
+  const togglePointer = () => {
+    const saved = savedPointer();
+    setPointer(pointer.style !== "off" ? { ...pointer, style: "off" } : { style: saved.style === "off" ? "arrow" : saved.style, size: saved.size });
+  };
   const stop = <button className="btn small danger" onClick={() => { setDraw(null, draw.color); void backend.stopSharing().catch(() => {}); }}>{t("mxcall.stopShare")}</button>;
 
   if (draw.tool) {
@@ -68,6 +90,7 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
       <span className="share-dot" />
       <span className="share-text" data-tauri-drag-region>{t("share.youreSharing")}</span>
       {canDraw && <button className="btn small" title={t("draw.hint")} onClick={() => setDraw("pen", draw.color)}>✎ {t("draw.start")}</button>}
+      {canDraw && <button className={`btn small ${pointer.style !== "off" ? "on" : ""}`} title={t("pointer.hint")} aria-pressed={pointer.style !== "off"} onClick={togglePointer}>➚ {t("pointer.button")}</button>}
       {stop}
     </div>
   );
@@ -125,6 +148,7 @@ function DrawLayer() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    <>
     <canvas ref={canvas} className={`draw-layer ${tool ? "active" : ""}`}
       onPointerDown={(e) => {
         const { tool: active, color } = state.current;
@@ -147,7 +171,49 @@ function DrawLayer() {
         redraw();
         void invoke("share_raise_bar").catch(() => {});
       }} />
+    {/* While drawing, the pen is the pointer. */}
+    <PointerLayer hidden={!!tool} />
+    </>
   );
+}
+
+/** The big pointer over the shared screen, following the real one (asked from the host each frame). */
+function PointerLayer({ hidden }: { hidden: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { style, size } = usePointer();
+  useEffect(() => {
+    const c = canvas.current;
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx) return;
+    const clear = () => ctx.clearRect(0, 0, c.width, c.height);
+    if (style === "off" || hidden) return clear();
+    let live = true;
+    const state = new PointerState();
+    let last = "";
+    const tick = async () => {
+      if (!live) return;
+      const at = await invoke<[number, number, boolean] | null>("share_pointer").catch(() => null);
+      if (!live) return;
+      const now = performance.now();
+      const key = at ? at.join() : "";
+      // Drawn again only when the pointer moved, clicked or still has something animating.
+      if (key !== last || state.busy(now)) {
+        last = key;
+        const scale = window.devicePixelRatio || 1;
+        if (c.width !== Math.round(innerWidth * scale)) { c.width = Math.round(innerWidth * scale); c.height = Math.round(innerHeight * scale); }
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.clearRect(0, 0, innerWidth, innerHeight);
+        if (at) {
+          state.move(at[0], at[1], at[2], now);
+          drawPointer(ctx, style, size, at[0], at[1], state, now);
+        }
+      }
+      window.setTimeout(() => void tick(), 16);
+    };
+    void tick();
+    return () => { live = false; clear(); };
+  }, [style, size, hidden]);
+  return <canvas ref={canvas} className="pointer-layer" />;
 }
 
 function paint(ctx: CanvasRenderingContext2D, s: Stroke, now: number) {
