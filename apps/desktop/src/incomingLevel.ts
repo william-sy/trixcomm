@@ -1,70 +1,84 @@
-// Other people's voices evened out in Talk calls (Settings → Audio & video): each person's sound
-// goes through the same automatic level as your own microphone (levelWorklet.js) before it plays,
-// so a quiet and a loud speaker come out about equally loud. One audio engine for the page.
-import { useEffect, useState } from "react";
-import levelWorklet from "./levelWorklet.js?url";
+// Other people's voices evened out in Talk calls (Settings → Audio & video): someone louder than
+// the rest is turned down, each person on their own; quiet voices stay as they are.
+//
+// Done with each person's own player volume, measured from their sound: the sound itself keeps
+// playing the way WebKit plays call audio. (It used to be played through Web Audio, turned up or
+// down there. That sound bypassed the Mac's echo cancellation: on speakers the loudest voice came
+// back into the microphone, and macOS then turned all those voices down together.)
+import { useEffect, useState, type RefObject } from "react";
 import { currentSettings, onSettingsChanged } from "./settings";
 
-/** Someone quiet is turned up at most this much (more would bring up their room too). */
-const MAX_GAIN = 4;
+/** Speech is brought down to about this RMS (about -20 dBFS, where calls usually sit). */
+const TARGET = 0.1;
+/** Quieter than this (about -46 dBFS) counts as a pause: the volume holds. */
+const GATE = 0.005;
+/** A loud speaker is turned down at most to this. */
+const MIN_VOLUME = 0.25;
+const EVERY_MS = 50;
+/** How fast someone's speech level follows: up quickly (a loud start), down slowly (seconds). */
+const RISE = 0.35;
+const FALL = 0.02;
 
 export const levelIncoming = (): boolean => currentSettings().levelIncoming !== false;
 
-let shared: Promise<AudioContext> | null = null;
+let shared: AudioContext | null = null;
 
-function engine(): Promise<AudioContext> {
-  shared ??= (async () => {
-    const ctx = new AudioContext();
-    await ctx.audioWorklet.addModule(levelWorklet);
-    // WebKit may start it paused on a page nobody has clicked yet; meanwhile the plain sound plays.
+function engine(): AudioContext {
+  if (!shared) {
+    shared = new AudioContext();
+    const ctx = shared;
+    // WebKit may start it paused on a page nobody has clicked yet; meanwhile nobody is turned down.
     const resume = () => { if (ctx.state === "suspended") void ctx.resume().catch(() => {}); };
     for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, resume, true);
     resume();
-    return ctx;
-  })();
-  shared.catch(() => { shared = null; });
+  }
   return shared;
 }
 
-/**
- * `stream` evened out, or null while it can't be (setting off, no sound in it yet, the engine not
- * running): then the stream itself should play.
- */
-export function useLevelled(stream: MediaStream | undefined): MediaStream | null {
-  const [out, setOut] = useState<MediaStream | null>(null);
+/** The volume for someone whose speech is at `speech` RMS: down when louder than the target, never up. */
+export function volumeFor(speech: number): number {
+  return Math.min(1, Math.max(MIN_VOLUME, TARGET / Math.max(speech, 1e-4)));
+}
+
+/** Turns `ref`'s player down while `stream` is louder than the others should be (setting on). */
+export function useLevelledVolume(ref: RefObject<HTMLMediaElement | null>, stream: MediaStream | undefined) {
   const [on, setOn] = useState(levelIncoming());
   useEffect(() => onSettingsChanged((s) => setOn(s.levelIncoming !== false)), []);
   const trackId = stream?.getAudioTracks()[0]?.id;
   useEffect(() => {
-    setOut(null);
+    const el = ref.current;
+    if (!el) return;
+    el.volume = 1;
     if (!on || !stream || !trackId) return;
-    let cancelled = false;
-    let stop = () => {};
-    void engine().then((ctx) => {
-      if (cancelled) return;
-      const source = ctx.createMediaStreamSource(stream);
-      const node = new AudioWorkletNode(ctx, "trix-level", { processorOptions: { maxGain: MAX_GAIN }, outputChannelCount: [1] });
-      const dest = ctx.createMediaStreamDestination();
-      // Someone turned up who suddenly gets loud: no clipping before the level catches up.
-      const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -3;
-      limiter.knee.value = 0;
-      limiter.ratio.value = 20;
-      limiter.attack.value = 0.002;
-      limiter.release.value = 0.1;
-      source.connect(node).connect(limiter).connect(dest);
-      const follow = () => { if (!cancelled) setOut(ctx.state === "running" ? dest.stream : null); };
-      ctx.addEventListener("statechange", follow);
-      follow();
-      stop = () => {
-        ctx.removeEventListener("statechange", follow);
-        source.disconnect();
-        node.disconnect();
-        limiter.disconnect();
-        dest.stream.getTracks().forEach((t) => t.stop());
-      };
-    }).catch(() => {});
-    return () => { cancelled = true; stop(); };
-  }, [stream, trackId, on]);
-  return out;
+    let source: MediaStreamAudioSourceNode;
+    let analyser: AnalyserNode;
+    try {
+      const ctx = engine();
+      source = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      // Measured only: the analyser goes nowhere, so nothing plays twice.
+      source.connect(analyser);
+    } catch {
+      return;
+    }
+    const samples = new Float32Array(analyser.fftSize);
+    let speech = TARGET;
+    let volume = 1;
+    const timer = window.setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const s of samples) sum += s * s;
+      const rms = Math.sqrt(sum / samples.length);
+      if (rms > GATE) speech += (rms - speech) * (rms > speech ? RISE : FALL);
+      // Glides there over a few steps: no jumps in loudness.
+      volume += (volumeFor(speech) - volume) * 0.4;
+      el.volume = Math.min(1, Math.max(0, volume));
+    }, EVERY_MS);
+    return () => {
+      window.clearInterval(timer);
+      source.disconnect();
+      el.volume = 1;
+    };
+  }, [ref, stream, trackId, on]);
 }
