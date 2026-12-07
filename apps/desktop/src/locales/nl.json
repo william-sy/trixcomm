@@ -1670,7 +1670,7 @@
   "radio.sharePrivate": "Iedereen met deze link of QR-code kan in het kanaal lezen en schrijven: deel hem alleen met wie hij bedoeld is.",
   "radio.sharePublic": "Scan in de Meshtastic-app, of stuur de link: die voegt het kanaal toe met de preset van je radio.",
   "radio.copy": "Kopiëren",
-  "radio.addPlaceholder": "Nieuw kanaal (krijgt een privésleutel)",
+  "radio.addPlaceholder": "#naam of de naam van een nieuw kanaal",
   "radio.add": "Toevoegen",
   "radio.added": "{name} toegevoegd; deel het zodat anderen mee kunnen doen.",
   "radio.full": "De radio heeft 8 kanalen, allemaal in gebruik.",
@@ -1918,8 +1918,8 @@
   "meshcore.autoAdd": "Contacten vanzelf toevoegen",
   "meshcore.locationHint": "De locatie die je radio aankondigt (als delen aan staat).",
   "radio.radio": "Radio",
-  "radio.addTitle": "Kanaal toevoegen",
-  "radio.addHint": "Een nieuw kanaal met een eigen privésleutel; deel het zodat anderen mee kunnen doen.",
+  "radio.addTitle": "Kanaal toevoegen of meedoen",
+  "radio.addHint": "Typ #naam om mee te doen met het openbare kanaal met die naam (de standaardsleutel van Meshtastic), of een naam voor een nieuw privékanaal met een eigen sleutel; deel dat om anderen te laten meedoen.",
   "radio.joinHint": "Plak een meshtastic.org/e/-link die iemand deelde: wat hij toevoegt zie je vóór het meedoen.",
   "mesh.locationNowLabel": "Locatie",
   "mesh.locationSet": "Locatie instellen",
@@ -1971,5 +1971,10 @@
   "pointer.size": "Grootte",
   "pointer.tryHint": "Probeer het hier: beweeg en klik boven het vak (snel klikken geeft grotere rimpels). Tijdens het delen zet ➚ Aanwijzer op de deelbalk hem aan of uit.",
   "pointer.button": "Aanwijzer",
-  "pointer.hint": "Een grote aanwijzer die de anderen zien"
+  "pointer.hint": "Een grote aanwijzer die de anderen zien",
+  "newRoom.meshTab": "Kanaal",
+  "newRoom.meshChannel": "Kanaal",
+  "newRoom.meshPlaceholder": "#naam, of een naam voor een privékanaal",
+  "newRoom.meshcoreHint": "#naam doet mee met het openbare kanaal met die naam: iedereen die dezelfde naam typt zit erin (de hashtagkanalen van MeshCore, bv. #nl). Een gewone naam maakt een privékanaal met een eigen sleutel, om met anderen te delen.",
+  "newRoom.meshtasticHint": "#naam doet mee met het openbare kanaal met die naam: het gebruikt de standaardsleutel van Meshtastic, dus iedereen met dezelfde naam (en dezelfde radio-instelling) zit erin. Een gewone naam maakt een privékanaal met een eigen sleutel; deel het via Instellingen → Accounts."
 }

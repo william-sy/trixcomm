@@ -38,7 +38,7 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
   const isNtfy = orgs.find((o) => o.id === account)?.protocol === "ntfy";
   // Meshtastic: the channels come from the radio, and a chat is with one node.
   const isMesh = ["mesh", "meshcore"].includes(orgs.find((o) => o.id === account)?.protocol ?? "");
-  useEffect(() => { if (isMesh && mode === "room") setMode("chat"); }, [isMesh, mode]);
+  const isCore = orgs.find((o) => o.id === account)?.protocol === "meshcore";
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<Member[]>([]);
   const [picked, setPicked] = useState<Member[]>([]);
@@ -88,16 +88,25 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
   const formTitle = team ? t("newChannel.title", { team: team.name }) : mode === "team" ? t("newTeam.title") : mode === "room" ? t("newRoom.title") : t("newChat.title");
   const start = () => run(() => backend.createChat(account, picked.map((p) => p.userId), picked.length > 1 ? name : null));
   const join = () => run(() => backend.joinRoom(account, query));
+  // A radio's channel: "#name" joins the public one of that name (MeshCore: its key follows from
+  // the name; Meshtastic: the default key), a plain name makes a private one.
+  const meshName = roomName.trim();
+  const hashtag = meshName.startsWith("#") && meshName.length > 1;
+  const joinMesh = () => run(async () => {
+    if (isCore) await backend.meshcoreAddChannel(account, hashtag ? meshName.toLowerCase() : meshName, null);
+    else await backend.meshSaveChannel(account, null, hashtag ? meshName.slice(1) : meshName, false, hashtag);
+    return { open: null };
+  });
 
   return (
     <div className="login-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="login-card new-chat">
         <button className="icon-btn close" onClick={onClose} title={t("common.closeEsc")}>✕</button>
         <h1>{formTitle}</h1>
-        {mode !== "team" && !team && !isNtfy && !isMesh && (
+        {mode !== "team" && !team && !isNtfy && (
           <div className="segmented" role="radiogroup">
             {(["chat", "room"] as const).map((m) => (
-              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{t(`newChat.mode.${m}`)}</button>
+              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{isMesh && m === "room" ? t("newRoom.meshTab") : t(`newChat.mode.${m}`)}</button>
             ))}
           </div>
         )}
@@ -119,6 +128,17 @@ export function NewChatDialog({ orgId, initialMode = "chat", team, onClose, onOp
             </label>
             <p className="hint">{t("newRoom.ntfyHint")}</p>
             <button className="btn primary wide" disabled={busy || !roomName} onClick={createRoom}>{busy ? t("newChat.starting") : t("newRoom.ntfyWatch")}</button>
+          </>
+        ) : isMesh && mode === "room" ? (
+          <>
+            <label>
+              {t("newRoom.meshChannel")}
+              <input autoFocus value={roomName} maxLength={isCore ? 31 : 12} onChange={(e) => setRoomName(e.target.value)} placeholder={t("newRoom.meshPlaceholder")}
+                onKeyDown={(e) => { if (e.key === "Enter" && meshName && !busy) void joinMesh(); }} />
+            </label>
+            <p className="hint">{t(isCore ? "newRoom.meshcoreHint" : "newRoom.meshtasticHint")}</p>
+            {error && <p className="error">{error}</p>}
+            <button className="btn primary wide" disabled={busy || !meshName || meshName === "#"} onClick={() => void joinMesh()}>{hashtag ? t("radio.joinButton") : t("radio.add")}</button>
           </>
         ) : (<>
         {(mode === "room" || mode === "team") && (

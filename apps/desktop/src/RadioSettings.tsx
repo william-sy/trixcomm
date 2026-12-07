@@ -61,7 +61,12 @@ export function RadioSettings({ account }: { account: string }) {
       </Group>
       <Group title={t("radio.channels")}>
         {s.channels.map((c) => <ChannelRow key={c.index} account={account} c={c} preset={s.preset} run={run} />)}
-        <AddChannel full={s.channels.length >= 8} onAdd={(name) => run(backend.meshSaveChannel(account, null, name, false, false), t("radio.added", { name }))} />
+        <AddChannel full={s.channels.length >= 8} onAdd={(name) => {
+          // "#name": the public channel of that name (the default key), as MeshCore's hashtag channels.
+          const hashtag = name.startsWith("#") && name.length > 1;
+          const plain = hashtag ? name.slice(1) : name;
+          return run(backend.meshSaveChannel(account, null, plain, false, hashtag), t("radio.added", { name: plain }));
+        }} />
         <JoinLink account={account} run={run} />
       </Group>
       <Group title={t("mesh.location")}>
@@ -191,8 +196,8 @@ function AddChannel({ full, onAdd }: { full: boolean; onAdd: (name: string) => P
   return (
     <Row label={t("radio.addTitle")} hint={full ? t("radio.full") : t("radio.addHint")}>
       <form className="set-inline" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void onAdd(name.trim()).then(() => setName("")); }}>
-        <input value={name} maxLength={11} placeholder={t("radio.addPlaceholder")} disabled={full} onChange={(e) => setName(e.target.value)} />
-        <button className="btn small" disabled={full || !name.trim()}>{t("radio.add")}</button>
+        <input value={name} maxLength={name.startsWith("#") ? 12 : 11} placeholder={t("radio.addPlaceholder")} disabled={full} onChange={(e) => setName(e.target.value)} />
+        <button className="btn small" disabled={full || !name.trim() || name.trim() === "#"}>{name.trim().startsWith("#") ? t("radio.joinButton") : t("radio.add")}</button>
       </form>
     </Row>
   );
