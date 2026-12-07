@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { backend, isLive, type LinkPreviewData } from "./backend";
-import { showInFiles } from "./filesNav";
+import { openPublicShare, showInFiles } from "./filesNav";
 import { t } from "./i18n";
 import { checkLink, ownDomains, siteOf, type LinkWarning } from "./linkCheck";
 import { currentSettings, onSettingsChanged } from "./settings";
@@ -46,6 +46,9 @@ export function useOpenLink() {
     if (key) return openInApp!(key);
     const place = isLive ? await backend.locateCloudLink(href).catch(() => null) : null;
     if (place) return showInFiles(place.account, place.path);
+    // Someone else's share link on one of your servers: opened here too.
+    const shared = isLive ? await backend.cloudPublicShare(href).catch(() => null) : null;
+    if (shared && shared[1].length) return openPublicShare({ account: shared[0], link: href, files: shared[1] });
     if (confirmLink(warning)) void backend.openUrl(href).catch(() => {});
   })();
 }

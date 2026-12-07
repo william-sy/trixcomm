@@ -37,7 +37,7 @@ const write = store;
 /** Pictures, videos and PDFs have a preview in Nextcloud. */
 const previewable = (f: CloudFile) => !f.dir && !!f.fileId && /^(image|video)\/|^application\/pdf$/.test(f.mime ?? "");
 
-function icon(f: CloudFile) {
+export function icon(f: CloudFile) {
   if (f.dir) return "📁";
   const mime = f.mime ?? "";
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";

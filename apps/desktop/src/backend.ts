@@ -586,7 +586,9 @@ export const backend = {
   /** Where a link to a file on one of our Nextcloud servers is in that account's files (Show in Files). */
   locateCloudLink: (url: string) => invoke<{ account: string; path: string } | null>("locate_cloud_link", { url }),
   /** Downloads a stored file once to the cache (videos in the gallery); its picked-file token. */
-  cloudViewFile: (account: string, path: string) => invoke<string>("cloud_view_file", { account, path }),
+  cloudViewFile: (account: string, path: string, name?: string) => invoke<string>("cloud_view_file", { account, path, name: name ?? null }),
+  /** Someone's public share link on one of your servers: the account and what's shared. */
+  cloudPublicShare: (url: string) => invoke<[string, import("./types").CloudFile[]] | null>("cloud_public_share", { url }),
   /** In the browser, in Nextcloud (documents open in Nextcloud Office). */
   openCloudFile: (account: string, fileId: string) => invoke<void>("open_cloud_file", { account, fileId }),
   /** Shares a Nextcloud file into the chat; returns a public link instead when the chat is on another account. */

@@ -1993,5 +1993,7 @@
   "othersDraw.draw": "Draw",
   "othersDraw.stop": "Stop drawing",
   "othersDraw.clearMine": "Clear mine",
-  "othersDraw.allowedHint": "{name} lets you draw on their screen; everyone sees it."
+  "othersDraw.allowedHint": "{name} lets you draw on their screen; everyone sees it.",
+  "publicShare.title": "Shared with a link",
+  "publicShare.hint": "A public share on your Nextcloud. Open a file to view it here, or save it."
 }

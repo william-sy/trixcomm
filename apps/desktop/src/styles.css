@@ -1916,3 +1916,11 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .screen-draw-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; background: rgba(30, 30, 34, 0.9); color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); z-index: 2; }
 .screen-draw-bar .btn.small:not(.primary) { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: transparent; }
 .call-screen.floating .screen-draw-bar { display: none; }
+
+/* Someone's public share link, opened here (PublicShare). */
+.public-share { width: min(520px, calc(100vw - 32px)); }
+.public-share-list { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 8px; }
+.public-share-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }
+.public-share-row + .public-share-row { border-top: 1px solid var(--border); }
+.public-share-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.public-share-name:hover { color: var(--accent); }

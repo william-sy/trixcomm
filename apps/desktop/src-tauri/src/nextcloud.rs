@@ -224,10 +224,31 @@ pub async fn locate_cloud_link(state: State<'_, AppState>, url: String) -> CmdRe
     Ok(None)
 }
 
+/// A public share link (someone else's) on one of the accounts' servers: the account, and the
+/// share's files (their paths work like stored files' for viewing and saving).
+#[tauri::command]
+pub async fn cloud_public_share(state: State<'_, AppState>, url: String) -> CmdResult<Option<(String, Vec<trix_core::CloudFile>)>> {
+    let adapters: Vec<(String, Arc<dyn trix_core::ProtocolAdapter>)> = {
+        let engine = state.engine.lock().unwrap();
+        engine.accounts().iter().filter_map(|a| Some((a.id.0.clone(), engine.adapter(&a.id)?))).collect()
+    };
+    for (account, adapter) in adapters {
+        match adapter.public_share(&url).await {
+            Ok(Some(files)) => return Ok(Some((account, files))),
+            Ok(None) => {}
+            Err(e) => {
+                log::info!("public share on {account}: {e}");
+                return Ok(None);
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// A stored file downloaded once to the cache, to be played from there (videos in the gallery:
 /// the player asks for many byte ranges); the picked-file token it's served under.
 #[tauri::command]
-pub async fn cloud_view_file(app: AppHandle, account: String, path: String) -> CmdResult<String> {
+pub async fn cloud_view_file(app: AppHandle, account: String, path: String, name: Option<String>) -> CmdResult<String> {
     let adapter = adapter_for(&app.state::<AppState>(), &account)?;
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("viewed");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -237,7 +258,8 @@ pub async fn cloud_view_file(app: AppHandle, account: String, path: String) -> C
     }
     let bytes = adapter.cloud_file_bytes(&path).await.map_err(|e| e.to_string())?;
     // Only the name part, so a hostile name can't escape the folder.
-    let name = std::path::Path::new(&path).file_name().map(|n| n.to_owned()).unwrap_or_else(|| "file".into());
+    // (A shared file's own name when given: a public share's path may not end in it.)
+    let name = std::path::Path::new(name.as_deref().unwrap_or(&path)).file_name().map(|n| n.to_owned()).unwrap_or_else(|| "file".into());
     let file = dir.join(name);
     std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
     Ok(describe(file).token)

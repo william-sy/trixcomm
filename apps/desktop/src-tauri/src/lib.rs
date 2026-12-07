@@ -2329,6 +2329,7 @@ pub fn run() {
             nextcloud::cloud_share_link,
             nextcloud::open_cloud_file,
             nextcloud::locate_cloud_link,
+            nextcloud::cloud_public_share,
             nextcloud::cloud_view_file,
             nextcloud::attach_cloud_file,
             nextcloud::calendars,

@@ -1993,5 +1993,7 @@
   "othersDraw.draw": "Tekenen",
   "othersDraw.stop": "Stoppen met tekenen",
   "othersDraw.clearMine": "Mijn tekening wissen",
-  "othersDraw.allowedHint": "{name} laat je tekenen op het scherm; iedereen ziet het."
+  "othersDraw.allowedHint": "{name} laat je tekenen op het scherm; iedereen ziet het.",
+  "publicShare.title": "Gedeeld via een link",
+  "publicShare.hint": "Een openbare deellink op je Nextcloud. Open een bestand om het hier te bekijken, of sla het op."
 }

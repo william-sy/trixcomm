@@ -121,6 +121,10 @@ pub const PROPFIND_FILES: &str = r#"<?xml version="1.0"?>
   <d:prop><d:displayname/><d:getcontentlength/><d:getcontenttype/><d:getlastmodified/><d:resourcetype/><oc:fileid/><oc:size/></d:prop>
 </d:propfind>"#;
 
+/// A public share's files (no file ids there; the name for a shared file itself).
+pub const PROPFIND_PUBLIC: &str = r#"<?xml version="1.0"?>
+<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontenttype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#;
+
 pub const PROPFIND_VERSIONS: &str = r#"<?xml version="1.0"?>
 <d:propfind xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns">
   <d:prop><d:getcontentlength/><d:getlastmodified/><nc:version-label/><nc:version-author/></d:prop>

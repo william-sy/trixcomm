@@ -6,7 +6,8 @@ import { backend, isLive, subscribe, type ActivityItem, type Connection, type Di
 import { BellIcon, CalendarIcon, CallIcon, ChatIcon, ContactsIcon, FilesIcon, MoreIcon, NotesIcon, TeamsIcon } from "./Icons";
 import { NotesPane } from "./NotesPane";
 import { FilesPane } from "./FilesPane";
-import { SHOW_IN_FILES, type FilesReveal } from "./filesNav";
+import { OPEN_PUBLIC_SHARE, SHOW_IN_FILES, type FilesReveal, type PublicShareOpen } from "./filesNav";
+import { PublicShare } from "./PublicShare";
 import { capabilities } from "./mock";
 import { ChatList, meshRemote } from "./ChatList";
 import { ChatView } from "./ChatView";
@@ -221,6 +222,13 @@ export function App() {
     };
     window.addEventListener(SHOW_IN_FILES, onShow);
     return () => window.removeEventListener(SHOW_IN_FILES, onShow);
+  }, []);
+  // Someone's public share link on one of your servers, opened here (PublicShare.tsx).
+  const [publicShare, setPublicShare] = useState<PublicShareOpen | null>(null);
+  useEffect(() => {
+    const onOpen = (e: Event) => setPublicShare((e as CustomEvent<PublicShareOpen>).detail);
+    window.addEventListener(OPEN_PUBLIC_SHARE, onOpen);
+    return () => window.removeEventListener(OPEN_PUBLIC_SHARE, onOpen);
   }, []);
   const [teams, setTeams] = useState<TeamView[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -893,6 +901,7 @@ export function App() {
           onOpenCalendar={(date) => { setDateRef(null); setCalendarRequest({ date, n: Date.now() }); openView("calendar"); }}
           onAdd={(date, time, details) => { setDateRef(null); setCalendarRequest({ date, time, details, create: true, n: Date.now() }); openView("calendar"); }} />
       )}
+      {publicShare && <PublicShare share={publicShare} onClose={() => setPublicShare(null)} onNotice={setNotice} />}
       {hashtag && <HashtagPanel tag={hashtag} conversation={selected?.id} conversationName={selected?.name} onOpen={openMessage} onClose={() => setHashtag(null)} />}
       {preview && (
         <ContextDialog {...preview} title={state.convs.find((c) => c.id === preview.conversation)?.name ?? ""}

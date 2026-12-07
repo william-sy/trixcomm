@@ -523,6 +523,12 @@ pub trait ProtocolAdapter: Send + Sync {
     async fn cloud_locate(&self, _link: &str) -> Result<Option<String>> {
         Ok(None)
     }
+    /// What a public share link on this account's server holds (someone else's link, not in the
+    /// user's files): its files, their paths "public:<token>/<path in the share>" (such paths
+    /// work with `cloud_file_bytes` and as `file::<path>` media). None: not such a link here.
+    async fn public_share(&self, _link: &str) -> Result<Option<Vec<CloudFile>>> {
+        Ok(None)
+    }
     /// A stored file or folder in the server's web interface (documents open in its office app).
     async fn cloud_web_url(&self, _file_id: &str) -> Result<String> {
         Err(AdapterError::Unsupported("files"))

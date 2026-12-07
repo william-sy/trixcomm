@@ -109,7 +109,7 @@ function Downloaded({ account, file, onOpenLocal }: { account: string; file: Clo
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    backend.cloudViewFile(account, file.path).then((token) => live && setSrc(pickedUrl(token)), () => live && setFailed(true));
+    backend.cloudViewFile(account, file.path, file.name).then((token) => live && setSrc(pickedUrl(token)), () => live && setFailed(true));
     return () => { live = false; };
   }, [account, file.path]);
   if (failed) return <CantShow onOpenLocal={onOpenLocal} />;

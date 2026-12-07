@@ -289,6 +289,45 @@ fn placeholder_account(id: AccountId, session: &Session) -> Account {
 }
 
 impl TalkAdapter {
+    /// A request to a public share's WebDAV (no sign-in): Nextcloud 29+'s endpoint, else the
+    /// older one (the token as the user name). `inner`: the path inside the share.
+    async fn public_dav(&self, method: &str, token: &str, inner: &str) -> Result<Vec<u8>> {
+        let encoded = if inner.is_empty() { String::new() } else { dav::encode_path(&format!("/{inner}")).ok_or_else(|| err("bad path"))?.trim_start_matches('/').to_owned() };
+        let method = Method::from_bytes(method.as_bytes()).map_err(err)?;
+        let propfind = method.as_str() == "PROPFIND";
+        let attempt = |url: String, basic: bool| {
+            let mut req = self.http.request(method.clone(), url).timeout(std::time::Duration::from_secs(120));
+            if basic {
+                req = req.basic_auth(token, Some(""));
+            }
+            if propfind {
+                req = req.header("Depth", "1").header("Content-Type", "application/xml").body(dav::PROPFIND_PUBLIC);
+            }
+            req
+        };
+        let server = &self.session.server;
+        let mut response = attempt(format!("{server}/public.php/dav/files/{token}/{encoded}"), false).send().await.map_err(net)?;
+        if matches!(response.status().as_u16(), 404 | 405) {
+            response = attempt(format!("{server}/public.php/webdav/{encoded}"), true).send().await.map_err(net)?;
+        }
+        if response.status().as_u16() == 401 {
+            return Err(err("this share has a password"));
+        }
+        if !response.status().is_success() {
+            return Err(err(response.status()));
+        }
+        Ok(response.bytes().await.map_err(err)?.to_vec())
+    }
+
+    /// A file in a public share: "<token>/<path in the share>".
+    async fn public_bytes(&self, public: &str) -> Result<Vec<u8>> {
+        let (token, inner) = public.split_once('/').unwrap_or((public, ""));
+        if token.len() < 4 || !token.chars().all(|c| c.is_ascii_alphanumeric()) || inner.split('/').any(|p| p == "..") {
+            return Err(err("not a share"));
+        }
+        self.public_dav("GET", token, inner).await
+    }
+
     fn new(account: Account, session: Session) -> Self {
         Self { account: Mutex::new(account), session, http: client(), state: Default::default(), task: Mutex::new(None), watch_task: Mutex::new(None), dav_user: Mutex::new(None), wake: Default::default(), features: Mutex::new(None), translator: Mutex::new(None), status_sent: Default::default() }
     }
@@ -1188,6 +1227,9 @@ impl ProtocolAdapter for TalkAdapter {
     }
 
     async fn cloud_file_bytes(&self, path: &str) -> Result<Vec<u8>> {
+        if let Some(public) = path.strip_prefix("public:") {
+            return self.public_bytes(public).await;
+        }
         let encoded = dav::encode_path(path).ok_or_else(|| err("bad path"))?;
         let response = self.request(Method::GET, &format!("{}{encoded}", self.files_root().await)).send().await.map_err(net)?;
         if !response.status().is_success() {
@@ -1352,6 +1394,19 @@ impl ProtocolAdapter for TalkAdapter {
             self.request(Method::GET, &format!("/index.php/avatar/{user}/{size}"))
         } else if let Some(rest) = media.strip_prefix("file:") {
             let (id, path) = rest.split_once(':').unwrap_or((rest, ""));
+            // A file in a public share (someone's link): as it is, or the share's own preview.
+            if let Some(public) = path.strip_prefix("public:") {
+                let (token, inner) = public.split_once('/').unwrap_or((public, ""));
+                if let Some((w, h)) = thumbnail {
+                    let preview = self.http.get(format!("{}/index.php/apps/files_sharing/publicpreview/{token}", self.session.server)).query(&[("file", format!("/{inner}").as_str()), ("x", &w.to_string()), ("y", &h.to_string()), ("a", "1")]);
+                    if let Ok(r) = preview.send().await {
+                        if r.status().is_success() {
+                            return Ok(r.bytes().await.map_err(err)?.to_vec());
+                        }
+                    }
+                }
+                return self.public_bytes(public).await;
+            }
             let preview = |w: u32, h: u32| self.request(Method::GET, "/index.php/core/preview").query(&[("fileId", id), ("x", &w.to_string()), ("y", &h.to_string()), ("a", "1")]);
             match thumbnail {
                 Some((w, h)) => preview(w, h),
@@ -1996,6 +2051,34 @@ impl ProtocolAdapter for TalkAdapter {
             }
             None => Ok(None),
         }
+    }
+
+    /// Someone's public share link on this server: its files, read through the public WebDAV
+    /// endpoint (Nextcloud 29+, or the older one). A share with a password opens in the browser.
+    async fn public_share(&self, link: &str) -> Result<Option<Vec<CloudFile>>> {
+        let Some(rest) = link.trim().strip_prefix(self.session.server.trim_end_matches('/')) else { return Ok(None) };
+        let Some(dav::FileLink::Share(token)) = dav::file_link(rest) else { return Ok(None) };
+        let xml = self.public_dav("PROPFIND", &token, "").await?;
+        let entries = dav::multistatus(&String::from_utf8_lossy(&xml));
+        let marker = format!("/{token}/");
+        let mut files: Vec<CloudFile> = entries
+            .iter()
+            .map(|r| {
+                let href = dav::decode(&r.href);
+                // The path inside the share: after ".../files/<token>/" (or ".../webdav/").
+                let inner = href.find(&marker).map(|at| &href[at + marker.len()..]).or_else(|| href.find("/webdav/").map(|at| &href[at + 8..])).unwrap_or("").trim_matches('/').to_owned();
+                let dir = r.types.iter().any(|t| t == "collection");
+                let name = inner.rsplit('/').next().filter(|n| !n.is_empty()).map(ToOwned::to_owned).or_else(|| r.props.get("displayname").cloned()).unwrap_or_else(|| "file".into());
+                let size = r.props.get("getcontentlength").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+                CloudFile { name, path: format!("public:{token}/{inner}"), dir, size, mime: r.props.get("getcontenttype").cloned(), modified: r.props.get("getlastmodified").cloned(), file_id: None }
+            })
+            .collect();
+        // A folder: what's in it (not the folder itself); a file: just that.
+        if files.len() > 1 {
+            files.retain(|f| f.path != format!("public:{token}/"));
+            files.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        }
+        Ok(Some(files))
     }
 
     async fn cloud_web_url(&self, file_id: &str) -> Result<String> {
