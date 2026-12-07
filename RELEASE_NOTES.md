@@ -1,5 +1,29 @@
 # Release notes
 
+## 1.9.6 (2026-12-07)
+
+### New
+- **A big pointer while you share your screen:** a big arrow, a spotlight, a comet (an arrow
+  with a tail) or a pointing hand, in four sizes, with a ripple on every click (bigger when you
+  click quickly). The others see it in the share; clicking works as usual. Choose it in
+  Settings → Audio & video (try it there first), or turn it on, and pick style and size, with
+  ➚ Pointer on the sharing bar. When you share a whole screen.
+- **Others draw on your shared screen** (Talk calls): on the sharing bar choose who may draw
+  (off, ask me, anyone). Someone watching with Trixcomm clicks Ask to draw, you allow or deny,
+  and they draw with the same pen, highlighter, arrow and laser, with their name beside it.
+  Everyone sees it in the share, also in Talk's own apps. When you share a whole screen.
+- **Join a public mesh channel by name:** New room → Channel, type `#name`. MeshCore: its
+  hashtag channels (`#nl`); Meshtastic: the channel of that name with the default key. A plain
+  name still makes a private channel. In Settings → Accounts too.
+- **Remove a mesh channel or chat** (right-click it, or its ⋯ menu): a channel goes off the
+  radio, a chat with a node off the list until they write again; what Trixcomm kept of it is
+  deleted too.
+
+### Changed
+- **Evening out other people's voices** now only turns down someone louder than the rest, each
+  person on their own; quiet voices stay as they are. Before, one loud person could make
+  everyone quieter (on speakers).
+
 ## 1.9.5 (2026-12-05)
 
 ### New
