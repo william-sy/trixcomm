@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { backend, mediaUrl, pickedUrl } from "./backend";
 import { RichText } from "./RichText";
 import { t } from "./i18n";
 import type { CloudFile } from "./types";
-import { embeddedArt, folderCover } from "./albumArt";
+import { folderCover, songTags, type SongTags, type TimedLine } from "./albumArt";
 import { useEscape } from "./hooks";
 
 // Pictures, videos, PDFs, sound and text files from Nextcloud Files in the app's own viewer, with
@@ -87,6 +87,25 @@ function CantShow({ onOpenLocal }: { onOpenLocal: () => void }) {
   );
 }
 
+/** A song's lyrics: lines that follow the song when it gives times, else the text with its sections. */
+function Lyrics({ text, timed, time }: { text?: string; timed?: TimedLine[]; time: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const current = timed ? timed.findLastIndex((l) => l.at <= time) : -1;
+  useEffect(() => {
+    const line = box.current?.querySelector<HTMLElement>(".lyrics-line.now");
+    if (line && box.current) box.current.scrollTo({ top: line.offsetTop - box.current.clientHeight / 2 + line.clientHeight / 2, behavior: "smooth" });
+  }, [current]);
+  return (
+    <div ref={box} className="gallery-lyrics">
+      {timed
+        ? timed.map((l, i) => <p key={i} className={`lyrics-line ${i === current ? "now" : ""} ${i < current ? "past" : ""}`}>{l.text || "♪"}</p>)
+        : text!.split("\n").map((line, i) => (/^\[[^\]]+\]$/.test(line.trim())
+          ? <h4 key={i} className="lyrics-section">{line.trim().slice(1, -1)}</h4>
+          : <p key={i} className="lyrics-line">{line || "\u00a0"}</p>))}
+    </div>
+  );
+}
+
 /**
  * Nextcloud's large preview (quick, and HEIC or TIFF become something any system shows); the
  * original if there's none, and for GIFs (which move). JPEG XL: macOS shows it, Windows may not.
@@ -108,18 +127,22 @@ function Picture({ account, file, onOpenLocal }: { account: string; file: CloudF
 function Downloaded({ account, file, cover, onOpenLocal }: { account: string; file: CloudFile; cover?: CloudFile; onOpenLocal: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  // A song's cover: the picture inside it, else the folder's cover image.
+  // A song's tags: its cover (else the folder's cover image), title, artist and lyrics.
   const [art, setArt] = useState<string | null>(null);
+  const [tags, setTags] = useState<SongTags>({});
   useEffect(() => {
     if (!src || !isAudio(file)) return;
     let url: string | null = null;
     let live = true;
     void fetch(src).then((r) => r.arrayBuffer()).then((buf) => {
-      const blob = embeddedArt(buf);
-      if (blob && live) setArt((url = URL.createObjectURL(blob)));
+      if (!live) return;
+      const found = songTags(buf);
+      setTags(found);
+      if (found.art) setArt((url = URL.createObjectURL(found.art)));
     }).catch(() => {});
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [time, setTime] = useState(0);
   const folderArt = cover ? mediaUrl(account, media(cover), 512) : undefined;
   useEffect(() => {
     let live = true;
@@ -134,8 +157,10 @@ function Downloaded({ account, file, cover, onOpenLocal }: { account: string; fi
     return (
       <div className="gallery-audio" onClick={stop}>
         {art || folderArt ? <img className="gallery-audio-art" src={art ?? folderArt} alt="" onError={(e) => (e.currentTarget.style.display = "none")} /> : <span className="gallery-audio-icon" aria-hidden>🎵</span>}
-        <b>{file.name}</b>
-        <audio src={src} controls autoPlay onError={() => setFailed(true)} />
+        <b>{tags.title ?? file.name}</b>
+        {(tags.artist || tags.album) && <span className="gallery-audio-artist">{[tags.artist, tags.album !== tags.artist ? tags.album : undefined].filter(Boolean).join(" · ")}</span>}
+        <audio src={src} controls autoPlay onError={() => setFailed(true)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />
+        {(tags.timed || tags.lyrics) && <Lyrics text={tags.lyrics} timed={tags.timed} time={time} />}
       </div>
     );
   }

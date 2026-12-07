@@ -1609,6 +1609,14 @@ a.link-warn::after { content: " ⚠"; }
 .gallery-audio-icon { font-size: 72px; }
 .gallery-audio-art { width: min(320px, 60vw); max-height: 50vh; aspect-ratio: 1; object-fit: cover; border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
 .gallery-audio audio { width: min(420px, 80vw); }
+.gallery-audio { max-height: calc(100vh - 80px); }
+.gallery-audio-artist { margin-top: -10px; color: rgba(255, 255, 255, 0.7); font-size: 13px; }
+.gallery-lyrics { width: min(460px, 86vw); max-height: 32vh; overflow-y: auto; padding: 10px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); text-align: center; line-height: 1.5; scroll-behavior: smooth; }
+.gallery-lyrics .lyrics-line { margin: 0; font-size: 14px; color: rgba(255, 255, 255, 0.85); white-space: pre-wrap; }
+.gallery-lyrics .lyrics-line.past { color: rgba(255, 255, 255, 0.45); }
+.gallery-lyrics .lyrics-line.now { color: #fff; font-weight: 600; font-size: 15px; }
+.gallery-lyrics .lyrics-section { margin: 12px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); }
+.gallery-lyrics .lyrics-section:first-child { margin-top: 0; }
 .lightbox.gallery .spinner { border-color: rgba(255, 255, 255, 0.25); border-top-color: #fff; }
 .files-drop { position: absolute; inset: 60px 16px 16px; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 16px; font-weight: 600; pointer-events: none; }
 @media (max-width: 760px) {
