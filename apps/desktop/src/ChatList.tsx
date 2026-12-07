@@ -121,7 +121,8 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
     );
 
   const menuConv = menu && convs.find((c) => c.id === menu.id);
-  const orgsInView = useOrgs().filter((o) => orgFilter === "all" || o.id === orgFilter);
+  const allOrgs = useOrgs();
+  const orgsInView = allOrgs.filter((o) => orgFilter === "all" || o.id === orgFilter);
 
   return (
     <aside className="chat-list">
@@ -217,7 +218,12 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
             {menuConv.archived ? t("chat.unarchive") : t("chat.archive")}
           </button>
           <div className="menu-sep" />
-          <button className="menu-item danger" onClick={() => { setMenu(null); onLeave(menuConv); }}>{t("chat.leave")}</button>
+          {meshRemote(menuConv, allOrgs) === null ? (
+            <button className="menu-item danger" onClick={() => { setMenu(null); onLeave(menuConv); }}>{t("chat.leave")}</button>
+          ) : (
+            // A radio's channel or chat: removed (the primary channel stays on the radio).
+            !["ch0", "c0"].includes(meshRemote(menuConv, allOrgs)!) && <button className="menu-item danger" onClick={() => { setMenu(null); onLeave(menuConv); }}>{t("chat.remove")}</button>
+          )}
           {deletable === menuConv.id && <button className="menu-item danger" onClick={() => { setMenu(null); onDelete(menuConv); }}>{t("talk.delete")}</button>}
         </ContextMenu>
       )}
@@ -261,4 +267,10 @@ function Row({ conv, selected, showOrg, onClick, onMenu }: { conv: Conversation;
       </button>
     </div>
   );
+}
+
+/** A Meshtastic or MeshCore chat's own id on its radio ("ch2", "!a1b2c3d4", "c1", "@ab12…"); null for other accounts. */
+export function meshRemote(conv: Conversation, orgs: { id: string; protocol: string }[]): string | null {
+  const protocol = orgs.find((o) => o.id === conv.orgId)?.protocol;
+  return protocol === "mesh" || protocol === "meshcore" ? conv.id.slice(conv.orgId.length + 1) : null;
 }

@@ -11,6 +11,7 @@ import { ThreadsPanel } from "./ThreadsPanel";
 import { IdentityBanner } from "./IdentityBanner";
 import { OrgAvatar } from "./OrgSwitcher";
 import { useOrg, useOrgs, type Action } from "./store";
+import { meshRemote } from "./ChatList";
 import { CloudFilePicker } from "./CloudFilePicker";
 import { Composer } from "./Composer";
 import { ForwardDialog } from "./ForwardDialog";
@@ -496,7 +497,12 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
                 ))}
                 <div className="menu-sep" />
                 <button className="menu-item" onClick={() => { setHeadMenu(false); dispatch({ type: "toggleFavourite", id: conv.id }); }}>{conv.favourite ? t("chat.removeFavorite") : t("chat.addFavorite")}</button>
-                <button className="menu-item danger" onClick={() => { setHeadMenu(false); onLeave(); }}>{t("chat.leave")}</button>
+                {(() => {
+                  // A radio's channel or chat is removed instead (its primary channel stays).
+                  const mesh = meshRemote(conv, allOrgs);
+                  if (mesh === "ch0" || mesh === "c0") return null;
+                  return <button className="menu-item danger" onClick={() => { setHeadMenu(false); onLeave(); }}>{t(mesh === null ? "chat.leave" : "chat.remove")}</button>;
+                })()}
               </div>
             )}
           </span>

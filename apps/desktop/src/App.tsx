@@ -8,7 +8,7 @@ import { NotesPane } from "./NotesPane";
 import { FilesPane } from "./FilesPane";
 import { SHOW_IN_FILES, type FilesReveal } from "./filesNav";
 import { capabilities } from "./mock";
-import { ChatList } from "./ChatList";
+import { ChatList, meshRemote } from "./ChatList";
 import { ChatView } from "./ChatView";
 import { Login } from "./Login";
 import { OrgSwitcher } from "./OrgSwitcher";
@@ -530,7 +530,10 @@ export function App() {
   };
   const leaveChat = (conv: Conversation) => {
     if (!isLive) return setNotice(t("desktopOnly.invites"));
-    if (!confirm(t("chat.leaveConfirm", { name: conv.name }))) return;
+    // A radio's channel goes off the radio; a chat with a node just off the list.
+    const mesh = meshRemote(conv, state.orgs);
+    const question = mesh === null ? t("chat.leaveConfirm", { name: conv.name }) : /^ch?\d+$/.test(mesh) ? t("chat.removeChannelConfirm", { name: conv.name }) : t("chat.removeChatConfirm", { name: conv.name });
+    if (!confirm(question)) return;
     if (state.selectedId === conv.id) dispatch({ type: "setSelected", id: null });
     backend.leave(conv.id).catch((e) => setNotice(String(e)));
   };

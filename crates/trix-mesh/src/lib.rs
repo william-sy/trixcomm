@@ -988,6 +988,25 @@ impl ProtocolAdapter for MeshAdapter {
     }
 
     /// The mesh has no read receipts; what you've read is kept here only (in the history).
+    /// Removes a channel from the radio (not the primary one), or a chat with a node from the
+    /// list; either way what Trixcomm kept of it goes too.
+    async fn leave(&self, conversation: &ConversationId) -> Result<()> {
+        let target = Target::of(&conversation.remote).ok_or_else(|| err("not a Meshtastic chat"))?;
+        match target {
+            Target::Channel(index) => self.remove_channel(index).await?,
+            Target::Node(node) => {
+                self.mesh.lock().unwrap().forget_chat(node);
+                if let Some(events) = &*self.events.lock().unwrap() {
+                    let _ = events.send(AdapterEvent::ConversationRemoved(conversation.clone()));
+                }
+            }
+        }
+        if let Some(history) = &*self.history.lock().unwrap() {
+            history.append(&Record::Forget { conv: conversation.remote.clone() });
+        }
+        Ok(())
+    }
+
     async fn send_read_receipt(&self, conversation: &ConversationId, _thread_root: Option<&MessageId>, up_to: &MessageId) -> Result<()> {
         let conv = conversation.remote.clone();
         if self.reads.lock().unwrap().insert(conv.clone(), up_to.0.clone()).as_ref() != Some(&up_to.0) {

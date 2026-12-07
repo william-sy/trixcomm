@@ -169,6 +169,11 @@ impl Mesh {
     }
 
     /// The conversations known so far (after a reconnect: shown again as they were).
+    /// A chat with a node removed from the list (it comes back with their next message).
+    pub fn forget_chat(&mut self, node: u32) -> bool {
+        self.chats.remove(&node)
+    }
+
     pub fn conversations(&self) -> Vec<Conversation> {
         let channels = self.channels.keys().map(|i| self.channel(*i));
         channels.chain(self.chats.iter().map(|n| self.chat(*n))).collect()
@@ -354,7 +359,8 @@ impl Mesh {
                 self.channels.entry(*index).or_insert_with(|| name.clone());
                 None
             }
-            Record::Read { .. } => None,
+            // Already applied when the history was opened.
+            Record::Read { .. } | Record::Forget { .. } => None,
             Record::Msg { conv, id, from, name, at, text, reply, me } => {
                 self.remember(conv, id, from)?;
                 self.pos += 1;

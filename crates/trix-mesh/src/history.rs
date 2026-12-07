@@ -25,6 +25,37 @@ pub enum Record {
     Read { conv: String, id: String },
     /// A channel as the radio last had it (so its chat shows before the radio is connected).
     Chan { index: u32, name: String },
+    /// A chat removed: what was kept of it before this goes.
+    Forget { conv: String },
+}
+
+impl Record {
+    fn conv(&self) -> Option<&str> {
+        match self {
+            Record::Msg { conv, .. } | Record::React { conv, .. } | Record::Read { conv, .. } | Record::Forget { conv } => Some(conv),
+            Record::Chan { .. } => None,
+        }
+    }
+}
+
+/// Drops what a Forget removed (the chat's records before it) and the Forget itself.
+fn without_forgotten(records: Vec<Record>) -> Vec<Record> {
+    let mut gone = std::collections::HashSet::new();
+    let mut kept: Vec<Record> = records
+        .into_iter()
+        .rev()
+        .filter(|r| match r {
+            Record::Forget { conv } => {
+                gone.insert(conv.clone());
+                false
+            }
+            // A removed channel's name goes too (Meshtastic's chats are "chN", MeshCore's "cN").
+            Record::Chan { index, .. } => !gone.contains(&format!("ch{index}")) && !gone.contains(&format!("c{index}")),
+            r => !r.conv().is_some_and(|c| gone.contains(c)),
+        })
+        .collect();
+    kept.reverse();
+    kept
 }
 
 pub struct History {
@@ -46,6 +77,14 @@ impl History {
                 Self::write(&path, &cipher, key, &[])?;
                 (cipher, vec![])
             }
+        };
+        // Removed chats go for good.
+        let records = if records.iter().any(|r| matches!(r, Record::Forget { .. })) {
+            let kept = without_forgotten(records);
+            Self::write(&path, &cipher, key, &kept)?;
+            kept
+        } else {
+            records
         };
         // Long enough: the oldest go (the read marks of what's kept stay).
         let records = if records.len() > KEEP + KEEP / 5 {
@@ -153,5 +192,14 @@ mod tests {
         assert_eq!(kept.len(), KEEP);
         assert_eq!(kept.last(), Some(&msg(KEEP + KEEP / 5 + 9)));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn forgets_a_removed_chat() {
+        let r = |conv: &str, id: &str| Record::Msg { conv: conv.into(), id: id.into(), from: "!a1b2c3d4".into(), name: "Anna".into(), at: 1, text: "hi".into(), reply: None, me: false };
+        let chan = |index: u32| Record::Chan { index, name: "Test".into() };
+        assert_eq!(without_forgotten(vec![chan(2), r("ch2", "1"), Record::Forget { conv: "ch2".into() }, chan(3)]), vec![chan(3)]);
+        let records = vec![r("ch0", "1"), r("!a1b2c3d4", "2"), Record::Read { conv: "!a1b2c3d4".into(), id: "2".into() }, Record::Forget { conv: "!a1b2c3d4".into() }, r("!a1b2c3d4", "3"), r("ch0", "4")];
+        assert_eq!(without_forgotten(records), vec![r("ch0", "1"), r("!a1b2c3d4", "3"), r("ch0", "4")]);
     }
 }

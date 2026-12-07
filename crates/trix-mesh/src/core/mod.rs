@@ -983,6 +983,25 @@ impl ProtocolAdapter for MeshCoreAdapter {
         Ok(MessageId(self.command(|done| Command::Send { to, text, done }).await?))
     }
 
+    /// Removes a channel from the radio (not Public), or a chat with a contact from the list (the
+    /// contact stays on the radio); either way what Trixcomm kept of it goes too.
+    async fn leave(&self, conversation: &ConversationId) -> Result<()> {
+        let target = Target::of(&conversation.remote).ok_or_else(|| err("not a MeshCore chat"))?;
+        match target {
+            Target::Channel(index) => self.remove_channel(index).await?,
+            Target::Contact(prefix) => {
+                self.core.lock().unwrap().forget_chat(&prefix);
+                if let Some(events) = &*self.events.lock().unwrap() {
+                    let _ = events.send(AdapterEvent::ConversationRemoved(conversation.clone()));
+                }
+            }
+        }
+        if let Some(history) = &*self.history.lock().unwrap() {
+            history.append(&Record::Forget { conv: conversation.remote.clone() });
+        }
+        Ok(())
+    }
+
     async fn send_read_receipt(&self, conversation: &ConversationId, _thread_root: Option<&MessageId>, up_to: &MessageId) -> Result<()> {
         let conv = conversation.remote.clone();
         if self.reads.lock().unwrap().insert(conv.clone(), up_to.0.clone()).as_ref() != Some(&up_to.0) {

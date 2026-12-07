@@ -1976,5 +1976,8 @@
   "newRoom.meshChannel": "Channel",
   "newRoom.meshPlaceholder": "#name, or a name for a private channel",
   "newRoom.meshcoreHint": "#name joins the public channel of that name: everyone who types the same name is in it (MeshCore's hashtag channels, e.g. #nl). A plain name makes a private channel with a key of its own, to share with others.",
-  "newRoom.meshtasticHint": "#name joins the public channel of that name: it uses Meshtastic's default key, so everyone with the same name (and the same radio preset) is in it. A plain name makes a private channel with a key of its own; share it from Settings → Accounts."
+  "newRoom.meshtasticHint": "#name joins the public channel of that name: it uses Meshtastic's default key, so everyone with the same name (and the same radio preset) is in it. A plain name makes a private channel with a key of its own; share it from Settings → Accounts.",
+  "chat.remove": "Remove",
+  "chat.removeChannelConfirm": "Remove the channel \"{name}\" from your radio? What Trixcomm kept of it goes too. You can join it again later.",
+  "chat.removeChatConfirm": "Remove the chat with \"{name}\"? What Trixcomm kept of it goes too; it comes back when they send you a message."
 }

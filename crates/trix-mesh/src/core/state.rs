@@ -157,6 +157,11 @@ impl Core {
         self.chats.insert(prefix.to_owned()).then(|| self.chat(prefix))
     }
 
+    /// A chat with a contact removed from the list (it comes back with their next message).
+    pub fn forget_chat(&mut self, prefix: &str) -> bool {
+        self.chats.remove(prefix)
+    }
+
     pub fn conversations(&self) -> Vec<Conversation> {
         let channels = self.channels.keys().map(|i| self.channel(*i));
         channels.chain(self.chats.iter().map(|p| self.chat(p))).collect()
@@ -291,7 +296,7 @@ impl Core {
                 }
                 Some(self.message(conv.clone(), id.clone(), from.clone(), name.clone(), *at, text.clone(), *me))
             }
-            Record::React { .. } | Record::Read { .. } => None,
+            Record::React { .. } | Record::Read { .. } | Record::Forget { .. } => None,
         }
     }
 

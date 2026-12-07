@@ -1976,5 +1976,8 @@
   "newRoom.meshChannel": "Kanaal",
   "newRoom.meshPlaceholder": "#naam, of een naam voor een privékanaal",
   "newRoom.meshcoreHint": "#naam doet mee met het openbare kanaal met die naam: iedereen die dezelfde naam typt zit erin (de hashtagkanalen van MeshCore, bv. #nl). Een gewone naam maakt een privékanaal met een eigen sleutel, om met anderen te delen.",
-  "newRoom.meshtasticHint": "#naam doet mee met het openbare kanaal met die naam: het gebruikt de standaardsleutel van Meshtastic, dus iedereen met dezelfde naam (en dezelfde radio-instelling) zit erin. Een gewone naam maakt een privékanaal met een eigen sleutel; deel het via Instellingen → Accounts."
+  "newRoom.meshtasticHint": "#naam doet mee met het openbare kanaal met die naam: het gebruikt de standaardsleutel van Meshtastic, dus iedereen met dezelfde naam (en dezelfde radio-instelling) zit erin. Een gewone naam maakt een privékanaal met een eigen sleutel; deel het via Instellingen → Accounts.",
+  "chat.remove": "Verwijderen",
+  "chat.removeChannelConfirm": "Het kanaal \"{name}\" van je radio verwijderen? Wat Trixcomm ervan bewaarde gaat ook weg. Je kunt later weer meedoen.",
+  "chat.removeChatConfirm": "Het gesprek met \"{name}\" verwijderen? Wat Trixcomm ervan bewaarde gaat ook weg; het komt terug als die persoon je een bericht stuurt."
 }
