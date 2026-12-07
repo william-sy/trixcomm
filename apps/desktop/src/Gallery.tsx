@@ -3,6 +3,7 @@ import { backend, mediaUrl, pickedUrl } from "./backend";
 import { RichText } from "./RichText";
 import { t } from "./i18n";
 import type { CloudFile } from "./types";
+import { embeddedArt, folderCover } from "./albumArt";
 import { useEscape } from "./hooks";
 
 // Pictures, videos, PDFs, sound and text files from Nextcloud Files in the app's own viewer, with
@@ -64,16 +65,16 @@ export function Gallery({ account, files, start, onClose, onDownload, onOpenLoca
         <button className="icon-btn" title={t("common.closeEsc")} onClick={onClose}>✕</button>
       </div>
       {index > 0 && <button className="gallery-nav prev" title={t("gallery.previous")} onClick={(e) => { e.stopPropagation(); step(-1); }}>‹</button>}
-      <Viewer key={f.path} account={account} file={f} onOpenLocal={() => onOpenLocal(f)} />
+      <Viewer key={f.path} account={account} file={f} cover={isAudio(f) ? folderCover(files) : undefined} onOpenLocal={() => onOpenLocal(f)} />
       {index < files.length - 1 && <button className="gallery-nav next" title={t("gallery.next")} onClick={(e) => { e.stopPropagation(); step(1); }}>›</button>}
     </div>
   );
 }
 
 /** The right viewer for the file. */
-function Viewer({ account, file, onOpenLocal }: { account: string; file: CloudFile; onOpenLocal: () => void }) {
+function Viewer({ account, file, cover, onOpenLocal }: { account: string; file: CloudFile; cover?: CloudFile; onOpenLocal: () => void }) {
   if (isPicture(file)) return <Picture account={account} file={file} onOpenLocal={onOpenLocal} />;
-  return <Downloaded account={account} file={file} onOpenLocal={onOpenLocal} />;
+  return <Downloaded account={account} file={file} cover={cover} onOpenLocal={onOpenLocal} />;
 }
 
 /** Can't be shown here: open it on the computer instead. */
@@ -104,9 +105,22 @@ function Picture({ account, file, onOpenLocal }: { account: string; file: CloudF
  * Videos, PDFs, sound and text: downloaded once to the app's cache and shown from there (players
  * ask for many parts; the PDF viewer and text need the whole file).
  */
-function Downloaded({ account, file, onOpenLocal }: { account: string; file: CloudFile; onOpenLocal: () => void }) {
+function Downloaded({ account, file, cover, onOpenLocal }: { account: string; file: CloudFile; cover?: CloudFile; onOpenLocal: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  // A song's cover: the picture inside it, else the folder's cover image.
+  const [art, setArt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!src || !isAudio(file)) return;
+    let url: string | null = null;
+    let live = true;
+    void fetch(src).then((r) => r.arrayBuffer()).then((buf) => {
+      const blob = embeddedArt(buf);
+      if (blob && live) setArt((url = URL.createObjectURL(blob)));
+    }).catch(() => {});
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
+  const folderArt = cover ? mediaUrl(account, media(cover), 512) : undefined;
   useEffect(() => {
     let live = true;
     backend.cloudViewFile(account, file.path, file.name).then((token) => live && setSrc(pickedUrl(token)), () => live && setFailed(true));
@@ -119,7 +133,7 @@ function Downloaded({ account, file, onOpenLocal }: { account: string; file: Clo
   if (isAudio(file)) {
     return (
       <div className="gallery-audio" onClick={stop}>
-        <span className="gallery-audio-icon" aria-hidden>🎵</span>
+        {art || folderArt ? <img className="gallery-audio-art" src={art ?? folderArt} alt="" onError={(e) => (e.currentTarget.style.display = "none")} /> : <span className="gallery-audio-icon" aria-hidden>🎵</span>}
         <b>{file.name}</b>
         <audio src={src} controls autoPlay onError={() => setFailed(true)} />
       </div>

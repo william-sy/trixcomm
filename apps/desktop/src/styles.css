@@ -1607,6 +1607,7 @@ a.link-warn::after { content: " ⚠"; }
 .gallery-text pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; }
 .gallery-audio { display: flex; flex-direction: column; align-items: center; gap: 14px; color: #fff; }
 .gallery-audio-icon { font-size: 72px; }
+.gallery-audio-art { width: min(320px, 60vw); max-height: 50vh; aspect-ratio: 1; object-fit: cover; border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
 .gallery-audio audio { width: min(420px, 80vw); }
 .lightbox.gallery .spinner { border-color: rgba(255, 255, 255, 0.25); border-top-color: #fff; }
 .files-drop { position: absolute; inset: 60px 16px 16px; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 16px; font-weight: 600; pointer-events: none; }
