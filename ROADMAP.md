@@ -530,6 +530,12 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       video (with a preview), ➚ Pointer on the sharing bar. macOS and Windows; Linux: no clicks
       shown, and nothing on Wayland (no global pointer position). Tried on macOS 2026-12-06;
       style and size can also be picked on the sharing bar
+- [x] Others draw on your shared screen (2026-12-07; Talk calls, Trixcomm to Trixcomm): sharing bar
+      "Others draw: off / ask me / anyone" (default ask me); a viewer asks, the bar shows Allow /
+      Deny. Strokes go to the sharer as signalling messages ("trixDraw", points 0–1 across the
+      screen) and are painted on the captured drawing layer with a name tag, so everyone sees them
+      in the share (Talk's apps too). Whole screen only. Matrix 1:1 calls: not yet (would need a
+      data channel between two Trixcomm apps). Not yet tried in a call
 - [x] Calls as a window inside the app: floats over the chats (move by the header, resize from the
       corner, size remembered), or fill the app; minimise to the small panel as before
 - [x] Speaker choice before joining and during calls (🔊): the webview's own output choice where it
