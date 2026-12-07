@@ -49,7 +49,7 @@ pub async fn share_overlay(app: AppHandle, border: bool, width: u32, height: u32
         }
     }
     // Drawing needs the whole screen (we don't know where a shared window is).
-    let (bar_w, bar_h, hash) = if border { (720.0, 52.0, "share-bar:draw") } else { (360.0, 52.0, "share-bar") };
+    let (bar_w, bar_h, hash) = if border { (860.0, 52.0, "share-bar:draw") } else { (360.0, 52.0, "share-bar") };
     overlay(SHARE_BAR, hash)
         .position(pos.x + (size.width - bar_w) / 2.0, pos.y + 40.0)
         .inner_size(bar_w, bar_h)
@@ -201,6 +201,17 @@ fn mouse_down() -> bool {
     {
         false
     }
+}
+
+/// Others drawing on your shared screen: the call page, the sharing bar and the drawing layer
+/// tell each other about it (who may draw, someone asking, the answer, their strokes).
+#[tauri::command]
+pub async fn share_relay(app: AppHandle, event: String, payload: serde_json::Value) -> CmdResult<()> {
+    const EVENTS: [&str; 4] = ["trix://draw-access", "trix://draw-ask", "trix://draw-answer", "trix://remote-draw"];
+    if !EVENTS.contains(&event.as_str()) {
+        return Err(format!("not a sharing event: {event}"));
+    }
+    app.emit(&event, payload).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

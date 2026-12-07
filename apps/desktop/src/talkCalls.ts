@@ -12,7 +12,10 @@ import { currentSettings } from "./settings";
 import { applyCameraLevel, cameraConstraints, cameraLevel, incomingLayer, openedAt, type CameraLevel } from "./videoQuality";
 import { currentEffect, processCamera, rawCamera, switchEffect, type CameraEffect } from "./cameraEffects";
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
-import { pickScreen, screenStopped } from "./screenShare";
+import { pickScreen, screenStopped, wholeScreen } from "./screenShare";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { DrawAccess, RemoteStroke } from "./drawing";
 import { playCallCue } from "./ringtone";
 import { store, stored } from "./localStore";
 import { connected, engines, kb, level, log, logSpeaker, openMedia, playback, sentMeter, soundCheck, speakingMeter, watchMic } from "./callMedia";
@@ -46,6 +49,11 @@ export interface TalkPeerView {
   speaking: boolean;
   /** When they raised their hand (lowered: undefined). */
   handRaised?: number;
+  /**
+   * Whether we may draw on their shared screen (they share with Trixcomm): "ask" first, "asked"
+   * and waiting, "yes"; undefined: not at all.
+   */
+  canDraw?: "ask" | "asked" | "yes";
 }
 
 /** A reaction floating over the call for a few seconds. */
@@ -98,6 +106,10 @@ interface Peer extends TalkPeerView {
   toldSpeaking?: boolean;
   announceTimer?: number;
   meter?: () => void;
+  /** Their shared screen: who may draw on it as they last told, and whether we asked. */
+  drawAccess?: DrawAccess;
+  drawAllowed?: boolean;
+  drawAsked?: boolean;
 }
 
 interface Signaling {
@@ -107,8 +119,19 @@ interface Signaling {
   close: () => void;
 }
 
+/** Whether we may draw on a peer's shared screen, from what they told us. */
+function canDrawOn(p: { drawAccess?: DrawAccess; drawAllowed?: boolean; drawAsked?: boolean }): TalkPeerView["canDraw"] {
+  if (!p.drawAccess || p.drawAccess === "off") return undefined;
+  if (p.drawAccess === "anyone" || p.drawAllowed) return "yes";
+  return p.drawAsked ? "asked" : "ask";
+}
+
 export class TalkCall {
   state: TalkCallState;
+  /** Sharing a whole screen: who may draw on it, who was allowed, and the sharing bar's events. */
+  private drawAccess: DrawAccess = "off";
+  private drawAllowed = new Set<string>();
+  private drawEvents: Promise<() => void>[] = [];
   peers = new Map<string, Peer>();
   sig?: Signaling;
   token: string;
@@ -165,7 +188,7 @@ export class TalkCall {
   }
 
   private set(patch: Partial<TalkCallState>) {
-    this.state = { ...this.state, ...patch, peers: [...this.peers.values()].map(({ sid, name, userId, stream, screen, audioOn, videoOn, speaking, handRaised }) => ({ sid, name, userId, stream, screen, audioOn, videoOn, speaking, handRaised })) };
+    this.state = { ...this.state, ...patch, peers: [...this.peers.values()].map(({ sid, name, userId, stream, screen, audioOn, videoOn, speaking, handRaised, ...p }) => ({ sid, name, userId, stream, screen, audioOn, videoOn, speaking, handRaised, canDraw: canDrawOn(p) })) };
     this.update(this.state);
     this.adjustQuality();
   }
@@ -736,7 +759,14 @@ export class TalkCall {
         peer.pcs.screen?.close();
         delete peer.pcs.screen;
         peer.screen = undefined;
+        peer.drawAccess = undefined;
+        peer.drawAllowed = peer.drawAsked = false;
         this.set({});
+        break;
+      // Drawing on a shared screen, between Trixcomm apps (Talk's own apps ignore it; they see
+      // the drawings in the shared screen itself).
+      case "trixDraw":
+        this.onDraw(peer, data.payload ?? {});
         break;
       // Talk's raise hand and reactions travel as signalling messages too.
       case "raiseHand":
@@ -874,6 +904,79 @@ export class TalkCall {
     this.float(emoji, "");
   }
 
+  // ---- drawing on a shared screen ----
+
+  private onDraw(peer: Peer, p: Any) {
+    if (p.kind === "access") {
+      // The sharer says who may draw.
+      peer.drawAccess = p.access === "ask" || p.access === "anyone" ? p.access : "off";
+      peer.drawAllowed = Array.isArray(p.allowed) && p.allowed.includes(this.sig?.ownSid);
+      if (peer.drawAllowed || peer.drawAccess !== "ask") peer.drawAsked = false;
+      this.set({});
+      return;
+    }
+    // To us, sharing: someone asks, draws or clears what they drew.
+    if (!this.state.sharing || !wholeScreen || this.drawAccess === "off") return;
+    if (p.kind === "ask") {
+      if (this.drawAccess === "anyone" || this.drawAllowed.has(peer.sid)) return this.tellDrawAccess();
+      log(`${peer.name} asks to draw on the shared screen`);
+      void invoke("share_relay", { event: "trix://draw-ask", payload: { sid: peer.sid, name: peer.name } }).catch(() => {});
+      return;
+    }
+    if (this.drawAccess !== "anyone" && !this.drawAllowed.has(peer.sid)) return;
+    if (p.kind === "stroke" || p.kind === "clear") {
+      void invoke("share_relay", { event: "trix://remote-draw", payload: { ...p, from: peer.sid, name: peer.name } }).catch(() => {});
+    }
+  }
+
+  /** Tells everyone (or one newcomer) who may draw on our shared screen. */
+  private tellDrawAccess(to?: Peer) {
+    const access: DrawAccess = this.state.sharing && wholeScreen ? this.drawAccess : "off";
+    const data = { type: "trixDraw", payload: { kind: "access", access, allowed: [...this.drawAllowed] } };
+    if (to) this.sig?.send(to.sid, { to: to.sid, roomType: "video", ...data });
+    else this.broadcast(data);
+  }
+
+  /** Sharing started or stopped: follow the sharing bar's choices while it lasts. */
+  private watchDrawing(on: boolean) {
+    this.drawEvents.forEach((off) => void off.then((f) => f()));
+    this.drawEvents = [];
+    this.drawAllowed.clear();
+    if (!on) return;
+    this.drawAccess = currentSettings().othersDraw ?? "ask";
+    this.drawEvents = [
+      listen<{ access: DrawAccess }>("trix://draw-access", (e) => {
+        this.drawAccess = e.payload.access;
+        if (this.drawAccess === "off") this.drawAllowed.clear();
+        log(`others may draw on the shared screen: ${this.drawAccess}`);
+        this.tellDrawAccess();
+      }),
+      listen<{ sid: string; allow: boolean }>("trix://draw-answer", (e) => {
+        const peer = this.peers.get(e.payload.sid);
+        if (e.payload.allow) this.drawAllowed.add(e.payload.sid);
+        else this.drawAllowed.delete(e.payload.sid);
+        log(`${peer?.name ?? "someone"} ${e.payload.allow ? "may" : "may not"} draw on the shared screen`);
+        this.tellDrawAccess();
+        // Taken back: what they drew goes too.
+        if (!e.payload.allow) void invoke("share_relay", { event: "trix://remote-draw", payload: { kind: "clear", from: e.payload.sid } }).catch(() => {});
+      }),
+    ];
+  }
+
+  /** Viewing someone's shared screen: ask to draw on it. */
+  askToDraw(sid: string) {
+    const peer = this.peers.get(sid);
+    if (!peer) return;
+    peer.drawAsked = true;
+    this.sig?.send(sid, { to: sid, roomType: "video", type: "trixDraw", payload: { kind: "ask" } });
+    this.set({});
+  }
+
+  /** A stroke (or part of one) on someone's shared screen, or "clear" for all of ours. */
+  sendDraw(sid: string, payload: RemoteStroke | { kind: "clear" }) {
+    this.sig?.send(sid, { to: sid, roomType: "video", type: "trixDraw", payload });
+  }
+
   private broadcast(data: Any) {
     for (const sid of this.peers.keys()) this.sig?.send(sid, { to: sid, roomType: "video", ...data });
   }
@@ -964,7 +1067,10 @@ export class TalkCall {
         await connected(this.publishers.screen, 10_000);
       }
       for (const peer of this.peers.values()) this.sendScreenTo(peer);
+      this.watchDrawing(true);
+      this.tellDrawAccess();
     } else {
+      this.watchDrawing(false);
       this.state.screen?.getTracks().forEach((t) => t.stop());
       screenStopped();
       this.publishers.screen?.close();
@@ -985,6 +1091,7 @@ export class TalkCall {
     if (this.sig.mcu) this.sig.send(peer.sid, { type: "sendoffer", roomType: "screen" });
     else void this.offerTo(peer, "screen");
     log(`sharing the screen with ${peer.name}`);
+    if (this.drawEvents.length) this.tellDrawAccess(peer);
   }
 
   /** `why` goes into the log ("left the call (…)"). */
@@ -997,6 +1104,7 @@ export class TalkCall {
     Object.values(this.publishers).forEach((pc) => pc?.close());
     this.state.local?.getTracks().forEach((t) => t.stop());
     this.state.screen?.getTracks().forEach((t) => t.stop());
+    this.watchDrawing(false);
     screenStopped();
     this.sig?.close();
     await this.api("DELETE", `/v4/call/${this.token}`).catch(() => {});

@@ -20,6 +20,8 @@ import { CAMERA_QUALITIES, INCOMING_VIDEO, type CameraQuality, type IncomingVide
 import { currentNoise, MIC_GAIN, NOISE_LEVELS, offeredNoise, rawMic, type NoiseSuppression } from "./noiseSuppression";
 import { ZoomView } from "./ZoomView";
 import { useLevelledVolume } from "./incomingLevel";
+import { ScreenDrawBar, ScreenDrawLayer } from "./ScreenDraw";
+import { COLORS, type DrawState } from "./drawing";
 import { numberFor, phone, phoneKey, usePhoneEvents } from "./phone";
 
 type Player = HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
@@ -409,6 +411,9 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [call?.phase]);
+  // Drawing on someone's shared screen (ScreenDraw): the tool, and "clear mine" for the preview.
+  const [screenDraw, setScreenDraw] = useState<DrawState>({ tool: null, color: COLORS[0]! });
+  const [clearKey, setClearKey] = useState(0);
   useEffect(() => {
     if (call?.phase !== "ended") return;
     const timer = window.setTimeout(calls.dismiss, 2000);
@@ -420,6 +425,8 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
   const name = conversation?.name ?? "";
   const status = call.phase === "joining" ? t("talkcall.joining") : call.phase === "ended" ? t("talkcall.ended") : formatDuration(now - (call.startedAt ?? call.connectedAt ?? now));
   const sharer = call.peers.find((p) => p.screen);
+  // No longer allowed (or the share ended): the pen is put down.
+  if (screenDraw.tool && sharer?.canDraw !== "yes") setScreenDraw({ ...screenDraw, tool: null });
   // Since the call started, if Talk tells (it may have been on before you joined), else since you joined.
   const start = call.phase === "connected" ? call.startedAt ?? call.connectedAt : undefined;
   const since = start ? new Date(start).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
@@ -501,7 +508,14 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
       return (
         <div className={`talk-stage-share ${shareView}`}>
           {shareView === "content" ? sound(call.peers) : strip(<>{call.peers.map((p) => tile(p, true))}{selfShown && selfTile(true)}</>, shareView === "side")}
-          <ZoomView className="talk-screen" resetKey={sharer.screen?.id}><Video stream={sharer.screen} /></ZoomView>
+          <div className="talk-screen-wrap">
+            <ZoomView className="talk-screen" resetKey={sharer.screen?.id}>
+              <Video stream={sharer.screen} />
+              {sharer.canDraw === "yes" && <ScreenDrawLayer draw={screenDraw} clearKey={clearKey} send={(payload) => calls.sendDraw(sharer.sid, payload)} />}
+            </ZoomView>
+            <ScreenDrawBar sharer={sharer} draw={screenDraw} onDraw={setScreenDraw} onAsk={() => calls.askToDraw(sharer.sid)}
+              onClear={() => { calls.sendDraw(sharer.sid, { kind: "clear" }); setClearKey((k) => k + 1); }} />
+          </div>
         </div>
       );
     }

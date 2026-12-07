@@ -8,6 +8,8 @@ import { resumeAudio } from "./callMedia";
 import { resumeMicEngines } from "./noiseSuppression";
 
 let stopCurrent: (() => void) | null = null;
+/** A whole screen is being shared (not a window): drawing on it is possible, for others too. */
+export let wholeScreen = false;
 
 if (isLive) void listen("trix://stop-sharing", () => stopCurrent?.());
 
@@ -25,7 +27,8 @@ export async function pickScreen(onStop: () => void): Promise<MediaStream> {
   const settings = screen.getVideoTracks()[0]?.getSettings() as MediaTrackSettings & { displaySurface?: string };
   stopCurrent = onStop;
   // A whole screen gets the border; for a window we can't know where it is, so only the bar.
-  if (isLive) void backend.shareOverlay(settings?.displaySurface !== "window" && settings?.displaySurface !== "browser", settings?.width ?? 0, settings?.height ?? 0).catch(() => {});
+  wholeScreen = settings?.displaySurface !== "window" && settings?.displaySurface !== "browser";
+  if (isLive) void backend.shareOverlay(wholeScreen, settings?.width ?? 0, settings?.height ?? 0).catch(() => {});
   return screen;
 }
 
@@ -33,5 +36,6 @@ export async function pickScreen(onStop: () => void): Promise<MediaStream> {
 export function screenStopped() {
   if (!stopCurrent) return;
   stopCurrent = null;
+  wholeScreen = false;
   if (isLive) void backend.hideShareOverlay().catch(() => {});
 }

@@ -5,6 +5,7 @@ import { backend } from "./backend";
 import { t } from "./i18n";
 import { loadSettings, saveSettings } from "./settings";
 import { drawPointer, POINTER_STYLES, PointerState, type PointerStyle } from "./pointer";
+import { COLORS, DRAW_ACCESS, LASER_FADE, paint, paintTag, TAG_MS, TOOLS, type DrawAccess, type DrawState, type RemoteStroke, type Stroke, type Tool } from "./drawing";
 
 // The windows shown while you share your screen (see screenShare.ts): the main entry point
 // renders this instead of the app when the window was opened as #share-border, #share-bar
@@ -14,17 +15,6 @@ const [kind, option] = location.hash.slice(1).split(":");
 export const isShareOverlay = kind === "share-border" || kind === "share-bar" || kind === "share-draw";
 
 if (isShareOverlay) document.documentElement.classList.add("share-overlay");
-
-type Tool = "pen" | "highlighter" | "arrow" | "laser";
-interface DrawState { tool: Tool | null; color: string }
-
-const COLORS = ["#e8394f", "#ffb900", "#2b88d8", "#13a10e", "#ffffff"];
-const TOOLS: { id: Tool; icon: string; label: Parameters<typeof t>[0] }[] = [
-  { id: "pen", icon: "✎", label: "draw.pen" },
-  { id: "highlighter", icon: "▍", label: "draw.highlighter" },
-  { id: "arrow", icon: "↗", label: "draw.arrow" },
-  { id: "laser", icon: "●", label: "draw.laser" },
-];
 
 const setDraw = (tool: Tool | null, color: string) => void invoke("share_draw", { tool, color }).catch(() => {});
 
@@ -67,6 +57,25 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [draw]);
   const pointer = usePointer();
+  // Others drawing: who may, and who's asking (answered one at a time).
+  const [access, setAccessState] = useState<DrawAccess>(() => loadSettings().othersDraw ?? "ask");
+  const [asks, setAsks] = useState<{ sid: string; name: string }[]>([]);
+  useEffect(() => {
+    const offs = [
+      listen<{ access: DrawAccess }>("trix://draw-access", (e) => setAccessState(e.payload.access)),
+      listen<{ sid: string; name: string }>("trix://draw-ask", (e) => setAsks((a) => [...a.filter((x) => x.sid !== e.payload.sid), e.payload])),
+    ];
+    return () => offs.forEach((off) => void off.then((f) => f()));
+  }, []);
+  const setAccess = (value: DrawAccess) => {
+    void invoke("share_relay", { event: "trix://draw-access", payload: { access: value } }).catch(() => {});
+    saveSettings({ ...loadSettings(), othersDraw: value });
+    if (value !== "ask") setAsks([]);
+  };
+  const answer = (sid: string, allow: boolean) => {
+    void invoke("share_relay", { event: "trix://draw-answer", payload: { sid, allow } }).catch(() => {});
+    setAsks((a) => a.filter((x) => x.sid !== sid));
+  };
   // On with the style from Settings (or the arrow when Settings has it off), or off.
   const togglePointer = () => {
     const saved = savedPointer();
@@ -91,11 +100,26 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
       </div>
     );
   }
+  const ask = canDraw ? asks[0] : undefined;
+  if (ask) {
+    return (
+      <div className="share-bar asking" data-tauri-drag-region>
+        <span className="share-text" data-tauri-drag-region>✎ {t("othersDraw.asks", { name: ask.name })}</span>
+        <button className="btn small primary" onClick={() => answer(ask.sid, true)}>{t("othersDraw.allow")}</button>
+        <button className="btn small" onClick={() => answer(ask.sid, false)}>{t("othersDraw.deny")}</button>
+      </div>
+    );
+  }
   return (
     <div className="share-bar" data-tauri-drag-region>
       <span className="share-dot" />
       <span className="share-text" data-tauri-drag-region>{t("share.youreSharing")}</span>
       {canDraw && <button className="btn small" title={t("draw.hint")} onClick={() => setDraw("pen", draw.color)}>✎ {t("draw.start")}</button>}
+      {canDraw && (
+        <select className="share-select" value={access} title={t("othersDraw.hint")} aria-label={t("othersDraw.label")} onChange={(e) => setAccess(e.target.value as DrawAccess)}>
+          {DRAW_ACCESS.map((a) => <option key={a} value={a}>{t(`othersDraw.${a}`)}</option>)}
+        </select>
+      )}
       {canDraw && <button className={`btn small ${pointer.style !== "off" ? "on" : ""}`} title={t("pointer.hint")} aria-pressed={pointer.style !== "off"} onClick={togglePointer}>➚ {t("pointer.button")}</button>}
       {canDraw && pointer.style !== "off" && (
         <>
@@ -112,15 +136,6 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
   );
 }
 
-interface Stroke {
-  tool: Tool;
-  color: string;
-  points: [number, number][];
-  /** When the pen was lifted (laser strokes fade from then on). */
-  ended?: number;
-}
-
-const LASER_FADE = 1200;
 
 /** The see-through layer you draw on; it's captured with the screen, so the others see it. */
 function DrawLayer() {
@@ -130,6 +145,9 @@ function DrawLayer() {
   const current = useRef<Stroke | null>(null);
   const frame = useRef(0);
   const [tool, setTool] = useState<Tool | null>(null);
+  // Strokes by others: who drew each, and the ones still growing by sender and stroke id.
+  const remote = useRef(new Map<Stroke, string>());
+  const byKey = useRef(new Map<string, Stroke>());
 
   const render = () => {
     frame.current = 0;
@@ -143,15 +161,38 @@ function DrawLayer() {
     const now = performance.now();
     strokes.current = strokes.current.filter((s) => s.tool !== "laser" || !s.ended || now - s.ended < LASER_FADE);
     for (const s of strokes.current) paint(ctx, s, now);
-    // Keep animating while a laser stroke is fading.
-    if (strokes.current.some((s) => s.tool === "laser")) frame.current = requestAnimationFrame(render);
+    for (const s of strokes.current) paintTag(ctx, s, now);
+    // Keep animating while a laser stroke is fading or a name tag is showing.
+    if (strokes.current.some((s) => s.tool === "laser" || (s.touched && now - s.touched < TAG_MS))) frame.current = requestAnimationFrame(render);
   };
   const redraw = () => { if (!frame.current) frame.current = requestAnimationFrame(render); };
 
   useEffect(() => {
     const offs = [
       listen<DrawState>("trix://draw", (e) => { state.current = e.payload; setTool(e.payload.tool); }),
-      listen("trix://draw-clear", () => { strokes.current = []; redraw(); }),
+      listen("trix://draw-clear", () => { strokes.current = []; remote.current.clear(); redraw(); }),
+      // Others drawing on this screen (from the call): their points are 0–1 across the screen.
+      listen<(RemoteStroke | { kind: "clear" }) & { from: string; name?: string }>("trix://remote-draw", (e) => {
+        const p = e.payload;
+        if (p.kind === "clear") {
+          strokes.current = strokes.current.filter((s) => !remote.current.has(s) || remote.current.get(s) !== p.from);
+          for (const [s, from] of remote.current) if (from === p.from) remote.current.delete(s);
+          return redraw();
+        }
+        const key = `${p.from}:${p.id}`;
+        let s = byKey.current.get(key);
+        if (!s) {
+          s = { tool: p.tool, color: p.color, points: [], who: p.name };
+          byKey.current.set(key, s);
+          remote.current.set(s, p.from);
+          strokes.current.push(s);
+        }
+        const pts = (p.points ?? []).map(([x, y]) => [x * innerWidth, y * innerHeight] as [number, number]);
+        s.points = p.replace ? pts : [...s.points, ...pts];
+        s.touched = performance.now();
+        if (p.end) { s.ended = performance.now(); byKey.current.delete(key); }
+        redraw();
+      }),
     ];
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDraw(null, state.current.color); };
     window.addEventListener("keydown", onKey);
@@ -230,36 +271,4 @@ function PointerLayer({ hidden }: { hidden: boolean }) {
     return () => { live = false; clear(); };
   }, [style, size, hidden]);
   return <canvas ref={canvas} className="pointer-layer" />;
-}
-
-function paint(ctx: CanvasRenderingContext2D, s: Stroke, now: number) {
-  if (!s.points.length) return;
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = s.color;
-  ctx.lineWidth = s.tool === "highlighter" ? 22 : s.tool === "laser" ? 5 : 4;
-  if (s.tool === "highlighter") ctx.globalAlpha = 0.35;
-  if (s.tool === "laser") {
-    ctx.globalAlpha = s.ended ? Math.max(0, 1 - (now - s.ended) / LASER_FADE) : 1;
-    ctx.shadowColor = s.color;
-    ctx.shadowBlur = 14;
-  }
-  ctx.beginPath();
-  ctx.moveTo(...s.points[0]!);
-  for (const p of s.points.slice(1)) ctx.lineTo(...p);
-  if (s.points.length === 1) ctx.lineTo(s.points[0]![0] + 0.1, s.points[0]![1]);
-  ctx.stroke();
-  if (s.tool === "arrow" && s.points[1]) {
-    const [[x1, y1], [x2, y2]] = s.points as [[number, number], [number, number]];
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const head = 18;
-    ctx.beginPath();
-    ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - head * Math.cos(angle - 0.45), y2 - head * Math.sin(angle - 0.45));
-    ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - head * Math.cos(angle + 0.45), y2 - head * Math.sin(angle + 0.45));
-    ctx.stroke();
-  }
-  ctx.restore();
 }

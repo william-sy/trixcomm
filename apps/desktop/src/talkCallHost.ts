@@ -9,6 +9,7 @@ import { onSettingsChanged } from "./settings";
 import { type CameraEffect } from "./cameraEffects";
 import { type NoiseSuppression } from "./noiseSuppression";
 import { TalkCall, callsInOwnWindow, lastCameraOn, type TalkCallState } from "./talkCalls";
+import type { RemoteStroke } from "./drawing";
 
 export interface TalkCalls {
   call: TalkCallState | null;
@@ -38,6 +39,9 @@ export interface TalkCalls {
   /** Adds people (see TalkCall.addPeople); a 1:1 call then moves to a new group conversation. */
   addPeople: (people: { userId: string; name: string }[]) => Promise<void>;
   react: (emoji: string) => void;
+  /** Drawing on someone's shared screen (TalkCall.askToDraw / sendDraw). */
+  askToDraw: (sid: string) => void;
+  sendDraw: (sid: string, payload: RemoteStroke | { kind: "clear" }) => void;
   setMinimized: (minimized: boolean) => void;
   /** The sound check again, e.g. "after switching to speaker". */
   recheckSound: (when: string) => void;
@@ -163,6 +167,8 @@ export function useTalkCallEngine(onError: (message: string) => void): TalkCalls
       if (to) await emit("trix://call-extend", to);
     },
     react: (emoji) => current.current?.react(emoji),
+    askToDraw: (sid) => current.current?.askToDraw(sid),
+    sendDraw: (sid, payload) => current.current?.sendDraw(sid, payload),
     setMinimized: (m) => current.current?.setMinimized(m),
     recheckSound: (when) => current.current?.recheckSound(when),
     dismiss: () => { current.current = null; setCall(null); },

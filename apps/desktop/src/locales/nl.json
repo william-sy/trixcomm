@@ -1979,5 +1979,19 @@
   "newRoom.meshtasticHint": "#naam doet mee met het openbare kanaal met die naam: het gebruikt de standaardsleutel van Meshtastic, dus iedereen met dezelfde naam (en dezelfde radio-instelling) zit erin. Een gewone naam maakt een privékanaal met een eigen sleutel; deel het via Instellingen → Accounts.",
   "chat.remove": "Verwijderen",
   "chat.removeChannelConfirm": "Het kanaal \"{name}\" van je radio verwijderen? Wat Trixcomm ervan bewaarde gaat ook weg. Je kunt later weer meedoen.",
-  "chat.removeChatConfirm": "Het gesprek met \"{name}\" verwijderen? Wat Trixcomm ervan bewaarde gaat ook weg; het komt terug als die persoon je een bericht stuurt."
+  "chat.removeChatConfirm": "Het gesprek met \"{name}\" verwijderen? Wat Trixcomm ervan bewaarde gaat ook weg; het komt terug als die persoon je een bericht stuurt.",
+  "othersDraw.label": "Wie mag tekenen op je scherm",
+  "othersDraw.hint": "Deelnemers met Trixcomm kunnen tekenen op je gedeelde scherm; iedereen ziet het in het delen.",
+  "othersDraw.off": "Anderen tekenen: uit",
+  "othersDraw.ask": "Anderen tekenen: vraag mij",
+  "othersDraw.anyone": "Anderen tekenen: iedereen",
+  "othersDraw.asks": "{name} wil tekenen op je scherm",
+  "othersDraw.allow": "Toestaan",
+  "othersDraw.deny": "Weigeren",
+  "othersDraw.askButton": "Vragen om te tekenen",
+  "othersDraw.waiting": "Gevraagd aan {name}…",
+  "othersDraw.draw": "Tekenen",
+  "othersDraw.stop": "Stoppen met tekenen",
+  "othersDraw.clearMine": "Mijn tekening wissen",
+  "othersDraw.allowedHint": "{name} laat je tekenen op het scherm; iedereen ziet het."
 }

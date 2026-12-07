@@ -1907,3 +1907,12 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .share-select { width: auto; height: 28px; padding: 0 6px; border-radius: 6px; border: none; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 12px; }
 .share-select option { color: initial; }
 .share-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Drawing on someone's shared screen (ScreenDraw). */
+.talk-screen-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.talk-screen-wrap > .talk-screen { flex: 1; }
+.screen-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.screen-draw.active { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.screen-draw-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; background: rgba(30, 30, 34, 0.9); color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); z-index: 2; }
+.screen-draw-bar .btn.small:not(.primary) { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: transparent; }
+.call-screen.floating .screen-draw-bar { display: none; }

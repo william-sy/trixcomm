@@ -1979,5 +1979,19 @@
   "newRoom.meshtasticHint": "#name joins the public channel of that name: it uses Meshtastic's default key, so everyone with the same name (and the same radio preset) is in it. A plain name makes a private channel with a key of its own; share it from Settings → Accounts.",
   "chat.remove": "Remove",
   "chat.removeChannelConfirm": "Remove the channel \"{name}\" from your radio? What Trixcomm kept of it goes too. You can join it again later.",
-  "chat.removeChatConfirm": "Remove the chat with \"{name}\"? What Trixcomm kept of it goes too; it comes back when they send you a message."
+  "chat.removeChatConfirm": "Remove the chat with \"{name}\"? What Trixcomm kept of it goes too; it comes back when they send you a message.",
+  "othersDraw.label": "Who may draw on your screen",
+  "othersDraw.hint": "People in the call using Trixcomm can draw on your shared screen; everyone sees it in the share.",
+  "othersDraw.off": "Others draw: off",
+  "othersDraw.ask": "Others draw: ask me",
+  "othersDraw.anyone": "Others draw: anyone",
+  "othersDraw.asks": "{name} wants to draw on your screen",
+  "othersDraw.allow": "Allow",
+  "othersDraw.deny": "Deny",
+  "othersDraw.askButton": "Ask to draw",
+  "othersDraw.waiting": "Asked {name}…",
+  "othersDraw.draw": "Draw",
+  "othersDraw.stop": "Stop drawing",
+  "othersDraw.clearMine": "Clear mine",
+  "othersDraw.allowedHint": "{name} lets you draw on their screen; everyone sees it."
 }
