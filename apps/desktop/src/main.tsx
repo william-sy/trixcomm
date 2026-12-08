@@ -10,6 +10,7 @@ import { ShareOverlay, isShareOverlay } from "./ShareOverlay";
 import { CallWindow, isCallWindow } from "./OwnCallWindow";
 import { ReminderWindow, isReminderWindow } from "./MeetingReminder";
 
+
 // Before the first render, so there is no flash of the wrong theme.
 applySettings(loadSettings());
 

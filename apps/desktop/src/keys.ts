@@ -33,3 +33,29 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("beforeinput", (e) => {
   if (e.data && /[\uF700-\uF74F]/.test(e.data)) e.preventDefault();
 }, true);
+
+// Arrow keys where the cursor can't go (Left or Up at the start, Right or Down at the end, no
+// selection): the macOS webview typed their character (a box, U+F702 for Left) instead of doing
+// nothing, without a beforeinput to stop it. Nothing to do there, so nothing happens.
+document.addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = e.target;
+  if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) || typeof el.selectionStart !== "number") return;
+  if (el instanceof HTMLInputElement && !["text", "search", "url", "email", "password", "tel"].includes(el.type)) return;
+  const { selectionStart: from, selectionEnd: to, value } = el;
+  if (from !== to) return;
+  const back = e.key === "ArrowLeft" || e.key === "ArrowUp";
+  // Up and Down only at the ends of a single line (in a textarea they move between lines).
+  const singleLine = el instanceof HTMLInputElement || !value.includes("\n");
+  if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !singleLine) return;
+  if (back ? from === 0 : from === value.length) e.preventDefault();
+}, true);
+
+// Should one get in after all: taken out again before the app reads the field.
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) || !/[\uF700-\uF74F]/.test(el.value)) return;
+  const at = (el.selectionStart ?? el.value.length) - (el.value.slice(0, el.selectionStart ?? 0).match(/[\uF700-\uF74F]/g)?.length ?? 0);
+  el.value = el.value.replace(/[\uF700-\uF74F]/g, "");
+  el.setSelectionRange?.(at, at);
+}, true);
