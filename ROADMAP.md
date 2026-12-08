@@ -211,8 +211,9 @@ plus the open items further down). S: a few hours, M: a day or two, L: several d
        buttons, a third have a tooltip now); the message list as a list, new messages announced;
        arrow keys through messages, F6 between panes; focus kept in dialogs and given back after;
        tested with VoiceOver (and NVDA on Windows if possible)
-20. [ ] L. (When someone asks: Talk is used most.) Matrix 1:1 calls in their own window (signalling lives in the main window; needs a
-       hand-over, as Talk calls have)
+20. [x] L. Matrix 1:1 calls in their own window (done 2026-12-08): the call runs in a webview of its own like
+       Talk's (docked or popped out, without hanging up); ringing stays in the app, picking up hands the
+       invite over; the app follows the call's reported state. Not yet tried in a call
 20b. [ ] M–L. A chat in its own window (idea 2026-12-04): "Open in new window" in a chat's ⋯ and
        right-click menu, to keep an eye on one chat while typing in another; the full chat view
        (threads, search, pictures, message box with files). Needs the sending, editing and
@@ -374,6 +375,19 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       members with roles and search, invite people
 - [x] Presence: dots on 1:1 chats + status in the header (when the server shares it);
       set your own Available / Away / Appear offline per account
+
+## Ideas from an outside review (2026-12-08)
+An AI review of Trixcomm; most of what it asked for exists already (one search across all chats,
+do not disturb everywhere, status everywhere, laser that fades, files sent to chats, bridges are
+the Matrix server's job). What's actually missing:
+- [ ] Drag a file from Files into a chat (now: Send to chat in the file's menu)
+- [ ] Files in the global search (⌘E searches messages and chats, not Files)
+- [ ] Bridged Matrix rooms looking native: bridge bots' management rooms out of the way (a
+      "Bridges" section), puppeted people shown with their own names and pictures
+- [ ] A screenshot of the shared screen with its drawings, saved or sent to the chat
+- [ ] Remote control during screen sharing (permission-gated), beyond drawing and the pointer
+- [ ] Messages queued while offline, sent when back (see 12)
+- [ ] A plugin API for other protocols (Stoat, Rocket.Chat, home automation feeds)
 
 ## Known issues
 - [ ] S. Teams view (and Chat list) fill in for a few seconds after start without saying so. Show
@@ -542,15 +556,15 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
       "Others draw: off / ask me / anyone" (default ask me); a viewer asks, the bar shows Allow /
       Deny. Strokes go to the sharer as signalling messages ("trixDraw", points 0–1 across the
       screen) and are painted on the captured drawing layer with a name tag, so everyone sees them
-      in the share (Talk's apps too). Whole screen only. Matrix 1:1 calls: not yet (would need a
-      data channel between two Trixcomm apps). Not yet tried in a call
+      in the share (Talk's apps too). Whole screen only. Matrix 1:1 calls too (2026-12-08), over a
+      data channel "trix" the caller puts in its offer (Element ignores it). Not yet tried in a call
 - [x] Calls as a window inside the app: floats over the chats (move by the header, resize from the
       corner, size remembered), or fill the app; minimise to the small panel as before
 - [x] Speaker choice before joining and during calls (🔊): the webview's own output choice where it
       exists (Windows); on macOS the Mac's sound output via CoreAudio (WebKit has no setSinkId)
 - [x] Talk calls in their own window (for a second screen): ⧉ in the call moves it there (rejoins),
       "Back to the app" moves it back; remembered for the next call; closing the window leaves the call
-- [ ] Matrix 1:1 calls in their own window (signalling lives in the main window; needs a hand-over)
+- [x] Matrix 1:1 calls in their own window (2026-12-08, see 20)
 - [x] Forward a message (message ⋯ menu): any chat or channel on any account, optional note first;
       files are downloaded and sent again, so Matrix ↔ Talk works too
 - [x] Draw on your shared screen (whole screen only): ✎ Draw on the share bar; pen, highlighter, arrow,
