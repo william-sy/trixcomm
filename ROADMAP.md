@@ -510,6 +510,14 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
 ## 4. Beyond
 - [ ] Meshtastic backlog (2026-12-04, when someone asks): nodes' positions on a map (optional:
       map tiles come from the internet). Bluetooth: done in 24f
+- [ ] Mesh extras (ideas 2026-12-08, explored, not planned; LoRa's limits are real and big
+      payloads flood the mesh). Like the MeshWave app (Meshtastic only, its own app-to-app
+      format as far as known), so Trixcomm ↔ Trixcomm only:
+  - Geofence: alert when a node enters/leaves an area you drew. No airtime (positions nodes
+    already send), works with every node; needs the mesh map to draw on. Best of the three.
+  - Push-to-talk clips: ≤ 5 s, Codec2 700–1200 bit/s ≈ 350–600 bytes ≈ 2–3 packets; DMs only,
+    opt-in, an airtime warning. Real-time voice is impossible (≈1 kbit/s, ~1% duty cycle in EU).
+  - Tiny photos: ~1–2 KB ≈ 8–10 packets; same limits.
 - [x] Calls step B: Talk calls in Trixcomm's own call screen (1:1 video with a Talk client works on a real server).
       Talk REST for membership + signalling settings; signalling over the HPB (WebSocket, MCU or
       mesh) or Talk's built-in signalling; WebRTC here. Teams-like grid with speaker ring, own tile
