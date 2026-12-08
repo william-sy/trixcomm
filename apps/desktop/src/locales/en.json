@@ -2008,5 +2008,7 @@
   "settings.search.messages": "Messages (full history, on this computer)",
   "settings.search.files": "Files (Nextcloud)",
   "settings.search.accounts": "Search in",
-  "files.dropToSend": "Drop to send to {chat}"
+  "files.dropToSend": "Drop to send to {chat}",
+  "snapshot.hint": "Screenshot of the shared screen, drawings included (saved in Downloads)",
+  "snapshot.saved": "Screenshot saved: {path}"
 }

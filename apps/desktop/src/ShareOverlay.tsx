@@ -72,6 +72,16 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
     saveSettings({ ...loadSettings(), othersDraw: value });
     if (value !== "ask") setAsks([]);
   };
+  // A screenshot of the shared screen (the call takes it; it has the screen): "✓" once saved.
+  const [shot, setShot] = useState<string | null>(null);
+  useEffect(() => {
+    const off = listen<{ path?: string; error?: string }>("trix://share-snapshot-saved", (e) => {
+      setShot(e.payload.path ? "✓" : "⚠");
+      window.setTimeout(() => setShot(null), 2500);
+    });
+    return () => void off.then((f) => f());
+  }, []);
+  const snapshot = () => void invoke("share_relay", { event: "trix://share-snapshot", payload: {} }).catch(() => {});
   const answer = (sid: string, allow: boolean) => {
     void invoke("share_relay", { event: "trix://draw-answer", payload: { sid, allow } }).catch(() => {});
     setAsks((a) => a.filter((x) => x.sid !== sid));
@@ -115,6 +125,7 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
       <span className="share-dot" />
       <span className="share-text" data-tauri-drag-region>{t("share.youreSharing")}</span>
       {canDraw && <button className="btn small" title={t("draw.hint")} onClick={() => setDraw("pen", draw.color)}>✎ {t("draw.start")}</button>}
+      {canDraw && <button className="btn small" title={t("snapshot.hint")} onClick={snapshot}>{shot ?? "📸"}</button>}
       {canDraw && (
         <select className="share-select" value={access} title={t("othersDraw.hint")} aria-label={t("othersDraw.label")} onChange={(e) => setAccess(e.target.value as DrawAccess)}>
           {DRAW_ACCESS.map((a) => <option key={a} value={a}>{t(`othersDraw.${a}`)}</option>)}

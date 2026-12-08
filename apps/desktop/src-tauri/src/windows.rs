@@ -207,7 +207,7 @@ fn mouse_down() -> bool {
 /// tell each other about it (who may draw, someone asking, the answer, their strokes).
 #[tauri::command]
 pub async fn share_relay(app: AppHandle, event: String, payload: serde_json::Value) -> CmdResult<()> {
-    const EVENTS: [&str; 4] = ["trix://draw-access", "trix://draw-ask", "trix://draw-answer", "trix://remote-draw"];
+    const EVENTS: [&str; 6] = ["trix://draw-access", "trix://draw-ask", "trix://draw-answer", "trix://remote-draw", "trix://share-snapshot", "trix://share-snapshot-saved"];
     if !EVENTS.contains(&event.as_str()) {
         return Err(format!("not a sharing event: {event}"));
     }

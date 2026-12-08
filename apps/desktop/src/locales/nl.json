@@ -2008,5 +2008,7 @@
   "settings.search.messages": "Berichten (hele geschiedenis, op deze computer)",
   "settings.search.files": "Bestanden (Nextcloud)",
   "settings.search.accounts": "Zoeken in",
-  "files.dropToSend": "Loslaten om naar {chat} te sturen"
+  "files.dropToSend": "Loslaten om naar {chat} te sturen",
+  "snapshot.hint": "Schermafbeelding van het gedeelde scherm, met tekeningen (opgeslagen in Downloads)",
+  "snapshot.saved": "Schermafbeelding opgeslagen: {path}"
 }

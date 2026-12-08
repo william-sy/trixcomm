@@ -1362,6 +1362,26 @@ async fn save_media(app: AppHandle, account: String, media: String, name: String
     Ok(true)
 }
 
+/// A picture made in the app (a screenshot of a shared screen) into the Downloads folder, under
+/// `name` (made unique); where it went. No dialog: it's taken during a call.
+#[tauri::command]
+async fn save_picture(app: AppHandle, name: String, data: String) -> CmdResult<String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let safe = std::path::Path::new(&name).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Screenshot.png".into());
+    let (stem, ext) = safe.rsplit_once('.').unwrap_or((&safe, "png"));
+    let mut path = dir.join(&safe);
+    for n in 2..1000 {
+        if !path.exists() {
+            break;
+        }
+        path = dir.join(format!("{stem} ({n}).{ext}"));
+    }
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Opens the file in the default app (Preview, Photos, ...) via a temp copy.
 #[tauri::command]
 async fn open_media(app: AppHandle, account: String, media: String, name: String) -> CmdResult<()> {
@@ -2357,6 +2377,7 @@ pub fn run() {
             edit_message,
             delete_message,
             save_media,
+            save_picture,
             open_media,
             phone::phone_configure,
             phone::phone_status,

@@ -21,6 +21,7 @@ import { currentNoise, MIC_GAIN, NOISE_LEVELS, offeredNoise, rawMic, type NoiseS
 import { ZoomView } from "./ZoomView";
 import { useLevelledVolume } from "./incomingLevel";
 import { ScreenDrawBar, ScreenDrawLayer } from "./ScreenDraw";
+import { saveSnapshot } from "./snapshot";
 import { COLORS, type DrawState } from "./drawing";
 import { numberFor, phone, phoneKey, usePhoneEvents } from "./phone";
 
@@ -414,6 +415,13 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
   // Drawing on someone's shared screen (ScreenDraw): the tool, and "clear mine" for the preview.
   const [screenDraw, setScreenDraw] = useState<DrawState>({ tool: null, color: COLORS[0]! });
   const [clearKey, setClearKey] = useState(0);
+  // A screenshot of their screen: where it was saved, shown for a moment.
+  const [shotNotice, setShotNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shotNotice) return;
+    const timer = window.setTimeout(() => setShotNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [shotNotice]);
   useEffect(() => {
     if (call?.phase !== "ended") return;
     const timer = window.setTimeout(calls.dismiss, 2000);
@@ -514,7 +522,9 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
               {sharer.canDraw === "yes" && <ScreenDrawLayer draw={screenDraw} clearKey={clearKey} send={(payload) => calls.sendDraw(sharer.sid, payload)} />}
             </ZoomView>
             <ScreenDrawBar sharer={sharer} draw={screenDraw} onDraw={setScreenDraw} onAsk={() => calls.askToDraw(sharer.sid)}
+              onSnapshot={() => sharer.screen && void saveSnapshot(sharer.screen).then((path) => setShotNotice(t("snapshot.saved", { path })), (e) => setShotNotice(String(e)))}
               onClear={() => { calls.sendDraw(sharer.sid, { kind: "clear" }); setClearKey((k) => k + 1); }} />
+            {shotNotice && <div className="snapshot-notice" role="status">{shotNotice}</div>}
           </div>
         </div>
       );

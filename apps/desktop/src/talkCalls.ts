@@ -16,6 +16,7 @@ import { pickScreen, screenStopped, wholeScreen } from "./screenShare";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DrawAccess, RemoteStroke } from "./drawing";
+import { onSnapshotAsked } from "./snapshot";
 import { playCallCue } from "./ringtone";
 import { store, stored } from "./localStore";
 import { connected, engines, kb, level, log, logSpeaker, openMedia, playback, sentMeter, soundCheck, speakingMeter, watchMic } from "./callMedia";
@@ -945,6 +946,7 @@ export class TalkCall {
     if (!on) return;
     this.drawAccess = currentSettings().othersDraw ?? "ask";
     this.drawEvents = [
+      onSnapshotAsked(() => this.state.screen),
       listen<{ access: DrawAccess }>("trix://draw-access", (e) => {
         this.drawAccess = e.payload.access;
         if (this.drawAccess === "off") this.drawAllowed.clear();

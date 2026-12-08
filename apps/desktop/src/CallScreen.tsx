@@ -5,6 +5,7 @@ import { Avatar } from "./Avatar";
 import { CallIcon, CameraIcon, CameraOffIcon, ExpandIcon, MicIcon, MicOffIcon, NewWindowIcon, PopInIcon, ShareScreenIcon } from "./Icons";
 import { useDockedCardDrag, useInPageCard } from "./callCard";
 import { ScreenDrawBar, ScreenDrawLayer } from "./ScreenDraw";
+import { saveSnapshot } from "./snapshot";
 import { COLORS, type DrawState } from "./drawing";
 import { useCallWindow } from "./callWindow";
 import type { Calls, CallState } from "./calls";
@@ -88,6 +89,12 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
   // Drawing on their shared screen (ScreenDraw): the tool, and "clear mine" for the preview.
   const [screenDraw, setScreenDraw] = useState<DrawState>({ tool: null, color: COLORS[0]! });
   const [clearKey, setClearKey] = useState(0);
+  const [shotNotice, setShotNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shotNotice) return;
+    const timer = window.setTimeout(() => setShotNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [shotNotice]);
   // The app rings for an incoming call; the call's webview plays the ringback while calling out.
   useRingtone(!!call && call.phase === "ringing" && (inWindow ? call.direction === "out" : call.direction === "in"), call?.direction === "in");
   useEffect(() => {
@@ -177,7 +184,9 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
               {call.canDraw === "yes" && <ScreenDrawLayer draw={screenDraw} clearKey={clearKey} send={calls.sendDraw} />}
             </ZoomView>
             <ScreenDrawBar sharer={{ name, canDraw: call.canDraw }} draw={screenDraw} onDraw={setScreenDraw} onAsk={calls.askToDraw}
+              onSnapshot={() => void saveSnapshot(stage).then((path) => setShotNotice(t("snapshot.saved", { path })), (e) => setShotNotice(String(e)))}
               onClear={() => { calls.sendDraw({ kind: "clear" }); setClearKey((k) => k + 1); }} />
+            {shotNotice && <div className="snapshot-notice" role="status">{shotNotice}</div>}
           </div>
         )
           : stage ? <Media stream={stage} className="call-main" /> : <div className="call-avatar">{avatar}{call.remoteMuted && <span className="call-muted-tag"><MicOffIcon size={16} /></span>}</div>}

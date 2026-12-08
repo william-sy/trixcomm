@@ -20,6 +20,7 @@ import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./
 import { cameraConstraints, cameraLevel } from "./videoQuality";
 import { pickScreen, screenStopped, wholeScreen } from "./screenShare";
 import type { DrawAccess, RemoteStroke } from "./drawing";
+import { onSnapshotAsked } from "./snapshot";
 import { callsInOwnWindow } from "./talkCalls";
 import { useCardInsets } from "./callCard";
 
@@ -215,6 +216,7 @@ class Call {
     if (!on) return;
     this.drawAccess = currentSettings().othersDraw ?? "ask";
     this.drawEvents = [
+      onSnapshotAsked(() => this.screen),
       listen<{ access: DrawAccess }>("trix://draw-access", (e) => {
         this.drawAccess = e.payload.access;
         if (this.drawAccess === "off") this.drawAllowed = false;

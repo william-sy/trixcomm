@@ -14,14 +14,18 @@ const SEND_EVERY_MS = 50;
 
 type Send = (payload: RemoteStroke | { kind: "clear" }) => void;
 
-/** The toolbar over the shared screen: ask, then the tools and colours while allowed. */
-export function ScreenDrawBar({ sharer, draw, onDraw, onAsk, onClear }: {
+/** The toolbar over the shared screen: a screenshot, and asking to draw, then the tools and colours while allowed. */
+export function ScreenDrawBar({ sharer, draw, onDraw, onAsk, onClear, onSnapshot }: {
   sharer: Pick<TalkPeerView, "name" | "canDraw">; draw: DrawState; onDraw: (d: DrawState) => void; onAsk: () => void; onClear: () => void;
+  /** Saves a screenshot of the shared screen (with its drawings). */
+  onSnapshot?: () => void;
 }) {
-  if (!sharer.canDraw) return null;
+  const shot = onSnapshot && <button className="btn small" title={t("snapshot.hint")} onClick={onSnapshot}>📸</button>;
+  if (!sharer.canDraw) return shot ? <div className="screen-draw-bar">{shot}</div> : null;
   if (sharer.canDraw !== "yes") {
     return (
       <div className="screen-draw-bar">
+        {shot}
         <button className="btn small" disabled={sharer.canDraw === "asked"} onClick={onAsk}>
           ✎ {sharer.canDraw === "asked" ? t("othersDraw.waiting", { name: sharer.name }) : t("othersDraw.askButton")}
         </button>
@@ -31,12 +35,14 @@ export function ScreenDrawBar({ sharer, draw, onDraw, onAsk, onClear }: {
   if (!draw.tool) {
     return (
       <div className="screen-draw-bar" title={t("othersDraw.allowedHint", { name: sharer.name })}>
+        {shot}
         <button className="btn small" onClick={() => onDraw({ ...draw, tool: "pen" })}>✎ {t("othersDraw.draw")}</button>
       </div>
     );
   }
   return (
     <div className="screen-draw-bar drawing">
+      {shot}
       {TOOLS.map((tool) => (
         <button key={tool.id} className={`draw-tool ${draw.tool === tool.id ? "on" : ""}`} title={t(tool.label)} onClick={() => onDraw({ ...draw, tool: tool.id })}>{tool.icon}</button>
       ))}
