@@ -156,7 +156,9 @@ html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg-main);
   color: var(--text);
-  font: var(--font-size, 14px)/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  /* Linux's usual fonts named before system-ui, and the emoji fonts last: with only system-ui,
+     WebKitGTK could keep drawing the text after an emoji in the emoji font (boxes). */
+  font: var(--font-size, 14px)/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }

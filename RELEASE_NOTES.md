@@ -1,5 +1,28 @@
 # Release notes
 
+## 1.9.7 (unreleased)
+
+### New
+- **Search, everything at once:** the search box at the top finds chats, people, messages and
+  files as you type, in groups; ↑ ↓ and Enter open one. Settings → General → Search picks what
+  it searches and in which accounts.
+- **Type `:smi` for emoji:** a list of emoji by name appears above the message box (your own and
+  the server's emoji first), as in Element; Tab or Enter picks one.
+- **Share links open in Trixcomm:** someone's share link (…/s/…) on your Nextcloud opens here: a
+  file in the viewer, a folder as a list. Songs play with their cover (from the file, or the
+  folder's cover image), title and artist, and their lyrics; timed lyrics follow the song.
+- **Drag a file from Files into a chat:** hold it over Chat in the left bar, the chats open,
+  drop it on one.
+- **Screenshot of a shared screen,** drawings included: 📸 on the sharing bar, or above someone
+  else's shared screen. Saved in Downloads.
+- **Matrix calls in a window of their own,** like Talk calls: docked in the app or popped out,
+  without hanging up. Drawing on someone's shared screen works in Matrix calls too (between
+  Trixcomm apps).
+
+### Changed
+- **Opening a chat puts the cursor in the message box,** so you can type straight away.
+- **A smiley at the end of a message** (XD, :) sent with Enter) becomes its emoji too.
+
 ## 1.9.6 (2026-12-07)
 
 ### New
