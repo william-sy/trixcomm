@@ -1,14 +1,27 @@
 // Matrix 1:1 calls (VoIP spec v1, like Element): signalling goes through room events
 // (m.call.invite / answer / candidates / select_answer / negotiate / hangup / reject),
-// sent and received via the host; media flows over WebRTC in this webview.
+// sent and received via the host; media flows over WebRTC.
+//
+// A call runs in a webview of its own (OwnCallWindow → MatrixCallWindow, docked in the app or
+// in a window of its own, moving between them without hanging up): useMatrixCallEngine there.
+// The app keeps the ringing (useMatrixCalls): an incoming call rings in the app, and picking it
+// up opens the call's webview with the invite. The app sees the call through the state the
+// webview sends ("trix://mxcall-state") and steers it with commands ("trix://mxcall-cmd").
+//
+// Between two Trixcomm apps a data channel ("trix") carries drawing on a shared screen.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { emit, listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { backend, isLive, onCallSignal, type CallSignal } from "./backend";
 import { currentSettings } from "./settings";
 import { openMic } from "./voice";
 import { currentEffect, processCamera, switchEffect, type CameraEffect } from "./cameraEffects";
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
 import { cameraConstraints, cameraLevel } from "./videoQuality";
-import { pickScreen, screenStopped } from "./screenShare";
+import { pickScreen, screenStopped, wholeScreen } from "./screenShare";
+import type { DrawAccess, RemoteStroke } from "./drawing";
+import { callsInOwnWindow } from "./talkCalls";
+import { useCardInsets } from "./callCard";
 
 export type CallPhase = "ringing" | "connecting" | "connected" | "ended";
 
@@ -35,10 +48,13 @@ export interface CallState {
   connectedAt?: number;
   endReason?: string;
   minimized: boolean;
+  /** Whether we may draw on their shared screen (they share with Trixcomm): "ask" first, "asked" and waiting, "yes". */
+  canDraw?: "ask" | "asked" | "yes";
 }
 
-/** Unique per app run, so our own events can be told apart from our other sessions'. */
-const PARTY = Math.random().toString(36).slice(2, 10);
+/** Unique per app run, so our own events can be told apart from our other sessions'. The call's
+ *  webview takes the app's (it's the same device). */
+let PARTY = Math.random().toString(36).slice(2, 10);
 const VERSION = "1";
 const LIFETIME = 60_000;
 const METADATA = "org.matrix.msc3077.sdp_stream_metadata";
@@ -65,6 +81,15 @@ class Call {
   inviteTimer = 0;
   screen?: MediaStream;
   remoteMeta: Record<string, { purpose?: string; audio_muted?: boolean; video_muted?: boolean }> = {};
+  /** Drawing on a shared screen, between Trixcomm apps: the channel, and the other side's name. */
+  dc?: RTCDataChannel;
+  peerName = "";
+  /** Sharing: who may draw (and whether they were allowed); viewing: what they told us. */
+  private drawAccess: DrawAccess = "off";
+  private drawAllowed = false;
+  private drawEvents: Promise<() => void>[] = [];
+  private theirAccess: { access: DrawAccess; allowed: boolean } | null = null;
+  private asked = false;
 
   constructor(state: CallState, private update: (s: CallState) => void) {
     this.state = state;
@@ -100,6 +125,9 @@ class Call {
       this.outbox.push(e.candidate ? e.candidate.toJSON() : { candidate: "", sdpMid: "0", sdpMLineIndex: 0 });
       this.scheduleFlush();
     };
+    // Calling: the drawing channel goes in the offer (Element ignores it); answering, it arrives.
+    if (this.state.direction === "out") this.attachChannel(pc.createDataChannel("trix"));
+    pc.ondatachannel = (e) => { if (e.channel.label === "trix") this.attachChannel(e.channel); };
     pc.ontrack = (e) => {
       const stream = e.streams[0];
       if (!stream) return;
@@ -113,7 +141,11 @@ class Call {
       if (screen) this.set({ remoteScreen: stream });
       else this.set({ remote: stream });
       stream.onremovetrack = () => {
-        if (stream.getTracks().length === 0 && this.state.remoteScreen?.id === stream.id) this.set({ remoteScreen: undefined });
+        if (stream.getTracks().length === 0 && this.state.remoteScreen?.id === stream.id) {
+          this.theirAccess = null;
+          this.asked = false;
+          this.set({ remoteScreen: undefined, canDraw: undefined });
+        }
       };
     };
     pc.onconnectionstatechange = () => {
@@ -132,6 +164,79 @@ class Call {
     };
     for (const track of this.state.local?.getTracks() ?? []) pc.addTrack(track, this.state.local!);
     return pc;
+  }
+
+  // ---- drawing on a shared screen ----
+
+  private attachChannel(dc: RTCDataChannel) {
+    this.dc = dc;
+    dc.onopen = () => { log("drawing channel open"); this.tellDrawAccess(); };
+    dc.onmessage = (m) => { try { this.onDraw(JSON.parse(String(m.data))); } catch { /* not ours */ } };
+  }
+
+  private dcSend(payload: unknown) {
+    if (this.dc?.readyState === "open") this.dc.send(JSON.stringify(payload));
+  }
+
+  private onDraw(p: Record<string, unknown>) {
+    if (p.kind === "access") {
+      this.theirAccess = { access: p.access === "ask" || p.access === "anyone" ? p.access : "off", allowed: !!p.allowed };
+      if (this.theirAccess.allowed || this.theirAccess.access !== "ask") this.asked = false;
+      return this.set({ canDraw: this.canDraw() });
+    }
+    if (!this.screen || !wholeScreen || this.drawAccess === "off") return;
+    if (p.kind === "ask") {
+      if (this.drawAccess === "anyone" || this.drawAllowed) return this.tellDrawAccess();
+      log("they ask to draw on the shared screen");
+      return void invoke("share_relay", { event: "trix://draw-ask", payload: { sid: "peer", name: this.peerName || this.state.peer } }).catch(() => {});
+    }
+    if (this.drawAccess !== "anyone" && !this.drawAllowed) return;
+    if (p.kind === "stroke" || p.kind === "clear") {
+      void invoke("share_relay", { event: "trix://remote-draw", payload: { ...p, from: "peer", name: this.peerName || this.state.peer } }).catch(() => {});
+    }
+  }
+
+  private canDraw(): CallState["canDraw"] {
+    const a = this.theirAccess;
+    if (!a || a.access === "off" || !this.state.remoteScreen) return undefined;
+    if (a.access === "anyone" || a.allowed) return "yes";
+    return this.asked ? "asked" : "ask";
+  }
+
+  private tellDrawAccess() {
+    this.dcSend({ kind: "access", access: this.screen && wholeScreen ? this.drawAccess : "off", allowed: this.drawAllowed });
+  }
+
+  /** Sharing started or stopped: follow the sharing bar's choices while it lasts. */
+  private watchDrawing(on: boolean) {
+    this.drawEvents.forEach((off) => void off.then((f) => f()));
+    this.drawEvents = [];
+    this.drawAllowed = false;
+    if (!on) return;
+    this.drawAccess = currentSettings().othersDraw ?? "ask";
+    this.drawEvents = [
+      listen<{ access: DrawAccess }>("trix://draw-access", (e) => {
+        this.drawAccess = e.payload.access;
+        if (this.drawAccess === "off") this.drawAllowed = false;
+        this.tellDrawAccess();
+      }),
+      listen<{ sid: string; allow: boolean }>("trix://draw-answer", (e) => {
+        if (e.payload.sid !== "peer") return;
+        this.drawAllowed = e.payload.allow;
+        this.tellDrawAccess();
+        if (!e.payload.allow) void invoke("share_relay", { event: "trix://remote-draw", payload: { kind: "clear", from: "peer" } }).catch(() => {});
+      }),
+    ];
+  }
+
+  askToDraw() {
+    this.asked = true;
+    this.dcSend({ kind: "ask" });
+    this.set({ canDraw: this.canDraw() });
+  }
+
+  sendDraw(payload: RemoteStroke | { kind: "clear" }) {
+    this.dcSend(payload);
   }
 
   scheduleFlush() {
@@ -235,6 +340,7 @@ class Call {
     window.clearTimeout(this.flushTimer);
     this.state.local?.getTracks().forEach((t) => t.stop());
     this.screen?.getTracks().forEach((t) => t.stop());
+    this.watchDrawing(false);
     screenStopped();
     this.pc?.close();
     this.set({ phase: "ended", endReason: reason, remote: undefined, remoteScreen: undefined });
@@ -299,11 +405,15 @@ class Call {
       // Out of the way while sharing, or the shared screen shows the call showing the screen…
       this.restoreAfterShare = !this.state.minimized;
       this.set({ sharing: true, minimized: true });
+      this.watchDrawing(true);
+      this.tellDrawAccess();
     } else if (this.screen) {
+      this.watchDrawing(false);
       for (const sender of this.pc.getSenders()) if (sender.track && this.screen.getTracks().includes(sender.track)) this.pc.removeTrack(sender);
       this.screen.getTracks().forEach((t) => t.stop());
       this.screen = undefined;
       screenStopped();
+      this.tellDrawAccess();
       this.set({ sharing: false, ...(this.restoreAfterShare ? { minimized: false } : {}) });
       this.restoreAfterShare = false;
     }
@@ -364,16 +474,145 @@ export interface Calls {
   setMinimized: (minimized: boolean) => void;
   setHold: (on: boolean) => void;
   sendDtmf: (key: string) => void;
+  /** Drawing on their shared screen (the call's webview only). */
+  askToDraw: () => void;
+  sendDraw: (payload: RemoteStroke | { kind: "clear" }) => void;
   dismiss: () => void;
 }
 
 export const CallsContext = createContext<Calls | null>(null);
 export const useCalls = () => useContext(CallsContext);
 
-/** One call at a time; incoming invites while busy are left to ring elsewhere. */
-export function useMatrixCalls(onError: (message: string) => void, onRing: (conversation: string, peer: string, video: boolean) => void): Calls {
+/** What the call's webview gets to start with (CallWindowParams.matrix). */
+export interface MatrixCallParams {
+  /** The app's party id: the same device. */
+  party: string;
+  account: string;
+  peer: string;
+  /** Calling out with or without video… */
+  video: boolean;
+  /** …or picking up an invite that rang in the app. */
+  answer?: { id: string; opponent: string; offer: RTCSessionDescriptionInit; meta?: Call["remoteMeta"]; candidates: RTCIceCandidateInit[]; startedAt: number; offeredVideo: boolean; withVideo: boolean; lifetimeEnd: number };
+}
+
+/** The state the app gets from the call's webview: everything but the media. */
+const forApp = (s: CallState): CallState => ({ ...s, remote: undefined, remoteScreen: undefined, local: undefined });
+
+type Command = { cmd: "hangup" | "setMuted" | "setCamera" | "setSharing" | "setBackground" | "setNoise" | "setMinimized" | "setHold" | "sendDtmf"; arg?: unknown };
+
+/**
+ * The call itself, in its webview: calls out, or picks up the invite the app handed over; reports
+ * its state to the app and takes the app's commands (the desk phone, the minimised card's buttons).
+ */
+export function useMatrixCallEngine(conversation: string, name: string, p: MatrixCallParams, onError: (message: string) => void): Calls {
   const [call, setCall] = useState<CallState | null>(null);
   const current = useRef<Call | null>(null);
+  const handlers = useRef(onError);
+  handlers.current = onError;
+  const guard = (f: () => Promise<void> | void) => {
+    Promise.resolve().then(f).catch((e) => {
+      handlers.current(String(e));
+      current.current?.end("error");
+    });
+  };
+  // The app follows the call.
+  useEffect(() => { if (call) void emit("trix://mxcall-state", forApp(call)); }, [call]);
+  useEffect(() => {
+    PARTY = p.party;
+    const offs = [
+      onCallSignal((sig) => {
+        const c = current.current;
+        let content: Json;
+        try { content = JSON.parse(sig.content); } catch { return; }
+        if (!c || content.party_id === PARTY || content.call_id !== c.state.id || c.state.phase === "ended" || sig.eventType === "m.call.invite") return;
+        void c.onSignal(sig.eventType, content, sig.fromMe).catch((e) => handlers.current(String(e)));
+      }),
+      listen<Command>("trix://mxcall-cmd", (e) => run(e.payload)),
+    ];
+    // Started a moment after mounting (in development React mounts twice; that unmount would end it).
+    const timer = window.setTimeout(() => guard(async () => {
+      if (current.current) return;
+      const a = p.answer;
+      const make = (state: CallState) => {
+        const c = new Call(state, (st) => setCall({ ...st }));
+        c.peerName = name;
+        current.current = c;
+        setCall(state);
+        return c;
+      };
+      if (a) {
+        const c = make({ id: a.id, conversation, account: p.account, peer: p.peer, direction: "in", video: a.offeredVideo, phase: "connecting", muted: false, cameraOn: false, sharing: false, onHold: false, remoteMuted: false, minimized: false, startedAt: a.startedAt });
+        c.opponent = a.opponent;
+        c.offer = a.offer;
+        if (a.meta) c.remoteMeta = a.meta;
+        c.pending = [...a.candidates];
+        await c.accept(a.withVideo);
+      } else {
+        const local = await openMedia(p.video);
+        const c = make({
+          id: `c${Date.now()}${Math.random().toString(36).slice(2, 8)}`, conversation, account: p.account, peer: p.peer, direction: "out", video: p.video,
+          phase: "ringing", muted: false, cameraOn: local.getVideoTracks().length > 0, sharing: false, onHold: false, local, remoteMuted: false, minimized: false, startedAt: Date.now(),
+        });
+        await c.start();
+      }
+    }), 0);
+    return () => {
+      window.clearTimeout(timer);
+      offs.forEach((off) => void off.then((f) => f()));
+      // The webview going (its window closed) ends the call properly.
+      const c = current.current;
+      if (c && c.state.phase !== "ended") void c.hangup();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = ({ cmd, arg }: Command) => {
+    const c = current.current;
+    if (!c) return;
+    if (cmd === "hangup") guard(() => c.hangup());
+    else if (cmd === "setMuted") c.setMuted(!!arg);
+    else if (cmd === "setCamera") guard(() => c.setCamera(!!arg));
+    else if (cmd === "setSharing") guard(() => c.setSharing(!!arg));
+    else if (cmd === "setBackground") void c.setBackground(arg as CameraEffect).catch((e) => handlers.current(String(e)));
+    else if (cmd === "setNoise") void c.setNoise(arg as NoiseSuppression).catch((e) => handlers.current(String(e)));
+    else if (cmd === "setMinimized") c.set({ minimized: !!arg });
+    else if (cmd === "setHold") c.setHold(!!arg);
+    else if (cmd === "sendDtmf") c.sendDtmf(String(arg));
+  };
+  return {
+    call,
+    history: [],
+    clearHistory: () => {},
+    start: () => {},
+    accept: () => {},
+    hangup: () => run({ cmd: "hangup" }),
+    setMuted: (muted) => run({ cmd: "setMuted", arg: muted }),
+    setCamera: (on) => run({ cmd: "setCamera", arg: on }),
+    setSharing: (on) => run({ cmd: "setSharing", arg: on }),
+    setBackground: (effect) => run({ cmd: "setBackground", arg: effect }),
+    setNoise: (level) => run({ cmd: "setNoise", arg: level }),
+    setMinimized: (minimized) => run({ cmd: "setMinimized", arg: minimized }),
+    setHold: (on) => run({ cmd: "setHold", arg: on }),
+    sendDtmf: (key) => run({ cmd: "sendDtmf", arg: key }),
+    askToDraw: () => current.current?.askToDraw(),
+    sendDraw: (payload) => current.current?.sendDraw(payload),
+    dismiss: () => {},
+  };
+}
+
+/** What the app needs to open a call's webview: the chat's name and picture, and you. */
+export type DescribeCall = (conversation: string) => { name: string; avatar?: string; me?: { name: string; avatar?: string } };
+
+/**
+ * Matrix calls as the app sees them: incoming calls ring here; a call (picked up, or started)
+ * runs in its own webview, followed through the state it reports. One call at a time; invites
+ * while busy are left to ring elsewhere.
+ */
+export function useMatrixCalls(onError: (message: string) => void, onRing: (conversation: string, peer: string, video: boolean) => void, describe: DescribeCall): Calls {
+  const [call, setCallState] = useState<CallState | null>(null);
+  const callRef = useRef<CallState | null>(null);
+  const setCall = (next: CallState | null) => { callRef.current = next; setCallState(next); };
+  /** The invite ringing here (before it's picked up), with the candidates that came meanwhile. */
+  const ringing = useRef<{ content: Json; candidates: RTCIceCandidateInit[]; timer: number } | null>(null);
   const [history, setHistoryState] = useState<CallRecord[]>(loadHistory);
   const setHistory = (next: CallRecord[]) => {
     setHistoryState(next);
@@ -390,97 +629,107 @@ export function useMatrixCalls(onError: (message: string) => void, onRing: (conv
     };
     setHistory([entry, ...loadHistory().filter((r) => r.id !== entry.id)].slice(0, 200));
   }, [call?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
-  const handlers = useRef({ onError, onRing });
-  handlers.current = { onError, onRing };
+  const handlers = useRef({ onError, onRing, describe });
+  handlers.current = { onError, onRing, describe };
+
+  const busy = () => !!callRef.current && callRef.current.phase !== "ended";
+  // Minimised in the app, the call's card stays clear of the message box and headers.
+  useCardInsets(isLive && !!call && call.phase !== "ended" && !ringing.current, (insets) => void backend.callCardInsets(insets).catch(() => {}));
+  const endHere = (reason?: string) => {
+    if (ringing.current) window.clearTimeout(ringing.current.timer);
+    ringing.current = null;
+    const c = callRef.current;
+    if (c && c.phase !== "ended") setCall({ ...c, phase: "ended", endReason: reason });
+  };
 
   useEffect(() => {
     if (!isLive) return;
-    const off = onCallSignal((sig) => void onSignal(sig));
-    return () => { off.then((f) => f()); };
-  }, []);
-
-  const make = (initial: CallState) => {
-    const state = { ...initial, startedAt: Date.now() };
-    const c = new Call(state, (s) => setCall({ ...s }));
-    current.current = c;
-    setCall(state);
-    return c;
-  };
+    const offs = [
+      onCallSignal((sig) => void onSignal(sig)),
+      // The call's webview reports its state (from the moment the call exists there).
+      listen<CallState>("trix://mxcall-state", (e) => { if (!ringing.current) setCall(e.payload); }),
+      // The call's webview went (closed, or it broke) while the call was on: over here too.
+      listen<string | null>("trix://call-window", (e) => { if (e.payload === null && !ringing.current) endHere(); }),
+    ];
+    return () => offs.forEach((off) => void off.then((f) => f()));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onSignal = async (sig: CallSignal) => {
     let content: Json;
     try { content = JSON.parse(sig.content); } catch { return; }
     if (content.party_id === PARTY) return; // our own echo
-    const c = current.current;
     if (sig.eventType === "m.call.invite") {
       const lifetime = Number(content.lifetime ?? LIFETIME);
-      if (sig.fromMe || sig.ageMs > lifetime) return;
-      // Both calling each other at once ("glare"): the lower call id wins on both sides,
-      // so one call survives. If theirs wins, drop ours and pick theirs up straight away.
-      const glare = c && c.state.phase === "ringing" && c.state.direction === "out" && c.state.conversation === sig.conversation;
-      if (glare && String(content.call_id) > c.state.id) return; // ours wins; they'll answer it
-      const autoAnswer = glare ? c.state.video : null;
-      if (glare) {
-        await c.send("hangup", { reason: "replaced" }).catch(() => {});
-        recorded.current.add(c.state.id); // not a call of its own in the history
-        c.end("replaced");
-      } else if (c && c.state.phase !== "ended") {
-        return; // busy: let it ring on other devices
-      }
+      if (sig.fromMe || sig.ageMs > lifetime || busy()) return; // busy: let it ring on other devices
       const offer = content.offer as RTCSessionDescriptionInit;
-      const call = make({
+      const state: CallState = {
         id: content.call_id as string, conversation: sig.conversation, account: sig.conversation.split("|")[0]!, peer: sig.sender,
-        direction: "in", video: /m=video/.test(offer?.sdp ?? ""), phase: "ringing", muted: false, cameraOn: false, sharing: false, onHold: false, remoteMuted: false, minimized: false,
-      });
-      call.opponent = content.party_id as string;
-      call.offer = offer;
-      if (content[METADATA]) call.remoteMeta = content[METADATA] as Call["remoteMeta"];
-      call.inviteTimer = window.setTimeout(() => call.state.phase === "ringing" && call.end("missed"), lifetime - sig.ageMs);
-      if (autoAnswer !== null) return guard(() => call.accept(autoAnswer));
-      handlers.current.onRing(sig.conversation, sig.sender, call.state.video);
+        direction: "in", video: /m=video/.test(offer?.sdp ?? ""), phase: "ringing", muted: false, cameraOn: false, sharing: false, onHold: false, remoteMuted: false, minimized: false, startedAt: Date.now(),
+      };
+      ringing.current = { content, candidates: [], timer: window.setTimeout(() => endHere("missed"), lifetime - sig.ageMs) };
+      setCall(state);
+      handlers.current.onRing(sig.conversation, sig.sender, state.video);
       return;
     }
-    if (c && content.call_id === c.state.id && c.state.phase !== "ended") {
-      try {
-        await c.onSignal(sig.eventType, content, sig.fromMe);
-      } catch (e) {
-        handlers.current.onError(String(e));
-      }
-    }
+    // Only the invite ringing here; the call's webview handles the rest of a call it runs.
+    const r = ringing.current;
+    if (!r || content.call_id !== r.content.call_id) return;
+    if (sig.eventType === "m.call.candidates" && !sig.fromMe) r.candidates.push(...((content.candidates as RTCIceCandidateInit[]) ?? []));
+    else if (sig.eventType === "m.call.answer" && sig.fromMe) endHere("answered_elsewhere");
+    else if (sig.eventType === "m.call.hangup" || sig.eventType === "m.call.reject") endHere(sig.fromMe ? "answered_elsewhere" : (content.reason as string) ?? (sig.eventType === "m.call.reject" ? "rejected" : "hangup"));
   };
 
-  const guard = (f: () => Promise<void> | void) => {
-    Promise.resolve().then(f).catch((e) => {
-      handlers.current.onError(String(e));
-      current.current?.end("error");
-    });
+  /** Opens the call's webview: docked in the app, or in a window of its own as last time. */
+  const open = (conversation: string, params: MatrixCallParams, video: boolean) => {
+    const d = handlers.current.describe(conversation);
+    const window = { kind: "matrix", conversation, account: params.account, name: d.name, avatar: d.avatar, me: d.me, video, docked: !callsInOwnWindow(), matrix: params };
+    void backend.openCallWindow(JSON.stringify(window), d.name, window.docked).catch((e) => { handlers.current.onError(String(e)); endHere("error"); });
   };
+  const command = (cmd: Command["cmd"], arg?: unknown) => void emit("trix://mxcall-cmd", { cmd, arg });
 
   return {
     call,
     history,
     clearHistory: () => setHistory([]),
-    start: (conversation, account, peer, video) =>
-      guard(async () => {
-        if (current.current && current.current.state.phase !== "ended") return;
-        const local = await openMedia(video);
-        const c = make({
-          id: `c${Date.now()}${Math.random().toString(36).slice(2, 8)}`, conversation, account, peer, direction: "out", video,
-          phase: "ringing", muted: false, cameraOn: local.getVideoTracks().length > 0, sharing: false, onHold: false, local, remoteMuted: false, minimized: false,
-        });
-        await c.start();
-      }),
-    accept: (video) => guard(() => current.current?.accept(video)),
-    hangup: () => guard(() => current.current?.hangup()),
-    setMuted: (muted) => current.current?.setMuted(muted),
-    setCamera: (on) => guard(() => current.current?.setCamera(on)),
-    setSharing: (on) => guard(() => current.current?.setSharing(on)),
-    // A failed background change shouldn't end the call.
-    setBackground: (effect) => void current.current?.setBackground(effect).catch((e) => handlers.current.onError(String(e))),
-    setNoise: (level) => void current.current?.setNoise(level).catch((e) => handlers.current.onError(String(e))),
-    setMinimized: (minimized) => current.current?.set({ minimized }),
-    setHold: (on) => current.current?.setHold(on),
-    sendDtmf: (key) => current.current?.sendDtmf(key),
-    dismiss: () => { current.current = null; setCall(null); },
+    start: (conversation, account, peer, video) => {
+      if (busy()) return void backend.focusCallWindow();
+      // Until the webview reports the call.
+      setCall({ id: `pending-${Date.now()}`, conversation, account, peer, direction: "out", video, phase: "ringing", muted: false, cameraOn: video, sharing: false, onHold: false, remoteMuted: false, minimized: false, startedAt: Date.now() });
+      open(conversation, { party: PARTY, account, peer, video }, video);
+    },
+    accept: (video) => {
+      const r = ringing.current;
+      const c = callRef.current;
+      if (!r || !c) return;
+      window.clearTimeout(r.timer);
+      ringing.current = null;
+      const lifetime = Number(r.content.lifetime ?? LIFETIME);
+      setCall({ ...c, phase: "connecting" });
+      open(c.conversation, {
+        party: PARTY, account: c.account, peer: c.peer, video,
+        answer: { id: c.id, opponent: r.content.party_id as string, offer: r.content.offer as RTCSessionDescriptionInit, meta: r.content[METADATA] as Call["remoteMeta"] | undefined, candidates: r.candidates, startedAt: c.startedAt ?? Date.now(), offeredVideo: c.video, withVideo: video, lifetimeEnd: Date.now() + lifetime },
+      }, video);
+    },
+    hangup: () => {
+      const r = ringing.current;
+      const c = callRef.current;
+      // Declining a call that rings here.
+      if (r && c) {
+        void backend.sendCallEvent(c.conversation, "m.call.reject", JSON.stringify({ call_id: c.id, party_id: PARTY, version: VERSION })).catch(() => {});
+        return endHere();
+      }
+      command("hangup");
+    },
+    setMuted: (muted) => command("setMuted", muted),
+    setCamera: (on) => command("setCamera", on),
+    setSharing: (on) => command("setSharing", on),
+    setBackground: (effect) => command("setBackground", effect),
+    setNoise: (level) => command("setNoise", level),
+    setMinimized: (minimized) => command("setMinimized", minimized),
+    setHold: (on) => command("setHold", on),
+    sendDtmf: (key) => command("sendDtmf", key),
+    askToDraw: () => {},
+    sendDraw: () => {},
+    dismiss: () => setCall(null),
   };
 }

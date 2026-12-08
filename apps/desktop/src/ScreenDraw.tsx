@@ -16,7 +16,7 @@ type Send = (payload: RemoteStroke | { kind: "clear" }) => void;
 
 /** The toolbar over the shared screen: ask, then the tools and colours while allowed. */
 export function ScreenDrawBar({ sharer, draw, onDraw, onAsk, onClear }: {
-  sharer: TalkPeerView; draw: DrawState; onDraw: (d: DrawState) => void; onAsk: () => void; onClear: () => void;
+  sharer: Pick<TalkPeerView, "name" | "canDraw">; draw: DrawState; onDraw: (d: DrawState) => void; onAsk: () => void; onClear: () => void;
 }) {
   if (!sharer.canDraw) return null;
   if (sharer.canDraw !== "yes") {

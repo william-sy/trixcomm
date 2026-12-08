@@ -137,6 +137,11 @@ export function App() {
     const name = convsRef.current.find((c) => c.id === conversation)?.name ?? peer;
     backend.notifyCall(name, video ? t("mxcall.incomingVideo") : t("mxcall.incomingVoice")).catch(() => {});
     if (!dndActive()) backend.requestAttention().catch(() => {});
+  }, (id) => {
+    // The call's webview: the chat's name and picture, and you.
+    const conv = convsRef.current.find((c) => c.id === id);
+    const me = state.orgs.find((o) => o.id === (conv?.orgId ?? id.split("|")[0]));
+    return { name: conv?.name ?? "", avatar: conv?.avatar, me: me && { name: me.displayName, avatar: me.avatar } };
   });
   // Updating restarts the app, which would end a call.
   useAutoUpdateCheck();

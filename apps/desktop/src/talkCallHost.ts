@@ -52,6 +52,9 @@ export const TalkCallsContext = createContext<TalkCallHost | null>(null);
 
 /** What a call's webview gets to start with. */
 export interface CallWindowParams {
+  /** A Talk call (the default) or a Matrix 1:1 call (with what it starts from). */
+  kind?: "talk" | "matrix";
+  matrix?: import("./calls").MatrixCallParams;
   conversation: string;
   account: string;
   name: string;

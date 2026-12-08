@@ -12,8 +12,9 @@ import { useTalkCallEngine, type CallWindowParams } from "./talkCallHost";
 import { TalkCallScreen } from "./TalkCallScreen";
 import type { Conversation } from "./types";
 import { usePhoneForTalkCall } from "./phone";
+import { MatrixCallWindow } from "./MatrixCallWindow";
 
-// A Talk call in a webview of its own (started by useTalkCallHost): the main entry point renders
+// A call in a webview of its own: Talk (started by useTalkCallHost) or Matrix (MatrixCallWindow): the main entry point renders
 // this instead of the app when the webview was opened as #talk-call=<params>. The host docks it
 // in the app window or moves it into a window of its own; the call stays connected either way.
 
@@ -32,6 +33,11 @@ function params(): CallWindowParams | null {
 
 export function CallWindow() {
   const [p] = useState(params);
+  if (p?.kind === "matrix" && p.matrix) return <MatrixCallWindow p={p} />;
+  return <TalkCallWindow p={p} />;
+}
+
+function TalkCallWindow({ p }: { p: CallWindowParams | null }) {
   const [docked, setDocked] = useState(() => p?.docked !== false);
   const [notice, setNotice] = useState<string | null>(null);
   const calls = useTalkCallEngine((e) => setNotice(friendlyError(e)));

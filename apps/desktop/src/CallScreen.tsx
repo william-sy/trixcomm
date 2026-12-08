@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { dndActive } from "./dnd";
 import { playRingtone } from "./ringtone";
 import { Avatar } from "./Avatar";
-import { CallIcon, CameraIcon, CameraOffIcon, ExpandIcon, MicIcon, MicOffIcon, PopInIcon, ShareScreenIcon } from "./Icons";
-import { useInPageCard } from "./callCard";
+import { CallIcon, CameraIcon, CameraOffIcon, ExpandIcon, MicIcon, MicOffIcon, NewWindowIcon, PopInIcon, ShareScreenIcon } from "./Icons";
+import { useDockedCardDrag, useInPageCard } from "./callCard";
+import { ScreenDrawBar, ScreenDrawLayer } from "./ScreenDraw";
+import { COLORS, type DrawState } from "./drawing";
 import { useCallWindow } from "./callWindow";
 import type { Calls, CallState } from "./calls";
 import { t } from "./i18n";
@@ -71,15 +73,23 @@ const endText = (reason?: string) =>
 interface Props {
   calls: Calls;
   conversation?: Conversation;
+  /** In the call's own webview (MatrixCallWindow): docked in the app or in a window of its own.
+   *  Without it (the app itself) only an incoming call's ringing shows here. */
+  inWindow?: { docked: boolean; onPopOut?: () => void; onPopIn?: () => void };
 }
 
 /** Ringing toast, full call screen, or a small floating panel while you keep chatting. */
-export function CallScreen({ calls, conversation }: Props) {
+export function CallScreen({ calls, conversation, inWindow }: Props) {
   const call = calls.call;
   const [now, setNow] = useState(Date.now());
   const win = useCallWindow();
-  const card = useInPageCard(!!call?.minimized);
-  useRingtone(!!call && call.phase === "ringing", call?.direction === "in");
+  const card = useInPageCard(!inWindow && !!call?.minimized);
+  const cardDrag = useDockedCardDrag();
+  // Drawing on their shared screen (ScreenDraw): the tool, and "clear mine" for the preview.
+  const [screenDraw, setScreenDraw] = useState<DrawState>({ tool: null, color: COLORS[0]! });
+  const [clearKey, setClearKey] = useState(0);
+  // The app rings for an incoming call; the call's webview plays the ringback while calling out.
+  useRingtone(!!call && call.phase === "ringing" && (inWindow ? call.direction === "out" : call.direction === "in"), call?.direction === "in");
   useEffect(() => {
     if (call?.phase !== "connected") return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -93,7 +103,10 @@ export function CallScreen({ calls, conversation }: Props) {
   }, [call?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!call) return null;
-  const name = conversation?.name ?? call.peer;
+  // The app shows only the ringing; the call itself is in its own webview.
+  if (!inWindow && !(call.direction === "in" && call.phase === "ringing")) return null;
+  if (screenDraw.tool && call.canDraw !== "yes") setScreenDraw({ ...screenDraw, tool: null });
+  const name = conversation?.name || call.peer;
   const avatar = <Avatar account={call.account} media={conversation?.avatar} name={name} className="big" />;
   const status = statusText(call, now);
 
@@ -125,9 +138,10 @@ export function CallScreen({ calls, conversation }: Props) {
     </div>
   );
 
-  if (call.minimized) {
+  if (call.minimized && (!inWindow || inWindow.docked)) {
+    const mini = inWindow ? { ...cardDrag } : { ref: card.ref, style: card.style, ...card.handlers };
     return (
-      <div ref={card.ref} className="call-mini" style={card.style} {...card.handlers}>
+      <div className="call-mini" {...mini}>
         <Media stream={call.remote} audioOnly={!camera} className="call-mini-video" />
         {!camera && avatar}
         <div className="call-mini-text"><b>{name}</b><span>{status}</span></div>
@@ -139,21 +153,33 @@ export function CallScreen({ calls, conversation }: Props) {
 
   // Teams-like: a shared screen fills the stage, the camera becomes a tile next to it.
   const stage = call.remoteScreen ?? (camera ? call.remote : undefined);
+  const own = !!inWindow;
   return (
-    <div ref={win.ref} className={`call-screen ${win.className}`} style={win.style}>
-      <header className="call-head" onPointerDown={win.onHeadPointerDown}>
+    <div ref={own ? undefined : win.ref} className={`call-screen ${own ? "own-window" : win.className}`} style={own ? undefined : win.style}>
+      <header className="call-head" onPointerDown={own ? undefined : win.onHeadPointerDown}>
         <b>{name}</b>
         <span className="muted">{status}</span>
         {call.sharing && <button className="sharing-pill" onClick={() => void calls.setSharing(false)}><ShareScreenIcon /> {t("share.youreSharing")} · <b>{t("mxcall.stopShare")}</b></button>}
         <span className="spacer" />
         <SpeakerButton onNoise={calls.setNoise} />
         {stage && pipSupported() && <button className="icon-btn" title={t("mxcall.pip")} onClick={pictureInPicture}>⧉</button>}
-        <button className="icon-btn" title={win.floating ? t("call.fullSize") : t("call.smallWindow")} onClick={win.toggle}>{win.floating ? <ExpandIcon /> : <PopInIcon />}</button>
-        <button className="icon-btn" title={t("mxcall.minimize")} onClick={() => calls.setMinimized(true)}>⤡</button>
+        {!own && <button className="icon-btn" title={win.floating ? t("call.fullSize") : t("call.smallWindow")} onClick={win.toggle}>{win.floating ? <ExpandIcon /> : <PopInIcon />}</button>}
+        {inWindow?.onPopOut && <button className="icon-btn" title={t("call.ownWindow")} onClick={inWindow.onPopOut}><NewWindowIcon /></button>}
+        {inWindow?.onPopIn && <button className="btn small" title={t("call.backToAppHint")} onClick={inWindow.onPopIn}>{t("call.backToApp")}</button>}
+        {(!own || inWindow?.docked) && <button className="icon-btn" title={t("mxcall.minimize")} onClick={() => calls.setMinimized(true)}>⤡</button>}
       </header>
       <div className="call-stage">
         {/* A shared screen can be zoomed into; the video keeps its class for picture-in-picture. */}
-        {stage && stage === call.remoteScreen ? <ZoomView className="call-zoom" resetKey={stage.id}><Media stream={stage} className="call-main" /></ZoomView>
+        {stage && stage === call.remoteScreen ? (
+          <div className="talk-screen-wrap">
+            <ZoomView className="call-zoom" resetKey={stage.id}>
+              <Media stream={stage} className="call-main" />
+              {call.canDraw === "yes" && <ScreenDrawLayer draw={screenDraw} clearKey={clearKey} send={calls.sendDraw} />}
+            </ZoomView>
+            <ScreenDrawBar sharer={{ name, canDraw: call.canDraw }} draw={screenDraw} onDraw={setScreenDraw} onAsk={calls.askToDraw}
+              onClear={() => { calls.sendDraw({ kind: "clear" }); setClearKey((k) => k + 1); }} />
+          </div>
+        )
           : stage ? <Media stream={stage} className="call-main" /> : <div className="call-avatar">{avatar}{call.remoteMuted && <span className="call-muted-tag"><MicOffIcon size={16} /></span>}</div>}
         {/* Audio of the other side always plays, also when the stage shows their screen. */}
         {call.remote && stage !== call.remote && <Media stream={call.remote} audioOnly={!call.remoteScreen || !camera} className="call-tile remote" />}
