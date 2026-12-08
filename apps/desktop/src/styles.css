@@ -1945,3 +1945,8 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .search-accounts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .search-account { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .search-account input { width: auto; margin: 0; }
+
+/* A file from Files dragged over a chat (cloudDrag.ts). */
+.chat-area { position: relative; }
+.chat-area.cloud-drop::after { content: ""; position: absolute; inset: 6px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); pointer-events: none; z-index: 30; }
+.cloud-drop-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 31; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; pointer-events: none; }

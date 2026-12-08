@@ -1,3 +1,4 @@
+import { endCloudDrag, startCloudDrag } from "./cloudDrag";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { backend, isLive, mediaUrl } from "./backend";
@@ -305,7 +306,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
   const thumb = (f: CloudFile, px: number) => (previewable(f)
     ? <img src={mediaUrl(account, media(f), px)} alt="" loading="lazy" onError={(e) => e.currentTarget.replaceWith(icon(f))} />
     : icon(f));
-  const actions: FileActions = { open, menu: (file, x, y) => setMenu({ file, x, y }), thumb, modified, viewable: inGallery };
+  const actions: FileActions = { open, menu: (file, x, y) => setMenu({ file, x, y }), thumb, modified, viewable: inGallery, drag: trash ? undefined : (e, file) => startCloudDrag(e, account, file) };
 
   return (
     <div className="files-pane">
@@ -378,6 +379,7 @@ export function FilesPane({ orgs, convs, reveal }: { orgs: Org[]; convs: Convers
           )}
           {files?.map((f) => (
             <div key={f.path} role="listitem" data-path={f.path} className={`files-row ${highlight === f.path ? "highlight" : ""}`} onDoubleClick={() => open(f)}
+              draggable={!trash} onDragStart={(e) => startCloudDrag(e, account, f)} onDragEnd={endCloudDrag}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ file: f, x: e.clientX, y: e.clientY }); }}>
               <span className="files-icon">{thumb(f, 64)}</span>
               <span className="files-name">

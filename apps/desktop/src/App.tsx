@@ -28,6 +28,7 @@ import { OrgsContext, initialState, isUnread, reducer, timeline, unreadByOrg, ty
 import { loadDrafts } from "./drafts";
 import { rememberChats } from "./chatLinks";
 import { NewChatDialog } from "./NewChatDialog";
+import { springLoad } from "./cloudDrag";
 import { BrowseDialog } from "./BrowseDialog";
 import { ProfileCard, ProfileContext, type OpenProfile } from "./Profile";
 import { ActivityPane, serverEntry } from "./ActivityPane";
@@ -807,8 +808,8 @@ export function App() {
         <nav className="rail">
           <OrgSwitcher current={state.orgFilter} unread={unread} onSelect={selectOrg} onAddAccount={addAccount} />
           <RailItem icon={<BellIcon />} label={t("rail.activity")} active={view === "activity"} badge={activity.filter((a) => a.at > seenAt && inOrg(a.conversation) && activityShown(a)).length + shownServer.filter((n) => n.at > seenAt).length} onClick={() => openView("activity")} />
-          <RailItem icon={<ChatIcon />} label={t("rail.chat")} active={view === "chat"} badge={chatBadge} onClick={() => openView("chat")} />
-          {can("teams") && <RailItem icon={<TeamsIcon />} label={t("rail.teams")} active={view === "teams"} badge={teamsBadge} onClick={() => openView("teams")} />}
+          <RailItem icon={<ChatIcon />} label={t("rail.chat")} active={view === "chat"} badge={chatBadge} onClick={() => openView("chat")} dropOpens />
+          {can("teams") && <RailItem icon={<TeamsIcon />} label={t("rail.teams")} active={view === "teams"} badge={teamsBadge} onClick={() => openView("teams")} dropOpens />}
           {/* A calls overview (history, ongoing calls) comes later; calls start from a chat. */}
           {(can("calls") || state.orgs.some((o) => o.protocol === "matrix")) && (
             <RailItem icon={<CallIcon />} label={t("rail.calls")} active={view === "calls"} onClick={() => openView("calls")}
@@ -979,9 +980,11 @@ function useStored<T>(key: string, initial: T | (() => T)) {
   return [value, set] as const;
 }
 
-function RailItem({ icon, label, active, badge, soon, onClick }: { icon: ReactNode; label: string; active?: boolean; badge?: number; soon?: boolean; onClick?: () => void }) {
+function RailItem({ icon, label, active, badge, soon, onClick, dropOpens }: { icon: ReactNode; label: string; active?: boolean; badge?: number; soon?: boolean; onClick?: () => void; dropOpens?: boolean }) {
+  // A file dragged from Files and held here opens this view (to drop it on a chat).
+  const spring = dropOpens && onClick ? springLoad(onClick) : {};
   return (
-    <button className={`rail-item ${active ? "active" : ""}`} title={soon ? t("rail.soon", { label: label || t("rail.more") }) : label} disabled={soon} onClick={onClick}>
+    <button className={`rail-item ${active ? "active" : ""}`} title={soon ? t("rail.soon", { label: label || t("rail.more") }) : label} disabled={soon} onClick={onClick} {...spring}>
       {icon}
       {!!badge && <span className="badge">{badge}</span>}
       {label && <span className="rail-label">{label}</span>}

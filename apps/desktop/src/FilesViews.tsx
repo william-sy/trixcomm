@@ -1,3 +1,4 @@
+import { endCloudDrag } from "./cloudDrag";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend } from "./backend";
 import { formatSize } from "./sizes";
@@ -33,6 +34,8 @@ export interface FileActions {
   modified: (f: CloudFile) => string;
   /** Shown in the app's own viewer (else opening means the browser or another program). */
   viewable: (f: CloudFile) => boolean;
+  /** Dragged out (into a chat: cloudDrag.ts). */
+  drag?: (e: React.DragEvent, f: CloudFile) => void;
 }
 
 /** Small or large icons in a grid, as Explorer and Finder show them. */
@@ -43,6 +46,7 @@ export function IconGrid({ files, large, actions, highlight }: { files: CloudFil
         <button key={f.path} role="listitem" data-path={f.path} className={`files-tile ${highlight === f.path ? "highlight" : ""}`}
           title={`${f.name}\n${formatSize(f.size)}${actions.modified(f) ? ` · ${actions.modified(f)}` : ""}`}
           onClick={() => actions.open(f)}
+          draggable onDragStart={(e) => actions.drag?.(e, f)} onDragEnd={endCloudDrag}
           onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
           <span className="files-tile-pic">{actions.thumb(f, large ? 256 : 96)}</span>
           <span className="files-tile-name">{f.name}</span>
@@ -80,6 +84,7 @@ export function FileTree({ account, files, actions, highlight }: { account: stri
       rows.push(
         <div key={f.path} role="treeitem" aria-level={depth + 1} aria-expanded={f.dir ? isOpen : undefined} data-path={f.path}
           className={`files-row files-tree-row ${highlight === f.path ? "highlight" : ""}`} onDoubleClick={() => (f.dir ? toggle(f) : actions.open(f))}
+          draggable onDragStart={(e) => actions.drag?.(e, f)} onDragEnd={endCloudDrag}
           onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
           <span className="files-icon">{actions.thumb(f, 64)}</span>
           <span className="files-name" style={{ paddingLeft: depth * 18 }}>
@@ -216,7 +221,8 @@ export function FolderMap({ files, actions }: { files: CloudFile[]; actions: Fil
             <button key={f.path} className={`files-map-block kind-${kindOf(f)}`} style={style}
               title={`${label}\n${formatSize(f.size)} · ${Math.round((f.size / total) * 1000) / 10}%${f.dir ? `\n${t("files.map.openHint")}` : ""}`}
               onClick={(e) => (f.dir || actions.viewable(f) ? actions.open(f) : actions.menu(f, e.clientX, e.clientY))}
-              onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
+              draggable onDragStart={(e) => actions.drag?.(e, f)} onDragEnd={endCloudDrag}
+          onContextMenu={(e) => { e.preventDefault(); actions.menu(f, e.clientX, e.clientY); }}>
               {big && <><span>{label}</span><small>{formatSize(f.size)}</small></>}
             </button>
           ) : (

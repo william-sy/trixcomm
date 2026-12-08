@@ -2007,5 +2007,6 @@
   "settings.search.people": "Personen (de gids van elke server)",
   "settings.search.messages": "Berichten (hele geschiedenis, op deze computer)",
   "settings.search.files": "Bestanden (Nextcloud)",
-  "settings.search.accounts": "Zoeken in"
+  "settings.search.accounts": "Zoeken in",
+  "files.dropToSend": "Loslaten om naar {chat} te sturen"
 }

@@ -38,6 +38,7 @@ import { MESH_MAX_TEXT, MESHCORE_MAX_TEXT, utf8Length } from "./sizes";
 import { useEscape, usePaneWidth, useSelectingText, useStickToBottom } from "./hooks";
 import { draftKey, draftOf, keepDraft } from "./drafts";
 import { chatLinkText } from "./chatLinks";
+import { droppedCloudFile, endCloudDrag, isCloudDrag } from "./cloudDrag";
 import { PinnedBar, PinnedDialog, usePinned } from "./Pinned";
 import { TranslationLine, useTranslation } from "./Translate";
 import { ReconnectButton } from "./Offline";
@@ -416,10 +417,27 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
     pinned: pinnedIds.has(m.id),
   });
   const threadRoot = threadId ? byId.get(threadId) : undefined;
+  // A file from Files held over the chat.
+  const [cloudOver, setCloudOver] = useState(false);
 
   return (
-    <div className={`chat-area ${posts ? "posts" : ""}`}>
+    <div className={`chat-area ${posts ? "posts" : ""} ${cloudOver ? "cloud-drop" : ""}`}
+      // A file dragged from Files: shared into this chat (from Nextcloud, or as a link).
+      onDragOver={(e) => { if (isCloudDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (!cloudOver) setCloudOver(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setCloudOver(false); }}
+      onDrop={(e) => {
+        const dropped = isCloudDrag(e) ? droppedCloudFile(e) : null;
+        setCloudOver(false);
+        endCloudDrag();
+        if (!dropped) return;
+        e.preventDefault();
+        const { account, file } = dropped;
+        void backend.attachCloudFile(account, file.path, conv.id, null)
+          .then((link) => (link ? backend.send(conv.id, { text: `${file.dir ? "📁" : "📎"} ${file.name}\n${link}` }) : undefined))
+          .then(() => onNotice(t("files.sent", { name: file.name, chat: conv.name })), (err) => onNotice(String(err)));
+      }}>
       {effect && <ChatEffect name={effect} onDone={() => setEffect(null)} />}
+      {cloudOver && <div className="cloud-drop-hint">{t("files.dropToSend", { chat: conv.name })}</div>}
       <main className="chat-view">
         <header className="chat-head">
           <button className="head-avatar" onClick={(e) => conv.dmUser ? openProfile(conv.orgId, conv.dmUser, { x: e.clientX, y: e.clientY + 16 }) : setPanel(!panel)}>
