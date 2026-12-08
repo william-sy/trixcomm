@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.9.7 (unreleased)
+## 1.9.7 (2026-12-08)
 
 ### New
 - **Search, everything at once:** the search box at the top finds chats, people, messages and
@@ -22,6 +22,9 @@
 ### Changed
 - **Opening a chat puts the cursor in the message box,** so you can type straight away.
 - **A smiley at the end of a message** (XD, :) sent with Enter) becomes its emoji too.
+
+### Fixed
+- **macOS: arrow keys typed boxes** where the cursor couldn't move (Left in an empty message box).
 
 ## 1.9.6 (2026-12-07)
 
