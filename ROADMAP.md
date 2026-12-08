@@ -380,14 +380,22 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
 An AI review of Trixcomm; most of what it asked for exists already (one search across all chats,
 do not disturb everywhere, status everywhere, laser that fades, files sent to chats, bridges are
 the Matrix server's job). What's actually missing:
-- [ ] Drag a file from Files into a chat (now: Send to chat in the file's menu)
-- [ ] Files in the global search (⌘E searches messages and chats, not Files)
-- [ ] Bridged Matrix rooms looking native: bridge bots' management rooms out of the way (a
-      "Bridges" section), puppeted people shown with their own names and pictures
-- [ ] A screenshot of the shared screen with its drawings, saved or sent to the chat
-- [ ] Remote control during screen sharing (permission-gated), beyond drawing and the pointer
-- [ ] Messages queued while offline, sent when back (see 12)
-- [ ] A plugin API for other protocols (Stoat, Rocket.Chat, home automation feeds)
+- [ ] S–M (½–1 day). Drag a file from Files into a chat (now: Send to chat in the file's menu)
+- [ ] M (~1 day). Files in the global search (⌘E searches messages and chats, not Files)
+- [ ] M (~1 day). A screenshot of the shared screen with its drawings, saved or sent to the chat
+- [ ] M–L (1–3 days; needs a test bridge). Bridged Matrix rooms looking native: bridge bots'
+      management rooms out of the way (a "Bridges" section), puppeted people as themselves
+- [ ] M–L (2–3 days). Messages queued while offline, sent when back (see 12)
+- [ ] L–XL, probably skip. Remote control during screen sharing (OS input injection, macOS
+      Accessibility permission, a security risk to get right)
+- [ ] XL, probably skip. A plugin API for other protocols (Stoat, Rocket.Chat, home automation)
+- [ ] L (3–5 days; idea 2026-12-08). One person across accounts: the same someone on Talk,
+      Matrix, Mattermost and Zulip shown once (Contacts, New chat, their profile) with their
+      ways to reach them, and a preferred one (per person, or an order in Settings: e.g. Talk,
+      then Matrix). Matching: the same email address (Mattermost and Zulip give it unless hidden,
+      Nextcloud cards have it), a Matrix id or cloud id on a Nextcloud card (already linked
+      today); the same name only as a suggestion to confirm (namesakes). Merge and unmerge by
+      hand. The chat list stays per account (one chat per network)
 
 ## Known issues
 - [ ] S. Teams view (and Chat list) fill in for a few seconds after start without saying so. Show
