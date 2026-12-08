@@ -380,9 +380,14 @@ built yet is visibly disabled in the UI with a "coming soon" tooltip.
 An AI review of Trixcomm; most of what it asked for exists already (one search across all chats,
 do not disturb everywhere, status everywhere, laser that fades, files sent to chats, bridges are
 the Matrix server's job). What's actually missing:
-- [ ] S–M (½–1 day). Drag a file from Files into a chat (now: Send to chat in the file's menu)
-- [ ] M (~1 day). Files in the global search (⌘E searches messages and chats, not Files)
-- [ ] M (~1 day). A screenshot of the shared screen with its drawings, saved or sent to the chat
+- [x] Drag a file from Files into a chat (2026-12-08): hold it over Chat or Teams in the rail
+      (spring-loaded), drop it on a chat. HTML drag and drop may not work on Windows (Tauri's own
+      file drop takes drags there)
+- [x] Search box, Alfred-like (2026-12-08): chats, people (each server's directory), messages and
+      files as you type, grouped, arrow keys and Enter; Settings → General → Search picks the groups
+      and the accounts
+- [x] A screenshot of a shared screen with its drawings (2026-12-08): 📸 on the sharing bar or over
+      someone's share, a PNG in Downloads (sending it to the chat: later)
 - [ ] M–L (1–3 days; needs a test bridge). Bridged Matrix rooms looking native: bridge bots'
       management rooms out of the way (a "Bridges" section), puppeted people as themselves
 - [ ] M–L (2–3 days). Messages queued while offline, sent when back (see 12)
