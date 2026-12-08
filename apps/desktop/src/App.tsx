@@ -826,7 +826,7 @@ export function App() {
           {cloudOrgs.length > 0 ? <MoreApps orgs={cloudOrgs} /> : <RailItem icon={<MoreIcon />} label="" soon />}
         </nav>
         <div className="main">
-          <TitleBar orgFilter={state.orgFilter} query={query} onQuery={setQuery} onSettings={() => setShowSettings("general")} onPresence={setPresence} ownStatus={ownPresence} onStatus={setStatus} dnd={dnd} onDnd={setDnd} onOpenMessage={openMessage} onAddAccount={addAccount} onSignOut={signOut} onSecurity={setSecurityFor} />
+          <TitleBar orgFilter={state.orgFilter} query={query} onQuery={setQuery} onSettings={() => setShowSettings("general")} onPresence={setPresence} ownStatus={ownPresence} onStatus={setStatus} dnd={dnd} onDnd={setDnd} onOpenMessage={openMessage} convs={state.convs} onOpenChat={(id) => { setView("chat"); act({ type: "select", id }); }} onAddAccount={addAccount} onSignOut={signOut} onSecurity={setSecurityFor} />
           {attention && (
             <SecurityBanner org={attention} status={security[attention.id]!} onFix={() => setSecurityFor(attention.id)}
               onDismiss={() => setDismissed(new Set([...dismissed, attention.id]))} />

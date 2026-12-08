@@ -1995,5 +1995,17 @@
   "othersDraw.clearMine": "Clear mine",
   "othersDraw.allowedHint": "{name} lets you draw on their screen; everyone sees it.",
   "publicShare.title": "Shared with a link",
-  "publicShare.hint": "A public share on your Nextcloud. Open a file to view it here, or save it."
+  "publicShare.hint": "A public share on your Nextcloud. Open a file to view it here, or save it.",
+  "search.chats": "Chats",
+  "search.people": "People",
+  "search.files": "Files",
+  "search.allOff": "Search is switched off for everything (Settings → General → Search).",
+  "search.keys": "↑ ↓ to choose, Enter to open, Esc to close.",
+  "settings.search": "Search",
+  "settings.search.hint": "What the search box at the top finds as you type, and in which accounts.",
+  "settings.search.chats": "Chats and rooms (by name)",
+  "settings.search.people": "People (each server's directory)",
+  "settings.search.messages": "Messages (full history, on this computer)",
+  "settings.search.files": "Files (Nextcloud)",
+  "settings.search.accounts": "Search in"
 }

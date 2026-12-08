@@ -1935,3 +1935,13 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .public-share-name:hover { color: var(--accent); }
 /* A Matrix call's shared screen with the drawing layer (CallScreen). */
 .call-stage > .talk-screen-wrap { align-self: stretch; }
+
+/* The search box's results (QuickSearch) and its settings. */
+.search-hit.active { background: var(--bg-hover); }
+.hit-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hit-main { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.hit-main small { color: var(--text-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit-icon { width: 24px; text-align: center; font-size: 16px; }
+.search-accounts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.search-account { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.search-account input { width: auto; margin: 0; }

@@ -18,6 +18,9 @@ export type Motion = "system" | "reduced";
 
 export type NotifyLevel = "all" | "mentions" | "off";
 
+/** The search box's groups, and the accounts it leaves out. */
+export interface QuickSearchPrefs { chats: boolean; people: boolean; messages: boolean; files: boolean; skip: string[] }
+
 export interface NotifyPrefs {
   chats: NotifyLevel;
   channels: NotifyLevel;
@@ -139,6 +142,8 @@ export interface Settings {
   sharePointerSize: number;
   /** Who may draw on your shared screen (others with Trixcomm; drawing.ts). */
   othersDraw: DrawAccess;
+  /** What the search box searches (QuickSearch.tsx). */
+  quickSearch: QuickSearchPrefs;
   /** A soft "tu-du" when someone joins or leaves a call (ringtone.ts playCallCue). */
   callCues: boolean;
   ringtoneName: string | null;
@@ -218,6 +223,7 @@ const defaults: Settings = {
   sharePointer: "off",
   sharePointerSize: 2,
   othersDraw: "ask",
+  quickSearch: { chats: true, people: true, messages: true, files: true, skip: [] },
   callCues: true,
   reminderSound: "chime",
   ringtoneName: null,
@@ -237,7 +243,7 @@ export const currentSettings = () => current;
 export function loadSettings(): Settings {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { ...defaults, ...stored, notify: { ...defaults.notify, ...stored.notify }, sounds: { ...defaults.sounds, ...stored.sounds }, shortcuts: { ...stored.shortcuts }, orgColors: { ...stored.orgColors }, deviceLabels: { ...stored.deviceLabels }, colors: { ...stored.colors }, ntfy: { ...defaults.ntfy, ...stored.ntfy }, phone: { ...defaults.phone, ...stored.phone } };
+    return { ...defaults, ...stored, notify: { ...defaults.notify, ...stored.notify }, sounds: { ...defaults.sounds, ...stored.sounds }, shortcuts: { ...stored.shortcuts }, orgColors: { ...stored.orgColors }, deviceLabels: { ...stored.deviceLabels }, colors: { ...stored.colors }, ntfy: { ...defaults.ntfy, ...stored.ntfy }, phone: { ...defaults.phone, ...stored.phone }, quickSearch: { ...defaults.quickSearch, ...stored.quickSearch } };
   } catch {
     return defaults;
   }

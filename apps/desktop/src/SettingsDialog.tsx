@@ -207,8 +207,38 @@ function General({ settings, set }: Section) {
         <Toggle label={t("settings.presence.meetings")} checked={settings.meetingStatus} onChange={(meetingStatus) => set({ meetingStatus })} />
       </Group>
 
+      <SearchSettings settings={settings} set={set} />
+
       <p className="hint">{t("settings.hint")}</p>
     </>
+  );
+}
+
+/** What the search box searches: its groups, and the accounts it leaves out. */
+function SearchSettings({ settings, set }: Section) {
+  const orgs = useOrgs();
+  const q = settings.quickSearch;
+  const put = (patch: Partial<typeof q>) => set({ quickSearch: { ...q, ...patch } });
+  return (
+    <Group title={t("settings.search")}>
+      <Row hint={t("settings.search.hint")} />
+      <Toggle label={t("settings.search.chats")} checked={q.chats} onChange={(chats) => put({ chats })} />
+      <Toggle label={t("settings.search.people")} checked={q.people} onChange={(people) => put({ people })} />
+      <Toggle label={t("settings.search.messages")} checked={q.messages} onChange={(messages) => put({ messages })} />
+      <Toggle label={t("settings.search.files")} checked={q.files} onChange={(files) => put({ files })} />
+      {orgs.length > 1 && (
+        <Row label={t("settings.search.accounts")} wide>
+          <div className="search-accounts">
+            {orgs.map((o) => (
+              <label key={o.id} className="search-account">
+                <input type="checkbox" checked={!q.skip.includes(o.id)} onChange={(e) => put({ skip: e.target.checked ? q.skip.filter((id) => id !== o.id) : [...q.skip, o.id] })} />
+                <span>{o.name}</span>
+              </label>
+            ))}
+          </div>
+        </Row>
+      )}
+    </Group>
   );
 }
 

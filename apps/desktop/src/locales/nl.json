@@ -1995,5 +1995,17 @@
   "othersDraw.clearMine": "Mijn tekening wissen",
   "othersDraw.allowedHint": "{name} laat je tekenen op het scherm; iedereen ziet het.",
   "publicShare.title": "Gedeeld via een link",
-  "publicShare.hint": "Een openbare deellink op je Nextcloud. Open een bestand om het hier te bekijken, of sla het op."
+  "publicShare.hint": "Een openbare deellink op je Nextcloud. Open een bestand om het hier te bekijken, of sla het op.",
+  "search.chats": "Gesprekken",
+  "search.people": "Personen",
+  "search.files": "Bestanden",
+  "search.allOff": "Zoeken staat voor alles uit (Instellingen → Algemeen → Zoeken).",
+  "search.keys": "↑ ↓ om te kiezen, Enter om te openen, Esc om te sluiten.",
+  "settings.search": "Zoeken",
+  "settings.search.hint": "Wat het zoekvak bovenin vindt terwijl je typt, en in welke accounts.",
+  "settings.search.chats": "Gesprekken en ruimtes (op naam)",
+  "settings.search.people": "Personen (de gids van elke server)",
+  "settings.search.messages": "Berichten (hele geschiedenis, op deze computer)",
+  "settings.search.files": "Bestanden (Nextcloud)",
+  "settings.search.accounts": "Zoeken in"
 }

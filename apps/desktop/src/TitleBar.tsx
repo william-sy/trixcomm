@@ -3,8 +3,9 @@ import { LockIcon, MoreIcon, MuteIcon, PlusIcon, SearchIcon } from "./Icons";
 import { DND_FOREVER, dndEnd } from "./dnd";
 import { Avatar } from "./Avatar";
 import { useOrgs, type OrgFilter } from "./store";
-import { backend, formatTime, isLive, type SearchHit } from "./backend";
-import type { Org, PresenceState } from "./types";
+import { backend, isLive } from "./backend";
+import type { Conversation, Org, PresenceState } from "./types";
+import { QuickSearchResults } from "./QuickSearch";
 import { dateLocale, t } from "./i18n";
 import { matches } from "./shortcuts";
 import { markTerm } from "./searchQuery";
@@ -27,6 +28,9 @@ interface Props {
   onDnd: (until: number | null) => void;
   /** Open a search result: conversation key + message id. */
   onOpenMessage: (conversation: string, message: string) => void;
+  /** The chats (for the search's Chats group), and opening one. */
+  convs: Conversation[];
+  onOpenChat: (id: string) => void;
 }
 
 /** Do not disturb: on (until when, switch off), or the choice of how long. */
@@ -132,22 +136,14 @@ function StatusLine({ org, own, others, onStatus }: { org: Org; own?: { status?:
   );
 }
 
-export function TitleBar({ orgFilter, query, onQuery, onAddAccount, onSignOut, onSecurity, onSettings, onPresence, ownStatus, onStatus, dnd, onDnd, onOpenMessage }: Props) {
-  const [hits, setHits] = useState<SearchHit[]>([]);
+export function TitleBar({ orgFilter, query, onQuery, onAddAccount, onSignOut, onSecurity, onSettings, onPresence, ownStatus, onStatus, dnd, onDnd, onOpenMessage, convs, onOpenChat }: Props) {
   const [showHits, setShowHits] = useState(false);
+  const resultKeys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null);
   const [indexed, setIndexed] = useState<number | null>(null);
   const [matchCase, setMatchCase] = useState(false);
   useEffect(() => {
     if (isLive && showHits) backend.searchStatus().then(setIndexed).catch(() => setIndexed(null));
   }, [showHits]);
-  // Message search across all chats (debounced); the chat list filters on the same query.
-  useEffect(() => {
-    if (!isLive || query.trim().length < 2) return setHits([]);
-    const timer = window.setTimeout(() => {
-      backend.searchMessages(query, null, matchCase).then((all) => setHits(all.filter((h) => orgFilter === "all" || h.conversation.startsWith(`${orgFilter}|`)))).catch(() => setHits([]));
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [query, orgFilter, matchCase]);
   const orgs = useOrgs();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -183,25 +179,19 @@ export function TitleBar({ orgFilter, query, onQuery, onAddAccount, onSignOut, o
       <div className="search" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setShowHits(false)}>
         <SearchIcon size={16} />
         <input ref={search} value={query} onChange={(e) => { onQuery(e.target.value); setShowHits(true); }} onFocus={() => setShowHits(true)}
-          onKeyDown={(e) => { if (e.key === "Escape") { onQuery(""); setShowHits(false); } }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") { onQuery(""); setShowHits(false); return; }
+            // Arrow keys and Enter go through the results.
+            if (showHits && resultKeys.current?.(e)) e.preventDefault();
+          }}
           placeholder={orgFilter === "all" ? t("titlebar.searchAll") : t("titlebar.searchOrg", { org: me.name })} />
         <button type="button" className={`search-case ${matchCase ? "on" : ""}`} title={t("search.matchCase")} aria-pressed={matchCase}
           onMouseDown={(e) => e.preventDefault()} onClick={() => setMatchCase(!matchCase)}>Aa</button>
         {showHits && query.trim().length >= 2 && isLive && (
           // Keeps the focus in the box: on macOS a clicked button doesn't take it, so the box's blur
           // closed the results before the click reached the hit.
-          <div className="menu search-results" onMouseDown={(e) => e.preventDefault()}>
-            <div className="menu-title">{t("search.messages")}</div>
-            {hits.length === 0 && <p className="empty small">{t("search.none")}</p>}
-            {hits.map((h) => (
-              <button key={h.message} className="search-hit" onClick={() => { setShowHits(false); onOpenMessage(h.conversation, h.message); }}>
-                <span className="hit-top"><b>{h.conversationName}</b><span className="row-time">{formatTime(h.at)}</span></span>
-                <span className="hit-text">{h.senderName || t("search.you")}: <Highlight text={h.snippet} query={query.trim()} /></span>
-              </button>
-            ))}
-            <p className="hint small">{indexed !== null ? t("search.hintIndexed", { count: indexed, formatted: indexed.toLocaleString(dateLocale()) }) : t("search.hint")}</p>
-            <p className="hint small">{t("search.syntax")}</p>
-          </div>
+          <QuickSearchResults query={query} accounts={accounts} convs={convs} matchCase={matchCase} indexed={indexed} keyRef={resultKeys}
+            onOpenChat={onOpenChat} onOpenMessage={onOpenMessage} onClose={() => { setShowHits(false); search.current?.blur(); }} />
         )}
       </div>
       <div className="titlebar-right" ref={ref}>
