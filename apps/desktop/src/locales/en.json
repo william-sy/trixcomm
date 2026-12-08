@@ -2010,5 +2010,6 @@
   "settings.search.accounts": "Search in",
   "files.dropToSend": "Drop to send to {chat}",
   "snapshot.hint": "Screenshot of the shared screen, drawings included (saved in Downloads)",
-  "snapshot.saved": "Screenshot saved: {path}"
+  "snapshot.saved": "Screenshot saved: {path}",
+  "composer.emojiSuggest": "Emoji"
 }

@@ -48,3 +48,12 @@ export function autoReplace(text: string, cursor: number): { text: string; curso
   }
   return null;
 }
+
+/**
+ * At sending: an emoticon at the very end ("see you XD" sent with Enter, no space after it to
+ * trigger the replacement while typing) becomes its emoji too.
+ */
+export function finishReplace(text: string): string {
+  const replaced = autoReplace(`${text} `, text.length + 1);
+  return replaced ? replaced.text.slice(0, -1) : text;
+}

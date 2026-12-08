@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { commandList, runCommand } from "./commands";
 import { EmojiPicker } from "./EmojiPicker";
-import { autoReplace } from "./emoticons";
+import { autoReplace, finishReplace } from "./emoticons";
+import { emojiByShortcode } from "./emojiShortcodes";
 import { applyFormat, insertTable as tableEdit, type Format } from "./format";
 import { AttachIcon, EmojiIcon, FormatIcon, MicIcon, PlusIcon, SendIcon } from "./Icons";
 import { sendLaterChoices } from "./scheduled";
@@ -66,6 +67,8 @@ interface Props {
   onCommand?: (name: string, args: string) => void;
   /** What a slash command Trixcomm doesn't know becomes (see `runCommand`). */
   unknownCommands?: "text" | "remote";
+  /** Takes the keyboard when it appears (a chat just opened), so you can type straight away. */
+  autoFocus?: boolean;
   getMembers?: () => Promise<Member[]>;
   /** Chats "#" can link to (after two letters; Tab picks), and what a picked one is sent as. */
   chats?: { list: Conversation[]; link: (chat: Conversation) => Promise<string | null> };
@@ -123,6 +126,20 @@ export function Composer(p: Props) {
   }, [emoji, stickers]); // eslint-disable-line react-hooks/exhaustive-deps
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  // A chat just opened: the cursor in the message box, at the end of a draft. Not while a dialog
+  // or another text field (the search box, a form) has the keyboard.
+  useEffect(() => {
+    if (!p.autoFocus) return;
+    const frame = requestAnimationFrame(() => {
+      const el = input.current;
+      const active = document.activeElement as HTMLElement | null;
+      const busy = active && active !== document.body && active.matches("input, textarea, select, [contenteditable='true']") && !active.closest(".search");
+      if (!el || busy || document.querySelector("[role='dialog'], [role='alertdialog'], .login-backdrop")) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const typingSince = useRef(0);
 
   const setRich = (v: boolean) => { setRichState(v); saveRich(v); };
@@ -135,6 +152,29 @@ export function Composer(p: Props) {
     .filter((m) => `${m.name} ${m.userId}`.toLowerCase().includes(mentionQuery.toLowerCase()))
     .slice(0, 8);
   // "#" and two letters: chats to link to. Not picked (Tab or a click), it stays a #hashtag.
+  // ":smi": emoji by shortcode (yours first, then the standard ones), picked with Tab or Enter.
+  const emojiQuery = !mentionHits.length ? /(?:^|\s):([a-z0-9_+-]{2,})$/i.exec(text.slice(0, cursor))?.[1] : undefined;
+  const [emojiHits, setEmojiHits] = useState<{ name: string; emoji?: string; url?: string }[]>([]);
+  const [emojiPick, setEmojiPick] = useState(0);
+  useEffect(() => {
+    setEmojiPick(0);
+    if (!emojiQuery || dismissedEmoji.current === emojiQuery) return setEmojiHits([]);
+    let live = true;
+    if (p.getPacks && !packs.length && !packsAsked.current) { packsAsked.current = true; p.getPacks().then(setPacks).catch(() => {}); }
+    const q = emojiQuery.toLowerCase();
+    const custom = packs.flatMap((pk) => pk.images.filter((i) => !i.sticker && i.shortcode.toLowerCase().includes(q)).map((i) => ({ name: i.shortcode, url: i.url })));
+    void emojiByShortcode(q, 8).then((codes) => { if (live) setEmojiHits([...custom.slice(0, 4), ...codes].slice(0, 8)); });
+    return () => { live = false; };
+  }, [emojiQuery, packs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismissedEmoji = useRef<string | null>(null);
+  const packsAsked = useRef(false);
+  const pickEmoji = (hit: { name: string; emoji?: string; url?: string }) => {
+    const start = cursor - (emojiQuery?.length ?? 0) - 1;
+    const insert = hit.emoji ?? `:${hit.name}:`;
+    if (hit.url) setEmotes({ ...emotes, [hit.name]: hit.url });
+    const next = text.slice(0, start) + insert + " " + text.slice(cursor);
+    update(next, start + insert.length + 1);
+  };
   const chatQuery = p.chats && !mentionHits.length ? /(?:^|\s)#([^\s#]{2,})$/.exec(text.slice(0, cursor))?.[1] : undefined;
   const chatHits = chatQuery === undefined ? [] : p.chats!.list
     .filter((c) => c.name.toLowerCase().includes(chatQuery.toLowerCase()))
@@ -256,7 +296,7 @@ export function Composer(p: Props) {
 
   /** Sends now, or at `at` (send later). */
   const send = (at?: number) => {
-    const raw = text.trim();
+    const raw = finishReplace(text.trim());
     if (!canSend) return;
     // With files staged, the text is their caption, never a command.
     const result = attachments.length ? { kind: "send" as const, text: raw, emote: false } : runCommand(raw, p.unknownCommands);
@@ -309,6 +349,17 @@ export function Composer(p: Props) {
           {mentionHits.map((m, i) => (
             <button key={m.userId} className={`menu-item ${i === 0 ? "first" : ""}`} onMouseDown={(e) => { e.preventDefault(); pickMention(m); }}>
               <b>{m.name}</b> <span>{m.userId}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {emojiHits.length > 0 && emojiQuery && (
+        <div className="menu suggestions emoji-suggestions">
+          <div className="menu-label">{t("composer.emojiSuggest")}</div>
+          {emojiHits.map((h, i) => (
+            <button key={`${h.url ? "c" : "u"}:${h.name}`} className={`menu-item ${i === emojiPick ? "first" : ""}`} onMouseEnter={() => setEmojiPick(i)} onMouseDown={(e) => { e.preventDefault(); pickEmoji(h); }}>
+              {h.emoji ? <span className="emoji-suggestion-glyph">{h.emoji}</span> : <img className="emoji-suggestion-img" src={p.account ? mediaUrl(p.account, h.url!, 64) : undefined} alt="" />}
+              <span>:{h.name}:</span>
             </button>
           ))}
         </div>
@@ -415,6 +466,22 @@ export function Composer(p: Props) {
               typing(el.value);
             }}
             onKeyDown={(e) => {
+              // ":smi" suggestions: arrows choose, Tab or Enter picks, Esc hides them for this word.
+              if (emojiHits.length && emojiQuery) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  return setEmojiPick((i) => (i + (e.key === "ArrowDown" ? 1 : emojiHits.length - 1)) % emojiHits.length);
+                }
+                if (e.key === "Tab" || e.key === "Enter") {
+                  e.preventDefault();
+                  return pickEmoji(emojiHits[Math.min(emojiPick, emojiHits.length - 1)]!);
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  dismissedEmoji.current = emojiQuery;
+                  return setEmojiHits([]);
+                }
+              }
               if ((e.key === "Tab" || e.key === "Enter") && mentionHits[0]) {
                 e.preventDefault();
                 return pickMention(mentionHits[0]);
