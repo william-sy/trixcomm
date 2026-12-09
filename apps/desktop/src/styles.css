@@ -1978,3 +1978,25 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .emoji-suggestions .menu-item { display: flex; align-items: center; gap: 8px; }
 .emoji-suggestion-glyph { width: 22px; text-align: center; font-size: 18px; }
 .emoji-suggestion-img { width: 22px; height: 22px; object-fit: contain; }
+
+/* The sharing bar's other rows, and pausing. */
+.share-bar.widgets, .share-bar.more { gap: 6px; padding: 0 8px; }
+.share-bar .spacer { flex: 1; }
+.share-field { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #fff; }
+.share-field input { width: 52px; height: 26px; border-radius: 6px; border: none; padding: 0 6px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.share-caption { width: 200px; height: 26px; border-radius: 6px; border: none; padding: 0 8px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.share-text.small { flex: none; font-size: 13px; }
+.share-dot.paused { background: #ffb900; animation: none; }
+
+/* Widgets on the shared screen (widgets.tsx): captured with it, so everyone sees them. */
+.share-widgets { position: fixed; display: flex; flex-direction: column; gap: 10px; pointer-events: none; z-index: 5; }
+.share-widgets.tr { top: 90px; right: 24px; align-items: flex-end; }
+.share-widgets.tl { top: 90px; left: 24px; align-items: flex-start; }
+.share-widgets.br { bottom: 24px; right: 24px; align-items: flex-end; }
+.share-widgets.bl { bottom: 24px; left: 24px; align-items: flex-start; }
+.share-widget { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 14px; background: rgba(20, 20, 24, 0.82); color: #fff;
+  font: 600 28px/1.1 -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.share-widget.caption { font-size: 24px; max-width: 40vw; }
+.share-widget-label { font-size: 22px; }
+.share-widget.urgent { background: color-mix(in srgb, var(--accent) 85%, #000); }
+.share-widget.done { background: #c4314b; animation: break-pulse 1.2s ease-in-out infinite; }

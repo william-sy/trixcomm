@@ -5,6 +5,7 @@ import { backend } from "./backend";
 import { t } from "./i18n";
 import { loadSettings, saveSettings } from "./settings";
 import { drawPointer, POINTER_STYLES, PointerState, type PointerStyle } from "./pointer";
+import { applyWidgetEvent, CORNERS, WIDGET_KINDS, WidgetLayer, type Corner, type Widget, type WidgetEvent, type WidgetKind } from "./widgets";
 import { COLORS, DRAW_ACCESS, LASER_FADE, paint, paintTag, TAG_MS, TOOLS, type DrawAccess, type DrawState, type RemoteStroke, type Stroke, type Tool } from "./drawing";
 
 // The windows shown while you share your screen (see screenShare.ts): the main entry point
@@ -82,6 +83,22 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
     return () => void off.then((f) => f());
   }, []);
   const snapshot = () => void invoke("share_relay", { event: "trix://share-snapshot", payload: {} }).catch(() => {});
+  // Paused for the others (the call tells), the bar's row, and the widgets shown.
+  const [paused, setPaused] = useState(false);
+  const [mode, setMode] = useState<"main" | "more" | "widgets">("main");
+  const [widgets, setWidgets] = useState<Widget[]>([]);
+  const [kind, setKind] = useState<WidgetKind>("timer");
+  const [minutes, setMinutes] = useState(5);
+  const [caption, setCaption] = useState("");
+  const [corner, setCorner] = useState<Corner>("tr");
+  useEffect(() => {
+    const offs = [
+      listen<{ paused: boolean }>("trix://share-paused", (e) => setPaused(e.payload.paused)),
+      listen<WidgetEvent>("trix://widget", (e) => setWidgets((w) => applyWidgetEvent(w, e.payload))),
+    ];
+    return () => offs.forEach((off) => void off.then((f) => f()));
+  }, []);
+  const sendWidget = (e: WidgetEvent) => void invoke("share_relay", { event: "trix://widget", payload: e }).catch(() => {});
   const answer = (sid: string, allow: boolean) => {
     void invoke("share_relay", { event: "trix://draw-answer", payload: { sid, allow } }).catch(() => {});
     setAsks((a) => a.filter((x) => x.sid !== sid));
@@ -120,33 +137,76 @@ function ShareBar({ canDraw }: { canDraw: boolean }) {
       </div>
     );
   }
-  return (
-    <div className="share-bar" data-tauri-drag-region>
-      <span className="share-dot" />
-      <span className="share-text" data-tauri-drag-region>{t("share.youreSharing")}</span>
-      {canDraw && <button className="btn small" title={t("draw.hint")} onClick={() => setDraw("pen", draw.color)}>✎ {t("draw.start")}</button>}
-      {canDraw && <button className="btn small" title={t("snapshot.hint")} onClick={snapshot}>{shot ?? "📸"}</button>}
-      {canDraw && (
+  const pauseButton = (
+    <button className={`btn small ${paused ? "on" : ""}`} title={paused ? t("share.resumeHint") : t("share.pauseHint")}
+      onClick={() => void invoke("share_relay", { event: "trix://share-pause", payload: { paused: !paused } }).catch(() => {})}>{paused ? `▶ ${t("share.resume")}` : "⏸"}</button>
+  );
+  const switchButton = <button className="btn small" title={t("share.switchHint")} onClick={() => void invoke("share_relay", { event: "trix://share-switch", payload: {} }).catch(() => {})}>⇄</button>;
+
+  // Widgets on the shared screen: what to add, and the ones shown.
+  if (mode === "widgets") {
+    const add = () => {
+      const id = `w${Date.now()}`;
+      const widget: Widget | null = kind === "timer" ? { id, corner, kind, minutes, ends: Date.now() + minutes * 60_000 }
+        : kind === "stopwatch" ? { id, corner, kind, started: Date.now() }
+          : kind === "clock" ? { id, corner, kind }
+            : caption.trim() ? { id, corner, kind, text: caption.trim() } : null;
+      if (widget) sendWidget({ action: "add", widget });
+      setCaption("");
+    };
+    return (
+      <div className="share-bar widgets" data-tauri-drag-region>
+        <select className="share-select" value={kind} aria-label={t("widget.kind")} onChange={(e) => setKind(e.target.value as WidgetKind)}>
+          {WIDGET_KINDS.map((k) => <option key={k} value={k}>{t(`widget.${k}`)}</option>)}
+        </select>
+        {kind === "timer" && <label className="share-field"><input type="number" min={1} max={240} value={minutes} onChange={(e) => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || 1)))} /> {t("widget.minutes")}</label>}
+        {kind === "caption" && <input className="share-caption" value={caption} maxLength={80} placeholder={t("widget.captionPlaceholder")} onChange={(e) => setCaption(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />}
+        <select className="share-select" value={corner} aria-label={t("widget.corner")} onChange={(e) => setCorner(e.target.value as Corner)}>
+          {CORNERS.map((c) => <option key={c} value={c}>{t(`widget.corner.${c}`)}</option>)}
+        </select>
+        <button className="btn small primary" disabled={kind === "caption" && !caption.trim()} onClick={add}>{t("widget.add")}</button>
+        <span className="draw-sep" />
+        {widgets.length > 0 && <button className="btn small" onClick={() => sendWidget({ action: "clear" })}>{t("widget.removeAll", { count: widgets.length })}</button>}
+        <span className="spacer" />
+        <button className="btn small" onClick={() => setMode("main")}>{t("draw.done")}</button>
+      </div>
+    );
+  }
+  // The rarer choices: who may draw, the pointer's style and size.
+  if (mode === "more") {
+    return (
+      <div className="share-bar more" data-tauri-drag-region>
         <select className="share-select" value={access} title={t("othersDraw.hint")} aria-label={t("othersDraw.label")} onChange={(e) => setAccess(e.target.value as DrawAccess)}>
           {DRAW_ACCESS.map((a) => <option key={a} value={a}>{t(`othersDraw.${a}`)}</option>)}
         </select>
-      )}
-      {canDraw && <button className={`btn small ${pointer.style !== "off" ? "on" : ""}`} title={t("pointer.hint")} aria-pressed={pointer.style !== "off"} onClick={togglePointer}>➚ {t("pointer.button")}</button>}
-      {canDraw && pointer.style !== "off" && (
-        <>
-          <select className="share-select" value={pointer.style} title={t("pointer.style")} aria-label={t("pointer.style")} onChange={(e) => choosePointer({ ...pointer, style: e.target.value as PointerStyle })}>
-            {POINTER_STYLES.filter((p) => p !== "off").map((p) => <option key={p} value={p}>{t(`pointer.${p}`)}</option>)}
-          </select>
-          <select className="share-select" value={pointer.size} title={t("pointer.size")} aria-label={t("pointer.size")} onChange={(e) => choosePointer({ ...pointer, size: Number(e.target.value) })}>
-            {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{["S", "M", "L", "XL"][n - 1]}</option>)}
-          </select>
-        </>
-      )}
+        <span className="draw-sep" />
+        <span className="share-text small">➚</span>
+        <select className="share-select" value={pointer.style} title={t("pointer.style")} aria-label={t("pointer.style")} onChange={(e) => choosePointer({ ...pointer, style: e.target.value as PointerStyle })}>
+          {POINTER_STYLES.map((p) => <option key={p} value={p}>{t(`pointer.${p}`)}</option>)}
+        </select>
+        <select className="share-select" value={pointer.size} title={t("pointer.size")} aria-label={t("pointer.size")} onChange={(e) => choosePointer({ ...pointer, size: Number(e.target.value) })}>
+          {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{["S", "M", "L", "XL"][n - 1]}</option>)}
+        </select>
+        <span className="spacer" />
+        <button className="btn small" onClick={() => setMode("main")}>{t("draw.done")}</button>
+      </div>
+    );
+  }
+  return (
+    <div className="share-bar" data-tauri-drag-region>
+      <span className={`share-dot ${paused ? "paused" : ""}`} />
+      <span className="share-text" data-tauri-drag-region>{paused ? t("share.pausedForOthers") : t("share.youreSharing")}</span>
+      {pauseButton}
+      {switchButton}
+      {canDraw && <button className="btn small" title={t("draw.hint")} onClick={() => setDraw("pen", draw.color)}>✎ {t("draw.start")}</button>}
+      {canDraw && <button className={`btn small ${pointer.style !== "off" ? "on" : ""}`} title={t("pointer.hint")} aria-pressed={pointer.style !== "off"} onClick={togglePointer}>➚</button>}
+      {canDraw && <button className={`btn small ${widgets.length ? "on" : ""}`} title={t("widget.hint")} onClick={() => setMode("widgets")}>⏱</button>}
+      {canDraw && <button className="btn small" title={t("snapshot.hint")} onClick={snapshot}>{shot ?? "📸"}</button>}
+      {canDraw && <button className="btn small" title={t("share.more")} onClick={() => setMode("more")}>⋯</button>}
       {stop}
     </div>
   );
 }
-
 
 /** The see-through layer you draw on; it's captured with the screen, so the others see it. */
 function DrawLayer() {
@@ -156,6 +216,12 @@ function DrawLayer() {
   const current = useRef<Stroke | null>(null);
   const frame = useRef(0);
   const [tool, setTool] = useState<Tool | null>(null);
+  // Widgets on the shared screen (added from the sharing bar).
+  const [widgets, setWidgets] = useState<Widget[]>([]);
+  useEffect(() => {
+    const off = listen<WidgetEvent>("trix://widget", (e) => setWidgets((w) => applyWidgetEvent(w, e.payload)));
+    return () => void off.then((f) => f());
+  }, []);
   // Strokes by others: who drew each, and the ones still growing by sender and stroke id.
   const remote = useRef(new Map<Stroke, string>());
   const byKey = useRef(new Map<string, Stroke>());
@@ -241,6 +307,7 @@ function DrawLayer() {
       }} />
     {/* While drawing, the pen is the pointer. */}
     <PointerLayer hidden={!!tool} />
+    <WidgetLayer widgets={widgets} />
     </>
   );
 }

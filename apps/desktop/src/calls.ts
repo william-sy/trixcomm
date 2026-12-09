@@ -11,16 +11,15 @@
 // Between two Trixcomm apps a data channel ("trix") carries drawing on a shared screen.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
 import { backend, isLive, onCallSignal, type CallSignal } from "./backend";
 import { currentSettings } from "./settings";
 import { openMic } from "./voice";
 import { currentEffect, processCamera, switchEffect, type CameraEffect } from "./cameraEffects";
 import { currentNoise, processMic, switchNoise, type NoiseSuppression } from "./noiseSuppression";
 import { cameraConstraints, cameraLevel } from "./videoQuality";
-import { pickScreen, screenStopped, wholeScreen } from "./screenShare";
+import { pickScreen, screenStopped } from "./screenShare";
+import { ShareSession, type ShareTransport } from "./shareSession";
 import type { DrawAccess, RemoteStroke } from "./drawing";
-import { onSnapshotAsked } from "./snapshot";
 import { callsInOwnWindow } from "./talkCalls";
 import { useCardInsets } from "./callCard";
 
@@ -88,9 +87,8 @@ class Call {
   dc?: RTCDataChannel;
   peerName = "";
   /** Sharing: who may draw (and whether they were allowed); viewing: what they told us. */
-  private drawAccess: DrawAccess = "off";
-  private drawAllowed = false;
-  private drawEvents: Promise<() => void>[] = [];
+  /** Your screen share while it lasts: drawing by them, pause, switching screens (shareSession.ts). */
+  private share?: ShareSession;
   private theirAccess: { access: DrawAccess; allowed: boolean } | null = null;
   private asked = false;
 
@@ -173,7 +171,7 @@ class Call {
 
   private attachChannel(dc: RTCDataChannel) {
     this.dc = dc;
-    dc.onopen = () => { log("drawing channel open"); this.tellDrawAccess(); };
+    dc.onopen = () => { log("drawing channel open"); this.share?.tell(); };
     dc.onmessage = (m) => { try { this.onDraw(JSON.parse(String(m.data))); } catch { /* not ours */ } };
   }
 
@@ -220,16 +218,7 @@ class Call {
       if (this.theirAccess.allowed || this.theirAccess.access !== "ask") this.asked = false;
       return this.set({ canDraw: this.canDraw() });
     }
-    if (!this.screen || !wholeScreen || this.drawAccess === "off") return;
-    if (p.kind === "ask") {
-      if (this.drawAccess === "anyone" || this.drawAllowed) return this.tellDrawAccess();
-      log("they ask to draw on the shared screen");
-      return void invoke("share_relay", { event: "trix://draw-ask", payload: { sid: "peer", name: this.peerName || this.state.peer } }).catch(() => {});
-    }
-    if (this.drawAccess !== "anyone" && !this.drawAllowed) return;
-    if (p.kind === "stroke" || p.kind === "clear") {
-      void invoke("share_relay", { event: "trix://remote-draw", payload: { ...p, from: "peer", name: this.peerName || this.state.peer } }).catch(() => {});
-    }
+    if (this.screen) this.share?.fromViewer("peer", this.peerName || this.state.peer, p);
   }
 
   private canDraw(): CallState["canDraw"] {
@@ -239,31 +228,23 @@ class Call {
     return this.asked ? "asked" : "ask";
   }
 
-  private tellDrawAccess() {
-    this.dcSend({ kind: "access", access: this.screen && wholeScreen ? this.drawAccess : "off", allowed: this.drawAllowed });
-  }
-
-  /** Sharing started or stopped: follow the sharing bar's choices while it lasts. */
-  private watchDrawing(on: boolean) {
-    this.drawEvents.forEach((off) => void off.then((f) => f()));
-    this.drawEvents = [];
-    this.drawAllowed = false;
-    if (!on) return;
-    this.drawAccess = currentSettings().othersDraw ?? "ask";
-    this.drawEvents = [
-      onSnapshotAsked(() => this.screen),
-      listen<{ access: DrawAccess }>("trix://draw-access", (e) => {
-        this.drawAccess = e.payload.access;
-        if (this.drawAccess === "off") this.drawAllowed = false;
-        this.tellDrawAccess();
-      }),
-      listen<{ sid: string; allow: boolean }>("trix://draw-answer", (e) => {
-        if (e.payload.sid !== "peer") return;
-        this.drawAllowed = e.payload.allow;
-        this.tellDrawAccess();
-        if (!e.payload.allow) void invoke("share_relay", { event: "trix://remote-draw", payload: { kind: "clear", from: "peer" } }).catch(() => {});
-      }),
-    ];
+  /** The share on this call's one connection; a switched screen goes into the same stream (its id
+   *  is how the other side knows it's the screen). */
+  private shareTransport(): ShareTransport {
+    return {
+      announce: (access, allowed) => this.dcSend({ kind: "access", access, allowed: allowed.has("peer") }),
+      replaceTrack: async (old, track) => {
+        for (const sender of this.pc?.getSenders() ?? []) if (sender.track === old) await sender.replaceTrack(track).catch(() => {});
+      },
+      screenChanged: (next) => {
+        const screen = this.screen;
+        if (!screen) return;
+        for (const old of screen.getVideoTracks()) screen.removeTrack(old);
+        for (const track of next.getVideoTracks()) screen.addTrack(track);
+      },
+      stop: () => void this.setSharing(false),
+      log,
+    };
   }
 
   askToDraw() {
@@ -377,7 +358,8 @@ class Call {
     window.clearTimeout(this.flushTimer);
     this.state.local?.getTracks().forEach((t) => t.stop());
     this.screen?.getTracks().forEach((t) => t.stop());
-    this.watchDrawing(false);
+    this.share?.stop();
+    this.share = undefined;
     screenStopped();
     this.pc?.close();
     this.set({ phase: "ended", endReason: reason, remote: undefined, remoteScreen: undefined });
@@ -442,15 +424,17 @@ class Call {
       // Out of the way while sharing, or the shared screen shows the call showing the screen…
       this.restoreAfterShare = !this.state.minimized;
       this.set({ sharing: true, minimized: true });
-      this.watchDrawing(true);
-      this.tellDrawAccess();
+      this.share = new ShareSession(screen, this.shareTransport());
+      this.share.tell();
     } else if (this.screen) {
-      this.watchDrawing(false);
-      for (const sender of this.pc.getSenders()) if (sender.track && this.screen.getTracks().includes(sender.track)) this.pc.removeTrack(sender);
+      this.share?.stop();
+      this.share = undefined;
+      // Everything sent that isn't your microphone or camera (the screen, or its paused picture).
+      const own = new Set(this.state.local?.getTracks() ?? []);
+      for (const sender of this.pc.getSenders()) if (sender.track && !own.has(sender.track)) this.pc.removeTrack(sender);
       this.screen.getTracks().forEach((t) => t.stop());
       this.screen = undefined;
       screenStopped();
-      this.tellDrawAccess();
       this.set({ sharing: false, ...(this.restoreAfterShare ? { minimized: false } : {}) });
       this.restoreAfterShare = false;
     }
