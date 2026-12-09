@@ -335,7 +335,7 @@ impl MeshCoreAdapter {
             .iter()
             .map(|(prefix, (c, at))| HeardRadio { prefix: prefix.clone(), name: c.adv_name.clone(), kind: kind_word(c.contact_type), heard_at: *at, hops: u8::try_from(c.path_len).ok().filter(|h| *h < 64) })
             .collect();
-        heard.sort_by(|a, b| b.heard_at.cmp(&a.heard_at));
+        heard.sort_by_key(|h| std::cmp::Reverse(h.heard_at));
         CoreSettings {
             heard,
             known: *self.known.lock().unwrap(),
