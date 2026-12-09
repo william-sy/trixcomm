@@ -246,6 +246,8 @@ export interface MeshCoreSettings {
   location: RadioLocation | null;
   /** null until the radio is connected. */
   permissions: MeshCorePermissions | null;
+  /** Radios heard that aren't contacts, the most recent first. */
+  heard: { prefix: string; name: string; kind: "chat" | "repeater" | "room" | "sensor"; heardAt: number; hops: number | null }[];
 }
 
 /** What joining a Meshtastic channel link would add. */
@@ -737,6 +739,8 @@ export const backend = {
   /** A MeshCore radio's channels. */
   meshcoreSettings: (account: string) => invoke<MeshCoreSettings>("meshcore_settings", { account }),
   /** Adds "#name" (a hashtag channel), a channel with a key you were given (hex), or a new private one. */
+  meshcoreAddHeard: (account: string, prefix: string) => invoke<void>("meshcore_add_heard", { account, prefix }),
+  meshcoreAddContactLink: (account: string, link: string) => invoke<string>("meshcore_add_contact_link", { account, link }),
   meshcoreAddChannel: (account: string, name: string, secret: string | null) => invoke<number>("meshcore_add_channel", { account, name, secret }),
   meshcoreRemoveChannel: (account: string, index: number) => invoke<void>("meshcore_remove_channel", { account, index }),
   /** Announces the radio on the mesh, so others can add it as a contact. */

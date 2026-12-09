@@ -307,6 +307,7 @@ export function MeshCoreCard({ account }: { account: string }) {
         </Row>
         {perms && <Toggle label={t("meshcore.autoAdd")} hint={t("meshcore.autoAddHint")} checked={perms.autoAdd} onChange={(autoAdd) => void run(backend.meshcoreSetPermissions(account, { ...perms, autoAdd }))} />}
       </Group>
+      <CoreContacts account={account} s={s} run={run} />
       <CoreChannels account={account} s={s} run={run} />
       <Group title={t("mesh.location")}>
         <LocationRows location={s.location} hint={t("meshcore.locationHint")}
@@ -316,6 +317,37 @@ export function MeshCoreCard({ account }: { account: string }) {
       {perms && <CorePermissions account={account} p={perms} run={run} />}
       <Messages notice={notice} error={error} />
     </div>
+  );
+}
+
+/**
+ * Contacts: radios heard that the radio didn't add (it adds them only when told to), to add one
+ * by one, and a contact link from MeshCore's apps (Share contact) to add someone not heard yet.
+ */
+function CoreContacts({ account, s, run }: { account: string; s: MeshCoreSettings; run: Run }) {
+  const [link, setLink] = useState("");
+  const heard = s.heard ?? [];
+  const ago = (at: number) => {
+    const min = Math.max(0, Math.round((Date.now() - at) / 60_000));
+    return min < 1 ? t("meshcore.heardNow") : min < 60 ? t("meshcore.heardMinutes", { count: min }) : t("meshcore.heardHours", { count: Math.round(min / 60) });
+  };
+  const add = () => run(backend.meshcoreAddContactLink(account, link.trim()).then((name) => { setLink(""); return name; }), t("meshcore.contactAdded"));
+  return (
+    <Group title={t("meshcore.contacts")}>
+      <Row hint={heard.length ? t("meshcore.heardHint") : t("meshcore.heardNone")} />
+      {heard.map((h) => (
+        <Row key={h.prefix} label={<span className="radio-channel-head">{h.name || h.prefix}<span className="radio-key key-default">{t(`meshcore.kindOf.${h.kind}`)}</span></span>}
+          hint={`${ago(h.heardAt)}${h.hops !== null ? ` · ${t("meshcore.hops", { count: h.hops })}` : ""}`}>
+          <button className="btn small" onClick={() => void run(backend.meshcoreAddHeard(account, h.prefix), t("meshcore.contactAddedName", { name: h.name || h.prefix }))}>{t("meshcore.addContact")}</button>
+        </Row>
+      ))}
+      <Row label={t("meshcore.addLink")} hint={t("meshcore.addLinkHint")}>
+        <form className="set-inline" onSubmit={(e) => { e.preventDefault(); if (link.trim()) void add(); }}>
+          <input value={link} placeholder="meshcore://…" spellCheck={false} onChange={(e) => setLink(e.target.value)} />
+          <button className="btn small" disabled={!link.trim().startsWith("meshcore://")}>{t("meshcore.addContact")}</button>
+        </form>
+      </Row>
+    </Group>
   );
 }
 

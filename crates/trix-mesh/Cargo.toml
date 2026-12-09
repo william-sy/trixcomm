@@ -6,6 +6,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+url = "2"
 trix-core.workspace = true
 async-trait.workspace = true
 futures.workspace = true

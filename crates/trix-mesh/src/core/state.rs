@@ -102,11 +102,22 @@ pub struct Core {
     chats: HashSet<String>,
     seen: HashSet<String>,
     pos: u64,
+    /// Radios heard announcing themselves that the radio didn't add (it adds them only when told
+    /// to, Settings → its radio), with when they were heard (ms): to add from Settings.
+    pub heard: HashMap<String, (Contact, u64)>,
 }
 
 impl Core {
     pub fn new(account: AccountId, me: String, name: String) -> Self {
-        Self { account, me, name, peers: HashMap::new(), channels: BTreeMap::new(), info: None, chats: HashSet::new(), seen: HashSet::new(), pos: 0 }
+        Self { account, me, name, peers: HashMap::new(), channels: BTreeMap::new(), info: None, chats: HashSet::new(), seen: HashSet::new(), pos: 0, heard: HashMap::new() }
+    }
+
+    /// A radio heard that isn't a contact (yet).
+    pub fn heard_one(&mut self, contact: Contact, at: u64) {
+        let prefix = hex(&contact.public_key[..6]);
+        if !self.peers.contains_key(&prefix) && prefix != self.me {
+            self.heard.insert(prefix, (contact, at));
+        }
     }
 
     fn id(&self, remote: String) -> ConversationId {
@@ -172,6 +183,7 @@ impl Core {
         let mut events = vec![];
         for c in contacts {
             let prefix = hex(&c.public_key[..6]);
+            self.heard.remove(&prefix);
             let before = self.name_of(&prefix);
             self.peers.insert(prefix.clone(), Peer { name: c.adv_name.clone(), public_key: c.public_key, kind: c.contact_type, last_advert: c.last_advert, path_len: c.path_len, position: degrees(c.adv_lat, c.adv_lon), contact: c.clone() });
             if self.chats.contains(&prefix) && self.name_of(&prefix) != before {

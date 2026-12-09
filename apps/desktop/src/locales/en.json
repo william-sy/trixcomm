@@ -2011,5 +2011,21 @@
   "files.dropToSend": "Drop to send to {chat}",
   "snapshot.hint": "Screenshot of the shared screen, drawings included (saved in Downloads)",
   "snapshot.saved": "Screenshot saved: {path}",
-  "composer.emojiSuggest": "Emoji"
+  "composer.emojiSuggest": "Emoji",
+  "meshcore.contacts": "Contacts",
+  "meshcore.heardHint": "Radios your radio heard announcing themselves but didn't add (it adds them only when “Add contacts by themselves” is on, above). Add the ones you want to message or log in to.",
+  "meshcore.heardNone": "No new radios heard since connecting. Radios show up here when they announce themselves (a repeater does every few hours; ask its owner, or add it from a link).",
+  "meshcore.heardNow": "heard just now",
+  "meshcore.heardMinutes": "heard {count} min ago",
+  "meshcore.heardHours": "heard {count} h ago",
+  "meshcore.hops": "{count} hops",
+  "meshcore.kindOf.chat": "Radio",
+  "meshcore.kindOf.repeater": "Repeater",
+  "meshcore.kindOf.room": "Room server",
+  "meshcore.kindOf.sensor": "Sensor",
+  "meshcore.addContact": "Add",
+  "meshcore.addLink": "Add from a link",
+  "meshcore.addLinkHint": "In MeshCore's app: the contact → Share → copy the link (meshcore://…), and paste it here.",
+  "meshcore.contactAdded": "Contact added",
+  "meshcore.contactAddedName": "{name} added as a contact"
 }

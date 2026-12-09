@@ -2170,6 +2170,8 @@ pub fn run() {
             mesh::meshcore_status,
             mesh::meshcore_telemetry,
             mesh::meshcore_contact_permissions,
+            mesh::meshcore_add_heard,
+            mesh::meshcore_add_contact_link,
             mesh::meshcore_set_contact_permissions,
             sign_out,
             conversations,

@@ -156,6 +156,8 @@ enum Command {
     Channel { index: u8, name: String, secret: [u8; 16], done: oneshot::Sender<Result<()>> },
     /// Tells the mesh who we are, so others can add us as a contact.
     Advert { done: oneshot::Sender<Result<()>> },
+    /// A contact's card (an advert, as MeshCore's apps share it) onto the radio.
+    ImportCard { card: Vec<u8>, done: oneshot::Sender<Result<()>> },
     /// The location the radio announces (0, 0: none).
     Location { lat: f64, lon: f64, done: oneshot::Sender<Result<()>> },
     /// Who may ask the radio things, whether it shares its location, whether it adds contacts.
@@ -328,7 +330,14 @@ impl MeshCoreAdapter {
     /// The radio's channels, for Settings → Accounts.
     pub fn radio_settings(&self) -> CoreSettings {
         let core = self.core.lock().unwrap();
+        let mut heard: Vec<HeardRadio> = core
+            .heard
+            .iter()
+            .map(|(prefix, (c, at))| HeardRadio { prefix: prefix.clone(), name: c.adv_name.clone(), kind: kind_word(c.contact_type), heard_at: *at, hops: u8::try_from(c.path_len).ok().filter(|h| *h < 64) })
+            .collect();
+        heard.sort_by(|a, b| b.heard_at.cmp(&a.heard_at));
         CoreSettings {
+            heard,
             known: *self.known.lock().unwrap(),
             location: core.info.as_ref().and_then(|i| degrees(i.adv_lat, i.adv_lon)).map(|(latitude, longitude)| CoreLocation { latitude, longitude }),
             permissions: core.info.as_ref().map(Permissions::from_info),
@@ -380,6 +389,40 @@ impl MeshCoreAdapter {
             return Err(err("the Public channel stays"));
         }
         self.command(|done| Command::Channel { index, name: String::new(), secret: [0; 16], done }).await
+    }
+
+    /// Adds a radio that was heard (Settings → its radio) as a contact.
+    pub async fn add_heard(&self, prefix: &str) -> Result<()> {
+        let contact = self.core.lock().unwrap().heard.get(prefix).map(|(c, _)| c.clone()).ok_or_else(|| err("that radio isn't in the list any more"))?;
+        self.command(|done| Command::Contact { contact, done }).await
+    }
+
+    /// Adds a contact from what MeshCore's apps share: "meshcore://contact/add?name=…&public_key=…&type=…",
+    /// or a contact card "meshcore://<hex>" (its advert).
+    pub async fn add_from_link(&self, link: &str) -> Result<String> {
+        let link = link.trim();
+        let rest = link.strip_prefix("meshcore://").ok_or_else(|| err("not a MeshCore contact link (meshcore://…)"))?;
+        if let Some(query) = rest.strip_prefix("contact/add?") {
+            let mut name = String::new();
+            let mut key = None;
+            let mut kind = 1u8;
+            for (k, v) in url::form_urlencoded::parse(query.as_bytes()) {
+                match k.as_ref() {
+                    "name" => name = v.into_owned(),
+                    "public_key" => key = unhex32(&v),
+                    "type" => kind = v.parse().unwrap_or(1),
+                    _ => {}
+                }
+            }
+            let public_key = key.ok_or_else(|| err("the link has no public key"))?;
+            let contact = meshcore_rs::events::Contact { public_key, contact_type: kind, flags: 0, path_len: -1, out_path: vec![], adv_name: name.clone(), last_advert: 0, adv_lat: 0, adv_lon: 0, last_modification_timestamp: 0 };
+            self.command(|done| Command::Contact { contact, done }).await?;
+            return Ok(name);
+        }
+        let hexdata: String = rest.chars().filter(|c| !c.is_whitespace()).collect();
+        let card = (0..hexdata.len()).step_by(2).map(|i| hexdata.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect::<Option<Vec<u8>>>().filter(|c| c.len() > 32).ok_or_else(|| err("not a MeshCore contact card"))?;
+        self.command(|done| Command::ImportCard { card, done }).await?;
+        Ok(String::new())
     }
 
     /// Announces this radio on the mesh (others can then add it as a contact).
@@ -539,10 +582,35 @@ impl From<&StatusData> for CoreStatus {
 pub struct CoreSettings {
     pub known: bool,
     pub channels: Vec<CoreChannel>,
+    /// Radios heard that aren't contacts, the most recent first.
+    pub heard: Vec<HeardRadio>,
     /// The location it announces (None: none).
     pub location: Option<CoreLocation>,
     /// None until the radio has said (connected).
     pub permissions: Option<Permissions>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeardRadio {
+    pub prefix: String,
+    pub name: String,
+    /// "chat" (someone's radio), "repeater", "room" (a room server) or "sensor".
+    pub kind: &'static str,
+    /// When it was heard, Unix milliseconds.
+    pub heard_at: u64,
+    /// How many hops away (None: not known, or straight from the flood).
+    pub hops: Option<u8>,
+}
+
+/// MeshCore's contact types as words.
+pub fn kind_word(contact_type: u8) -> &'static str {
+    match contact_type {
+        2 => "repeater",
+        3 => "room",
+        4 => "sensor",
+        _ => "chat",
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -711,6 +779,9 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
                                         delivered(&core, &out, w);
                                     }
                                 }
+                                // A radio heard that the radio didn't add as a contact (it adds them only
+                                // when told to): kept, to add from Settings.
+                                (EventType::NewContact, EventPayload::Contact(c)) => core.lock().unwrap().heard_one(c, now()),
                                 // Someone announced themselves or a route changed: the contacts again.
                                 (EventType::Advertisement | EventType::NewContact | EventType::PathUpdate, _) => {
                                     if let Ok(contacts) = mc.commands().lock().await.get_contacts(0).await {
@@ -770,7 +841,7 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
             let gone = || AdapterError::Network("not connected to the radio".into());
             match command {
                 Command::Send { done, .. } => drop(done.send(Err(gone()))),
-                Command::Rename { done, .. } | Command::Channel { done, .. } | Command::Advert { done } | Command::Location { done, .. } | Command::Permissions { done, .. } | Command::Login { done, .. } | Command::Logout { done, .. } | Command::Contact { done, .. } => drop(done.send(Err(gone()))),
+                Command::Rename { done, .. } | Command::Channel { done, .. } | Command::Advert { done } | Command::Location { done, .. } | Command::Permissions { done, .. } | Command::Login { done, .. } | Command::Logout { done, .. } | Command::Contact { done, .. } | Command::ImportCard { done, .. } => drop(done.send(Err(gone()))),
                 Command::Cli { done, .. } => drop(done.send(Err(gone()))),
                 Command::Ask { done, .. } => drop(done.send(Err(gone()))),
             }
@@ -897,8 +968,25 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
         Command::Contact { contact, done } => {
             let result = commands.lock().await.add_contact(&contact).await.map_err(err);
             if result.is_ok() {
-                if let Some(peer) = core.lock().unwrap().peers.get_mut(&hex(&contact.public_key[..6])) {
-                    peer.contact = contact;
+                let known = core.lock().unwrap().peers.get_mut(&hex(&contact.public_key[..6])).map(|peer| peer.contact = contact).is_some();
+                // A new contact: the list again, so it shows.
+                if !known {
+                    if let Ok(contacts) = commands.lock().await.get_contacts(0).await {
+                        for e in core.lock().unwrap().set_contacts(&contacts) {
+                            out.send(e);
+                        }
+                    }
+                }
+            }
+            let _ = done.send(result);
+        }
+        Command::ImportCard { card, done } => {
+            let result = commands.lock().await.import_contact(&card).await.map_err(err);
+            if result.is_ok() {
+                if let Ok(contacts) = commands.lock().await.get_contacts(0).await {
+                    for e in core.lock().unwrap().set_contacts(&contacts) {
+                        out.send(e);
+                    }
                 }
             }
             let _ = done.send(result);
@@ -1086,4 +1174,17 @@ mod tests {
         // manual add on, env 1 << 4 | loc 0 << 2 | base 2, share location, multi-acks kept.
         assert_eq!(p.frame(1), [38, 1, 0b01_00_10, 1, 1]);
     }
+}
+
+/// 64 hex digits as a 32-byte key.
+fn unhex32(s: &str) -> Option<[u8; 32]> {
+    let s = s.trim();
+    if s.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()?;
+    }
+    Some(out)
 }

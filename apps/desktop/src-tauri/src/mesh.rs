@@ -194,6 +194,18 @@ pub async fn meshcore_telemetry(account: String, contact: String) -> CmdResult<V
 
 /// What a MeshCore contact may ask for (battery 1, location 2, sensors 4), when "who may ask" is
 /// set to the contacts you allow.
+/// Adds a radio the radio heard (but didn't add) as a contact.
+#[tauri::command]
+pub async fn meshcore_add_heard(account: String, prefix: String) -> CmdResult<()> {
+    core(&account)?.add_heard(&prefix).await.map_err(|e| e.to_string())
+}
+
+/// Adds a contact from a link MeshCore's apps share (meshcore://…); its name when the link says.
+#[tauri::command]
+pub async fn meshcore_add_contact_link(account: String, link: String) -> CmdResult<String> {
+    core(&account)?.add_from_link(&link).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn meshcore_contact_permissions(account: String, contact: String) -> CmdResult<u8> {
     core(&account)?.contact_permissions(&contact).map_err(|e| e.to_string())
