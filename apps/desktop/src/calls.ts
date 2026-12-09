@@ -49,6 +49,8 @@ export interface CallState {
   connectedAt?: number;
   endReason?: string;
   minimized: boolean;
+  /** Reactions floating over the call for a few seconds (between Trixcomm apps). */
+  reactions?: { id: number; emoji: string; name: string }[];
   /** Whether we may draw on their shared screen (they share with Trixcomm): "ask" first, "asked" and waiting, "yes". */
   canDraw?: "ask" | "asked" | "yes";
 }
@@ -179,7 +181,40 @@ class Call {
     if (this.dc?.readyState === "open") this.dc.send(JSON.stringify(payload));
   }
 
+  private reactionId = 0;
+  /** A reaction over the call for a few seconds; ours goes to them too. */
+  float(emoji: string, name: string) {
+    const id = ++this.reactionId;
+    this.set({ reactions: [...(this.state.reactions ?? []), { id, emoji: emoji.slice(0, 8), name }].slice(-12) });
+    window.setTimeout(() => this.set({ reactions: (this.state.reactions ?? []).filter((r) => r.id !== id) }), 4000);
+  }
+
+  react(emoji: string) {
+    this.dcSend({ kind: "reaction", emoji });
+    this.float(emoji, "");
+  }
+
+  /** Another microphone or camera during the call. */
+  async switchDevice(kind: "audioinput" | "videoinput", id: string | null) {
+    const local = this.state.local;
+    const audio = kind === "audioinput";
+    const old = audio ? local?.getAudioTracks()[0] : local?.getVideoTracks()[0];
+    if (!local || !old) return;
+    const want = id ? { deviceId: { exact: id } } : true;
+    const opened = await navigator.mediaDevices.getUserMedia(audio ? { audio: want } : { video: id ? { ...cameraConstraint(), deviceId: { exact: id } } : cameraConstraint() });
+    const raw = (audio ? opened.getAudioTracks() : opened.getVideoTracks())[0]!;
+    const track = audio ? await processMic(raw, currentNoise(), log) : await processCamera(raw, currentEffect(), EFFECT_FPS);
+    track.enabled = old.enabled;
+    for (const sender of this.pc?.getSenders() ?? []) if (sender.track === old) await sender.replaceTrack(track).catch(() => {});
+    local.removeTrack(old);
+    old.stop();
+    local.addTrack(track);
+    log(`switched the ${audio ? "microphone" : "camera"}`);
+    this.set({ local });
+  }
+
   private onDraw(p: Record<string, unknown>) {
+    if (p.kind === "reaction" && typeof p.emoji === "string") return this.float(p.emoji, this.peerName || this.state.peer);
     if (p.kind === "access") {
       this.theirAccess = { access: p.access === "ask" || p.access === "anyone" ? p.access : "off", allowed: !!p.allowed };
       if (this.theirAccess.allowed || this.theirAccess.access !== "ask") this.asked = false;
@@ -476,6 +511,10 @@ export interface Calls {
   setMinimized: (minimized: boolean) => void;
   setHold: (on: boolean) => void;
   sendDtmf: (key: string) => void;
+  /** Another microphone or camera during the call. */
+  switchDevice: (kind: "audioinput" | "videoinput", id: string | null) => void;
+  /** A reaction over the call (seen by them when they use Trixcomm). */
+  react: (emoji: string) => void;
   /** Drawing on their shared screen (the call's webview only). */
   askToDraw: () => void;
   sendDraw: (payload: RemoteStroke | { kind: "clear" }) => void;
@@ -500,7 +539,7 @@ export interface MatrixCallParams {
 /** The state the app gets from the call's webview: everything but the media. */
 const forApp = (s: CallState): CallState => ({ ...s, remote: undefined, remoteScreen: undefined, local: undefined });
 
-type Command = { cmd: "hangup" | "setMuted" | "setCamera" | "setSharing" | "setBackground" | "setNoise" | "setMinimized" | "setHold" | "sendDtmf"; arg?: unknown };
+type Command = { cmd: "hangup" | "setMuted" | "setCamera" | "setSharing" | "setBackground" | "setNoise" | "setMinimized" | "setHold" | "sendDtmf" | "react"; arg?: unknown };
 
 /**
  * The call itself, in its webview: calls out, or picks up the invite the app handed over; reports
@@ -579,6 +618,7 @@ export function useMatrixCallEngine(conversation: string, name: string, p: Matri
     else if (cmd === "setMinimized") c.set({ minimized: !!arg });
     else if (cmd === "setHold") c.setHold(!!arg);
     else if (cmd === "sendDtmf") c.sendDtmf(String(arg));
+    else if (cmd === "react") c.react(String(arg));
   };
   return {
     call,
@@ -595,6 +635,8 @@ export function useMatrixCallEngine(conversation: string, name: string, p: Matri
     setMinimized: (minimized) => run({ cmd: "setMinimized", arg: minimized }),
     setHold: (on) => run({ cmd: "setHold", arg: on }),
     sendDtmf: (key) => run({ cmd: "sendDtmf", arg: key }),
+    switchDevice: (kind, id) => void current.current?.switchDevice(kind, id).catch((e) => handlers.current(String(e))),
+    react: (emoji) => run({ cmd: "react", arg: emoji }),
     askToDraw: () => current.current?.askToDraw(),
     sendDraw: (payload) => current.current?.sendDraw(payload),
     dismiss: () => {},
@@ -730,6 +772,8 @@ export function useMatrixCalls(onError: (message: string) => void, onRing: (conv
     setMinimized: (minimized) => command("setMinimized", minimized),
     setHold: (on) => command("setHold", on),
     sendDtmf: (key) => command("sendDtmf", key),
+    switchDevice: () => {},
+    react: (emoji) => command("react", emoji),
     askToDraw: () => {},
     sendDraw: () => {},
     dismiss: () => setCall(null),

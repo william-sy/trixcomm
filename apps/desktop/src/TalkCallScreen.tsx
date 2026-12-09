@@ -208,8 +208,15 @@ export function MicLevelToggle({ onChange }: { onChange?: () => void }) {
   );
 }
 
-/** In a Talk call: microphone, speaker, camera and its quality, switched without leaving. */
-function DeviceButton({ calls }: { calls: TalkCalls }) {
+/** What the device menu needs of a call (Talk or Matrix). */
+interface DeviceCalls {
+  call: { local?: MediaStream } | null;
+  switchDevice: (kind: "audioinput" | "videoinput", id: string | null) => void;
+  setNoise: (level: NoiseSuppression) => void;
+}
+
+/** In a call: microphone, speaker, camera and its quality, switched without leaving. */
+export function DeviceButton({ calls }: { calls: DeviceCalls }) {
   const [open, setOpen] = useState(false);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => { if (open) void navigator.mediaDevices.enumerateDevices().then(setDevices); }, [open]);
@@ -623,7 +630,7 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
 
 const REACTIONS = ["👍", "❤️", "😂", "👏", "😮", "🎉"];
 
-function ReactButton({ onReact, disabled }: { onReact: (emoji: string) => void; disabled?: boolean }) {
+export function ReactButton({ onReact, disabled }: { onReact: (emoji: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="bg-anchor">

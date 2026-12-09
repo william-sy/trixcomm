@@ -14,7 +14,7 @@ import { currentSettings, onSettingsChanged } from "./settings";
 import { canPickSpeaker } from "./SpeakerPicker";
 import type { Conversation } from "./types";
 import { formatDuration } from "./voice";
-import { BackgroundButton, SpeakerButton } from "./TalkCallScreen";
+import { BackgroundButton, DeviceButton, ReactButton, SpeakerButton } from "./TalkCallScreen";
 import { ZoomView } from "./ZoomView";
 
 /** Plays a stream; uses the speaker chosen in Settings where the webview allows it. */
@@ -90,6 +90,8 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
   const [screenDraw, setScreenDraw] = useState<DrawState>({ tool: null, color: COLORS[0]! });
   const [clearKey, setClearKey] = useState(0);
   const [shotNotice, setShotNotice] = useState<string | null>(null);
+  // Every full hour in the call: a hint to take a break, until you close it.
+  const [breakSeen, setBreakSeen] = useState(0);
   useEffect(() => {
     if (!shotNotice) return;
     const timer = window.setTimeout(() => setShotNotice(null), 4000);
@@ -114,6 +116,7 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
   if (!inWindow && !(call.direction === "in" && call.phase === "ringing")) return null;
   if (screenDraw.tool && call.canDraw !== "yes") setScreenDraw({ ...screenDraw, tool: null });
   const name = conversation?.name || call.peer;
+  const hours = call.phase === "connected" && call.connectedAt ? Math.floor((now - call.connectedAt) / 3_600_000) : 0;
   const avatar = <Avatar account={call.account} media={conversation?.avatar} name={name} className="big" />;
   const status = statusText(call, now);
 
@@ -141,6 +144,7 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
       {!call.minimized && <BackgroundButton onPick={calls.setBackground} disabled={!call.local?.getVideoTracks().length} />}
       <button className={`call-btn ${call.sharing ? "on" : ""}`} title={call.sharing ? t("mxcall.stopShare") : t("mxcall.share")} disabled={call.phase !== "connected"}
         onClick={() => calls.setSharing(!call.sharing)}><ShareScreenIcon /></button>
+      {!call.minimized && inWindow && <ReactButton onReact={calls.react} disabled={call.phase !== "connected"} />}
       <button className="call-btn decline" title={t("mxcall.hangup")} disabled={call.phase === "ended"} onClick={calls.hangup}><CallIcon /></button>
     </div>
   );
@@ -168,7 +172,10 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
         <span className="muted">{status}</span>
         {call.sharing && <button className="sharing-pill" onClick={() => void calls.setSharing(false)}><ShareScreenIcon /> {t("share.youreSharing")} · <b>{t("mxcall.stopShare")}</b></button>}
         <span className="spacer" />
-        <SpeakerButton onNoise={calls.setNoise} />
+        {inWindow ? <DeviceButton calls={calls} /> : <SpeakerButton onNoise={calls.setNoise} />}
+        {hours > breakSeen && (
+          <span className="break-pill" role="status">{t("talkcall.breakHint", { count: hours })}<button title={t("talkcall.breakClose")} onClick={() => setBreakSeen(hours)}>✕</button></span>
+        )}
         {stage && pipSupported() && <button className="icon-btn" title={t("mxcall.pip")} onClick={pictureInPicture}>⧉</button>}
         {!own && <button className="icon-btn" title={win.floating ? t("call.fullSize") : t("call.smallWindow")} onClick={win.toggle}>{win.floating ? <ExpandIcon /> : <PopInIcon />}</button>}
         {inWindow?.onPopOut && <button className="icon-btn" title={t("call.ownWindow")} onClick={inWindow.onPopOut}><NewWindowIcon /></button>}
@@ -195,6 +202,14 @@ export function CallScreen({ calls, conversation, inWindow }: Props) {
         {call.local && call.cameraOn && <Media key={call.local.getVideoTracks()[0]?.id} stream={call.local} muted className="call-tile self" />}
       </div>
       {controls}
+      {/* Reactions floating up over the call (theirs, when they use Trixcomm, and yours). */}
+      <div className="talk-reactions" aria-live="polite">
+        {(call.reactions ?? []).map((r, i) => (
+          <span key={r.id} className="talk-reaction" style={{ left: `${8 + ((r.id * 37) % 60)}%`, animationDelay: `${(i % 3) * 0.05}s` }}>
+            {r.emoji}{r.name && <small>{r.name}</small>}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
