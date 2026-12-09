@@ -1417,7 +1417,14 @@ html.reminder-page .meeting-reminder { inset: 0; border-radius: 12px; box-shadow
 .prejoin-consent input { margin-top: 2px; flex: none; }
 
 /* ---------- Sharing your screen ---------- */
-.break-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+/* The hourly break reminder: slowly pulsing in the accent colour so it isn't overlooked (with less
+   motion it stays in the full accent colour, the animation's end). */
+.break-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--accent); color: #fff; animation: break-pulse 2.4s ease-in-out infinite; }
+@keyframes break-pulse {
+  0%, 100% { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+  50% { background: color-mix(in srgb, var(--accent) 35%, rgba(255, 255, 255, 0.08)); box-shadow: 0 0 0 0 transparent; }
+}
 .break-pill button { border: none; background: none; color: inherit; opacity: 0.7; cursor: pointer; padding: 0 4px; font-size: 11px; }
 .break-pill button:hover { opacity: 1; }
 .sharing-pill { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: #c4314b; color: #fff; }
