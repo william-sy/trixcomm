@@ -1212,10 +1212,11 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .cloud-picker p.small { font-size: 12px; margin: 0; }
 
 /* Calendar (Nextcloud CalDAV), Teams-like week */
-.calendar-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-main); }
-.calendar-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.calendar-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-main); container-type: inline-size; }
+.calendar-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; row-gap: 6px; }
+.calendar-head > *, .calendar-head .btn, .calendar-span button { white-space: nowrap; flex: none; }
 .calendar-head h2 { font-size: 18px; margin: 0 8px 0 0; }
-.calendar-range { font-weight: 600; margin-left: 4px; }
+.calendar-range { font-weight: 600; margin-left: 4px; white-space: nowrap; }
 .calendar-head .spacer { flex: 1; }
 .calendar-list { right: 0; top: calc(100% + 4px); max-height: 320px; overflow-y: auto; }
 .calendar-list label { cursor: pointer; }
@@ -1232,7 +1233,7 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .calendar-days.grid { position: relative; }
 .calendar-gutter { position: relative; }
 .calendar-gutter span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--text-subtle); white-space: nowrap; }
-.calendar-day { position: relative; border-left: 1px solid var(--border); background-image: repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 1px, transparent 1px, transparent 48px); }
+.calendar-day { position: relative; border-left: 1px solid var(--border); background-image: repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 1px, transparent 1px, transparent 64px); }
 .calendar-day.today { background-color: color-mix(in srgb, var(--accent) 4%, transparent); }
 .calendar-event { position: absolute; display: flex; flex-direction: column; gap: 1px; padding: 3px 6px; overflow: hidden; text-align: left; font-size: 12px; border-radius: 4px;
   background: color-mix(in srgb, var(--cal) 22%, var(--bg-main)); border-left: 3px solid var(--cal); }
@@ -1240,6 +1241,18 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .calendar-event b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .calendar-event span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-event.past { opacity: 0.6; }
+/* A short meeting (a quarter of an hour): one line, its title. */
+.calendar-event.short { padding: 0 6px; justify-content: center; font-size: 11.5px; line-height: 14px; }
+/* The header in a narrow window: the views as a list, buttons with just their icon. */
+.calendar-span-select { display: none; width: auto; }
+@container (max-width: 820px) {
+  .calendar-span { display: none; }
+  .calendar-span-select { display: inline-block; }
+  .calendar-head .btn-label { display: none; }
+}
+@container (max-width: 560px) {
+  .calendar-head h2 { display: none; }
+}
 .calendar-now { position: absolute; left: 0; right: 0; height: 2px; background: #d13438; z-index: 2; pointer-events: none; }
 .calendar-now::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d13438; }
 .login-card.calendar-detail { width: min(460px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; border-top: 4px solid var(--cal); }

@@ -46,7 +46,7 @@ export function MeetNow({ orgs, onStart, onNotice }: { orgs: Org[]; onStart: (ke
 
   return (
     <span className="bg-anchor">
-      <button className="btn small call-join" onClick={() => setOpen(!open)}><CameraIcon /> {t("meet.now")}</button>
+      <button className="btn small call-join" title={t("meet.now")} onClick={() => setOpen(!open)}><CameraIcon /> <span className="btn-label">{t("meet.now")}</span></button>
       {open && (
         <div className="menu meet-now" onClick={(e) => e.stopPropagation()}>
           <b>{t("meet.giveTitle")}</b>

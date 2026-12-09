@@ -28,7 +28,9 @@ interface Item {
   calendarName: string;
 }
 
-const HOUR = 48; // px per hour in the grid
+const HOUR = 64; // px per hour in the grid (a quarter of an hour: one line of text)
+/** The shortest a meeting is drawn: a quarter of an hour, so short ones stay readable. */
+const MIN_DRAWN = 15 * 60_000;
 const HIDDEN = "trix.hiddenCalendars";
 const WORK_WEEK = "trix.calendarWorkWeek";
 const VIEW = "trix.calendarView";
@@ -138,8 +140,28 @@ export function CalendarPane({ orgs, convs, onOpenChat, onJoinCall, request }: P
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  // Start the day at 8:00, like Teams.
-  useEffect(() => { scroller.current?.scrollTo({ top: HOUR * 7.5 }); }, []);
+  // Start the day at 8:00, like Teams; the time at the top stays when the window changes size
+  // (growing it scrolls the view up to fit, which shrinking it back didn't undo).
+  const topHour = useRef(7.5);
+  const viewHeight = useRef(0);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTo({ top: HOUR * topHour.current });
+    viewHeight.current = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (el.clientHeight === viewHeight.current) return;
+      viewHeight.current = el.clientHeight;
+      el.scrollTop = HOUR * topHour.current;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [span === "month"]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onGridScroll = () => {
+    const el = scroller.current;
+    // Scrolled by you (not the view being fitted to a new size).
+    if (el && el.clientHeight === viewHeight.current) topHour.current = el.scrollTop / HOUR;
+  };
 
   useEffect(() => {
     let live = true;
@@ -196,6 +218,10 @@ export function CalendarPane({ orgs, convs, onOpenChat, onJoinCall, request }: P
             <button key={v} role="radio" aria-checked={span === v} className={span === v ? "on" : ""} onClick={() => setSpan(v)}>{t(`calendar.view.${v}`)}</button>
           ))}
         </div>
+        {/* A narrow window: the same choice as a list. */}
+        <select className="calendar-span-select" value={span} aria-label={t("calendar.title")} onChange={(e) => setSpan(e.target.value as Span)}>
+          {SPANS.map((v) => <option key={v} value={v}>{t(`calendar.view.${v}`)}</option>)}
+        </select>
         <span className="emoji-anchor">
           <button className="btn small" onClick={() => setShowCalendars(!showCalendars)}>{t("calendar.calendars")} ▾</button>
           {showCalendars && (
@@ -211,7 +237,7 @@ export function CalendarPane({ orgs, convs, onOpenChat, onJoinCall, request }: P
           )}
         </span>
         <MeetNow orgs={orgs} onStart={onJoinCall} onNotice={setError} />
-        <button className="btn primary small" disabled={!allCalendars.some((c) => c.writable)} onClick={() => setCreating(true)}>＋ {t("calendar.newMeeting")}</button>
+        <button className="btn primary small" title={t("calendar.newMeeting")} disabled={!allCalendars.some((c) => c.writable)} onClick={() => setCreating(true)}>＋ <span className="btn-label">{t("calendar.newMeeting")}</span></button>
       </header>
       {error && <div className="notice" role="alert">{error}</div>}
       {span === "month" ? <MonthGrid days={days} month={week.getMonth()} items={items} now={now} onOpen={setOpen} onDay={openDay} /> : <>
@@ -233,7 +259,7 @@ export function CalendarPane({ orgs, convs, onOpenChat, onJoinCall, request }: P
           </div>
         ))}
       </div>
-      <div className="calendar-scroll" ref={scroller}>
+      <div className="calendar-scroll" ref={scroller} onScroll={onGridScroll}>
         <div className="calendar-days grid" style={{ ...cols, height: HOUR * 24 }}>
           <div className="calendar-gutter">
             {Array.from({ length: 23 }, (_, h) => <span key={h} style={{ top: HOUR * (h + 1) }}>{hourLabel(h + 1)}</span>)}
@@ -241,11 +267,12 @@ export function CalendarPane({ orgs, convs, onOpenChat, onJoinCall, request }: P
           {days.map((d) => (
             <div key={d.toISOString()} className={`calendar-day ${sameDay(d, now) ? "today" : ""}`}>
               {layoutDay(items, d).map(({ item, top, height, lane, lanes }) => (
-                <button key={item.event.uid + item.event.start} className={`calendar-event ${item.end < now ? "past" : ""} ${statusClass(item.event)}`}
+                <button key={item.event.uid + item.event.start} className={`calendar-event ${item.end < now ? "past" : ""} ${height < 30 ? "short" : ""} ${statusClass(item.event)}`}
+                  title={`${item.event.summary || t("calendar.noTitle")}\n${time(item.start)} – ${time(item.end)}`}
                   style={{ top, height, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, "--cal": item.color } as React.CSSProperties}
                   onClick={() => setOpen(item)}>
                   <b>{item.event.summary || t("calendar.noTitle")}</b>
-                  {height > 30 && <span>{time(item.start)} – {time(item.end)}{item.event.location && !firstUrl(item.event.location) ? ` · ${item.event.location}` : ""}</span>}
+                  {height > 36 && <span>{time(item.start)} – {time(item.end)}{item.event.location && !firstUrl(item.event.location) ? ` · ${item.event.location}` : ""}</span>}
                 </button>
               ))}
               {sameDay(d, now) && <div className="calendar-now" style={{ top: (now.getHours() + now.getMinutes() / 60) * HOUR }} />}
@@ -307,14 +334,17 @@ function layoutDay(items: Item[], day: Date) {
     out.push(...cluster);
     cluster = [];
   };
+  // Where a meeting ends on screen: at least a quarter of an hour after it starts, so a short one
+  // drawn that tall doesn't cover the next (back-to-back standups each get their own line).
+  const drawnEnd = (it: Item) => Math.min(Math.max(it.end.getTime(), it.start.getTime() + MIN_DRAWN), dayEnd);
   for (const item of timed) {
-    const s = Math.max(item.start.getTime(), dayStart), e = Math.min(item.end.getTime(), dayEnd);
+    const s = Math.max(item.start.getTime(), dayStart), e = drawnEnd(item);
     if (cluster.length && s >= clusterEnd) flush();
     const laneEnds: number[] = [];
-    for (const c of cluster) laneEnds[c.lane] = Math.max(laneEnds[c.lane] ?? 0, Math.min(c.item.end.getTime(), dayEnd));
+    for (const c of cluster) laneEnds[c.lane] = Math.max(laneEnds[c.lane] ?? 0, drawnEnd(c.item));
     let lane = 0;
     while (laneEnds[lane] !== undefined && laneEnds[lane]! > s) lane++;
-    cluster.push({ item, top: ((s - dayStart) / 3600_000) * HOUR, height: Math.max(20, ((e - s) / 3600_000) * HOUR - 2), lane, lanes: 1 });
+    cluster.push({ item, top: ((s - dayStart) / 3600_000) * HOUR, height: ((e - s) / 3600_000) * HOUR - 1, lane, lanes: 1 });
     clusterEnd = Math.max(clusterEnd, e);
   }
   flush();
