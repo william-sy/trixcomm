@@ -571,6 +571,12 @@ the Matrix server's job). What's actually missing:
       screen) and are painted on the captured drawing layer with a name tag, so everyone sees them
       in the share (Talk's apps too). Whole screen only. Matrix 1:1 calls too (2026-12-08), over a
       data channel "trix" the caller puts in its offer (Element ignores it). Not yet tried in a call
+- [x] Screen sharing for Talk and Matrix alike (2026-12-09, shareSession.ts): pause (the others see
+      the last picture marked paused), switch screens without stopping, widgets on the shared screen
+      (timer, stopwatch, clock, caption). Matrix calls caught up: ⚙ devices, reactions, break reminder
+- [ ] Presenter mode (your camera as a bubble on your shared screen, like Teams' Standout): on hold
+- [ ] Custom widgets: a web page you point at, shown on the shared screen (needs the drawing layer
+      to allow outside pages: a security decision first). Two screens at once: skipped
 - [x] Calls as a window inside the app: floats over the chats (move by the header, resize from the
       corner, size remembered), or fill the app; minimise to the small panel as before
 - [x] Speaker choice before joining and during calls (🔊): the webview's own output choice where it
