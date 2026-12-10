@@ -629,6 +629,8 @@ async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<(MeshCore, O
     let (mc, renamed) = connect(link).await?;
     let setup = async {
         let commands = mc.commands().clone();
+        // Bluetooth and a busy radio can take longer than the library's 5 seconds to answer.
+        commands.lock().await.set_default_timeout(Duration::from_secs(10));
         let c = commands.lock().await;
         let info = c.send_appstart().await.map_err(err)?;
         // The radio keeps no time of its own: messages carry ours.
@@ -894,7 +896,7 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
         }
         Command::Rename { name, done } => {
             let c = commands.lock().await;
-            let result = match c.set_name(&name).await {
+            let result = match answered(&c, c.set_name(&name)).await {
                 Ok(_) => c.send_advert(true).await.map(drop).map_err(err),
                 Err(e) => Err(err(e)),
             };
@@ -904,7 +906,9 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
             let _ = done.send(result);
         }
         Command::Channel { index, name, secret, done } => {
-            let result = commands.lock().await.set_channel(index, &name, &secret).await.map_err(err);
+            let c = commands.lock().await;
+            let result = answered(&c, c.set_channel(index, &name, &secret)).await;
+            drop(c);
             if result.is_ok() {
                 for e in core.lock().unwrap().set_channel(index, &name, secret) {
                     out.send(e);
@@ -916,7 +920,9 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
             let _ = done.send(commands.lock().await.send_advert(true).await.map(drop).map_err(err));
         }
         Command::Location { lat, lon, done } => {
-            let result = commands.lock().await.set_coords(lat, lon).await.map(drop).map_err(err);
+            let c = commands.lock().await;
+            let result = answered(&c, c.set_coords(lat, lon)).await.map(drop);
+            drop(c);
             if result.is_ok() {
                 if let Some(info) = core.lock().unwrap().info.as_mut() {
                     (info.adv_lat, info.adv_lon) = ((lat * 1e6).round() as i32, (lon * 1e6).round() as i32);
@@ -926,7 +932,10 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
         }
         Command::Permissions { permissions, done } => {
             let multi_acks = core.lock().unwrap().info.as_ref().map(|i| i.multi_acks).unwrap_or(0);
-            let result = commands.lock().await.send(&permissions.frame(multi_acks), Some(EventType::Ok)).await.map(drop).map_err(err);
+            let c = commands.lock().await;
+            let frame = permissions.frame(multi_acks);
+            let result = answered(&c, c.send(&frame, Some(EventType::Ok))).await.map(drop);
+            drop(c);
             if result.is_ok() {
                 if let Some(info) = core.lock().unwrap().info.as_mut() {
                     info.adv_loc_policy = u8::from(permissions.share_location);
@@ -946,7 +955,8 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
             }
         }
         Command::Logout { key, done } => {
-            let _ = done.send(commands.lock().await.send_logout(key.to_vec()).await.map_err(err));
+            let c = commands.lock().await;
+            let _ = done.send(answered(&c, c.send_logout(key.to_vec())).await);
         }
         Command::Cli { prefix, command, done } => {
             let Some(bytes) = unhex(&prefix) else { return drop(done.send(Err(err("not a contact")))) };
@@ -966,7 +976,9 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
             }
         }
         Command::Contact { contact, done } => {
-            let result = commands.lock().await.add_contact(&contact).await.map_err(err);
+            let c = commands.lock().await;
+            let result = answered(&c, c.add_contact(&contact)).await;
+            drop(c);
             if result.is_ok() {
                 let known = core.lock().unwrap().peers.get_mut(&hex(&contact.public_key[..6])).map(|peer| peer.contact = contact).is_some();
                 // A new contact: the list again, so it shows.
@@ -981,7 +993,9 @@ async fn handle(mc: &MeshCore, core: &Mutex<Core>, out: &Out, command: Command, 
             let _ = done.send(result);
         }
         Command::ImportCard { card, done } => {
-            let result = commands.lock().await.import_contact(&card).await.map_err(err);
+            let c = commands.lock().await;
+            let result = answered(&c, c.import_contact(&card)).await;
+            drop(c);
             if result.is_ok() {
                 if let Ok(contacts) = commands.lock().await.get_contacts(0).await {
                     for e in core.lock().unwrap().set_contacts(&contacts) {
@@ -1187,4 +1201,41 @@ fn unhex32(s: &str) -> Option<[u8; 32]> {
         *b = u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()?;
     }
     Some(out)
+}
+
+/**
+ * A command the radio answers with OK, its refusal caught too: the library only waits for the
+ * answer it expects, so the radio saying no (an error answer) came out as "Timeout waiting for
+ * Some(Ok)" after a while. Both now say what happened.
+ */
+async fn answered<T>(c: &meshcore_rs::commands::CommandHandler, run: impl std::future::Future<Output = meshcore_rs::Result<T>>) -> Result<T> {
+    let refusal = async {
+        match c.wait_for_event(Some(EventType::Error), HashMap::new(), Duration::from_secs(30)).await {
+            Ok(event) => event,
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        result = run => result.map_err(|e| match e {
+            meshcore_rs::Error::Timeout(_) => err("the radio didn't answer in time (busy, or the connection is slow); try again"),
+            e => err(e),
+        }),
+        event = refusal => Err(err(refused(&event))),
+    }
+}
+
+/// The radio's reason for saying no (MeshCore's error codes).
+fn refused(event: &meshcore_rs::MeshCoreEvent) -> String {
+    let code = match &event.payload {
+        EventPayload::String(s) => s.bytes().next().unwrap_or(0),
+        _ => 0,
+    };
+    match code {
+        1 => "the radio doesn't know this command (its firmware may be older)".into(),
+        2 => "the radio couldn't find that (a contact or channel it doesn't have)".into(),
+        3 => "the radio's list is full (contacts or channels)".into(),
+        4 => "the radio can't do that right now".into(),
+        6 => "the radio refused the value".into(),
+        n => format!("the radio refused (error {n})"),
+    }
 }
