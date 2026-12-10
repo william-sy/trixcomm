@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { backend, isLive, mediaUrl, type ImagePack, type PackImage } from "./backend";
-import { t } from "./i18n";
+import { t, type Key } from "./i18n";
+import { EMOJI_STYLES, type Settings } from "./settings";
+import { Group, Row } from "./SettingsRows";
+import { SKIN_SWATCHES } from "./skinTone";
 import { useOrgs } from "./store";
 
 const SHORTCODE = /^[a-zA-Z0-9_+-]{2,32}$/;
@@ -17,8 +20,35 @@ async function shrink(dataUrl: string): Promise<{ mime: string; data: string }> 
   return { mime: "image/png", data: canvas.toDataURL("image/png").split(",")[1]! };
 }
 
-/** Settings → Emoji & stickers: the user's own pack (Matrix image pack, also used by Element). */
-export function EmojiSettings() {
+/** How emoji look: their style (font) and your skin tone. */
+function EmojiLook({ settings, set }: { settings: Settings; set: (patch: Partial<Settings>) => void }) {
+  return (
+    <Group title={t("emoji.look")}>
+      <Row label={t("emoji.style")} hint={t("emoji.styleHint")}>
+        <div className="emoji-styles" role="radiogroup">
+          {EMOJI_STYLES.map((style) => (
+            <button key={style} role="radio" aria-checked={settings.emojiStyle === style} className={`emoji-style ${settings.emojiStyle === style ? "on" : ""}`}
+              style={{ fontFamily: style === "twemoji" ? "Twemoji" : style === "noto" ? '"Noto Emoji"' : undefined }} onClick={() => set({ emojiStyle: style })}>
+              <span className="emoji-style-sample">😀 👍 🎉 ❤️</span>
+              <small>{t(`emoji.style.${style}`)}</small>
+            </button>
+          ))}
+        </div>
+      </Row>
+      <Row label={t("emoji.skinTone")} hint={t("emoji.skinToneHint")}>
+        <div className="emoji-skins" role="radiogroup">
+          {SKIN_SWATCHES.map((swatch, i) => (
+            <button key={swatch} role="radio" aria-checked={(settings.skinTone ?? 0) === i} className={`emoji-skin ${(settings.skinTone ?? 0) === i ? "on" : ""}`}
+              title={t(`emoji.skin.${i}` as Key)} onClick={() => set({ skinTone: i })}>{swatch}</button>
+          ))}
+        </div>
+      </Row>
+    </Group>
+  );
+}
+
+/** Settings → Emoji & stickers: how emoji look, and the user's own pack (Matrix image pack, also used by Element). */
+export function EmojiSettings({ settings, set }: { settings: Settings; set: (patch: Partial<Settings>) => void }) {
   const orgs = useOrgs().filter((o) => o.protocol === "matrix");
   const [account, setAccount] = useState(orgs[0]?.id ?? "");
   const [pack, setPack] = useState<ImagePack | null>(null);
@@ -64,9 +94,11 @@ export function EmojiSettings() {
     backend.saveOwnPack(account, pack).then(() => { setDirty(false); setError(null); }).catch((e) => setError(String(e))).finally(() => setBusy(false));
   };
 
-  if (!orgs.length) return <p className="hint">{t("emojiSettings.matrixOnly")}</p>;
+  const look = <EmojiLook settings={settings} set={set} />;
+  if (!orgs.length) return <>{look}<p className="hint">{t("emojiSettings.matrixOnly")}</p></>;
   return (
     <>
+      {look}
       <section>
         <h2>{t("emojiSettings.title")}</h2>
         <p className="hint">{t("emojiSettings.hint")}</p>

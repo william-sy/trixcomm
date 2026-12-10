@@ -40,6 +40,7 @@ import { draftKey, draftOf, keepDraft } from "./drafts";
 import { chatLinkText } from "./chatLinks";
 import { droppedCloudFile, endCloudDrag, isCloudDrag } from "./cloudDrag";
 import { loadShortcodes, shortcodeOf } from "./emojiShortcodes";
+import { toned, useSkinTone } from "./skinTone";
 import { PinnedBar, PinnedDialog, usePinned } from "./Pinned";
 import { TranslationLine, useTranslation } from "./Translate";
 import { ReconnectButton } from "./Offline";
@@ -418,6 +419,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
     pinned: pinnedIds.has(m.id),
   });
   const threadRoot = threadId ? byId.get(threadId) : undefined;
+  // Your skin tone for the quick reactions (loads which emoji have tones).
+  useSkinTone();
   // Emoji names for the reactions' tooltips (loaded once, when there are reactions).
   const [, setCodesReady] = useState(false);
   const hasReactions = messages.some((m) => m.reactions?.length);
@@ -1023,7 +1026,7 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
           )}
           {!editing && !m.deleted && !m.encrypted && (onReply || onThread || onReact || onStatus) && (
             <div className={`msg-actions ${popup ? "pinned" : ""}`}>
-              {onReact && QUICK_REACTIONS.map((e) => (
+              {onReact && QUICK_REACTIONS.map((plain) => toned(plain)).map((e) => (
                 <button key={e} className="icon-btn quick" title={t("message.reactWith", { emoji: e })} onClick={() => onReact(e)}>{e}</button>
               ))}
               {onReact && (

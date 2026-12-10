@@ -2051,5 +2051,19 @@
   "widget.corner.bl": "Linksonder",
   "widget.add": "Tonen",
   "widget.removeAll": "Alles weghalen ({count})",
-  "widget.timesUp": "De tijd is om"
+  "widget.timesUp": "De tijd is om",
+  "emoji.look": "Hoe emoji eruitzien",
+  "emoji.style": "Stijl",
+  "emoji.styleHint": "De eigen emoji van de computer, of een stijl die er op elke computer hetzelfde uitziet. Anderen zien jouw emoji in hun eigen stijl.",
+  "emoji.style.system": "Van deze computer",
+  "emoji.style.twemoji": "Twemoji (kleur)",
+  "emoji.style.noto": "Noto (omlijnd)",
+  "emoji.skinTone": "Huidskleur",
+  "emoji.skinToneHint": "Voor emoji met mensen en handen (👍 👋 🙏), in de kiezer, de snelle reacties en de :naam-suggesties.",
+  "emoji.skin.0": "Standaard",
+  "emoji.skin.1": "Licht",
+  "emoji.skin.2": "Middellicht",
+  "emoji.skin.3": "Middel",
+  "emoji.skin.4": "Middeldonker",
+  "emoji.skin.5": "Donker"
 }

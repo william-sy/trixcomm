@@ -12,6 +12,7 @@
     "check:locales": "node scripts/check-locales.mjs"
   },
   "dependencies": {
+    "@fontsource/noto-emoji": "5.3.3",
     "@mediapipe/tasks-vision": "1.2.2",
     "@sapphi-red/web-noise-suppressor": "0.4.2",
     "@tauri-apps/api": "^2.12.5",
@@ -21,7 +22,8 @@
     "jsqr": "1.4.0",
     "katex": "0.19.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "twemoji-colr-font": "15.0.3"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4",

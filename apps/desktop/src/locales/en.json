@@ -2051,5 +2051,19 @@
   "widget.corner.bl": "Bottom left",
   "widget.add": "Show",
   "widget.removeAll": "Remove all ({count})",
-  "widget.timesUp": "Time's up"
+  "widget.timesUp": "Time's up",
+  "emoji.look": "How emoji look",
+  "emoji.style": "Style",
+  "emoji.styleHint": "The computer's own emoji, or a style that looks the same on every computer. Others see your emoji in their own style.",
+  "emoji.style.system": "This computer's",
+  "emoji.style.twemoji": "Twemoji (colour)",
+  "emoji.style.noto": "Noto (outline)",
+  "emoji.skinTone": "Skin tone",
+  "emoji.skinToneHint": "For emoji with people and hands (👍 👋 🙏), in the picker, the quick reactions and :name suggestions.",
+  "emoji.skin.0": "Default",
+  "emoji.skin.1": "Light",
+  "emoji.skin.2": "Medium-light",
+  "emoji.skin.3": "Medium",
+  "emoji.skin.4": "Medium-dark",
+  "emoji.skin.5": "Dark"
 }

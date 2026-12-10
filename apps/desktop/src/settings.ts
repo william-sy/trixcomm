@@ -18,6 +18,15 @@ export type Motion = "system" | "reduced";
 
 export type NotifyLevel = "all" | "mentions" | "off";
 
+export type EmojiStyle = "system" | "twemoji" | "noto";
+export const EMOJI_STYLES: readonly EmojiStyle[] = ["system", "twemoji", "noto"];
+/** The emoji fonts for each style, before the computer's own (for emoji a font lacks). */
+const EMOJI_FONTS: Record<EmojiStyle, string> = {
+  system: `"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`,
+  twemoji: `"Twemoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`,
+  noto: `"Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`,
+};
+
 /** The search box's groups, and the accounts it leaves out. */
 export interface QuickSearchPrefs { chats: boolean; people: boolean; messages: boolean; files: boolean; skip: string[] }
 
@@ -155,6 +164,10 @@ export interface Settings {
   meetingReminder: "window" | "app";
   /** Size of messages that are only emoji (or custom emoji). */
   emojiSize: "small" | "medium" | "large";
+  /** How emoji look: the computer's own, Twemoji (colour) or Noto Emoji (outline). */
+  emojiStyle: EmojiStyle;
+  /** Your skin tone for emoji that have one (skinTone.ts): 0 the default yellow, 1–5 light to dark. */
+  skinTone: number;
   /** Own colours over the theme (CSS variable -> colour), e.g. "--bg-main". */
   colors: Record<string, string>;
   /** Behind the messages: a pattern, your own picture, or nothing (the background colour). */
@@ -228,6 +241,8 @@ const defaults: Settings = {
   reminderSound: "chime",
   ringtoneName: null,
   emojiSize: "medium",
+  emojiStyle: "system",
+  skinTone: 0,
   colors: {},
   wallpaper: null,
   wallpaperPicture: null,
@@ -319,6 +334,7 @@ export function applySettings(s: Settings) {
   root.style.setProperty("--font-size", fontSizes[s.fontSize]);
   root.setAttribute("data-density", s.density);
   root.style.setProperty("--jumbo-size", { small: "28px", medium: "40px", large: "64px" }[s.emojiSize]);
+  root.style.setProperty("--emoji-font", EMOJI_FONTS[s.emojiStyle] ?? EMOJI_FONTS.system);
   setLanguage(s.language);
   setClock(s.clock);
 }

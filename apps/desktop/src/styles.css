@@ -158,7 +158,7 @@ body {
   color: var(--text);
   /* Linux's usual fonts named before system-ui, and the emoji fonts last: with only system-ui,
      WebKitGTK could keep drawing the text after an emoji in the emoji font (boxes). */
-  font: var(--font-size, 14px)/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  font: var(--font-size, 14px)/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, var(--emoji-font, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji");
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -2003,3 +2003,15 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .share-widget-label { font-size: 22px; }
 .share-widget.urgent { background: color-mix(in srgb, var(--accent) 85%, #000); }
 .share-widget.done { background: #c4314b; animation: break-pulse 1.2s ease-in-out infinite; }
+
+/* Emoji styles and skin tone (Settings → Emoji & stickers, and the picker). */
+.emoji-styles { display: flex; flex-wrap: wrap; gap: 8px; }
+.emoji-style { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.emoji-style.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.emoji-style-sample { font-size: 22px; letter-spacing: 2px; }
+.emoji-style small { font-family: -apple-system, "Segoe UI", sans-serif; color: var(--text-muted); }
+.emoji-skins { display: flex; gap: 2px; }
+.emoji-skin { width: 30px; height: 30px; border-radius: 6px; font-size: 18px; }
+.emoji-skin.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.emoji-picker .emoji-skins { padding: 2px 6px 4px; justify-content: flex-end; }
+.emoji-picker .emoji-skin { width: 24px; height: 24px; font-size: 15px; }

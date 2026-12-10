@@ -59,7 +59,7 @@ export function SettingsDialog({ initialTab = "general", settings, onChange, onC
           {tab === "notifications" && <Notifications settings={settings} set={set} />}
           {tab === "audio" && <AudioVideoSettings settings={settings} set={set} />}
           {tab === "devices" && <ExternalDevices settings={settings} set={set} />}
-          {tab === "emoji" && <EmojiSettings />}
+          {tab === "emoji" && <EmojiSettings settings={settings} set={set} />}
           {tab === "privacy" && <Privacy settings={settings} set={set} />}
           {tab === "shortcuts" && <Shortcuts settings={settings} set={set} />}
           {tab === "about" && <About settings={settings} set={set} />}

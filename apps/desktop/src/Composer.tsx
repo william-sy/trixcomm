@@ -4,6 +4,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { autoReplace, finishReplace } from "./emoticons";
 import { emojiByShortcode } from "./emojiShortcodes";
 import { searchEmojiNamed } from "./emojiSearch";
+import { toned, useSkinTone } from "./skinTone";
 import { applyFormat, insertTable as tableEdit, type Format } from "./format";
 import { AttachIcon, EmojiIcon, FormatIcon, MicIcon, PlusIcon, SendIcon } from "./Icons";
 import { sendLaterChoices } from "./scheduled";
@@ -178,6 +179,7 @@ export function Composer(p: Props) {
   // "#" and two letters: chats to link to. Not picked (Tab or a click), it stays a #hashtag.
   // ":smi": emoji by shortcode (yours first, then the standard ones), picked with Tab or Enter.
   const emojiQuery = !mentionHits.length ? /(?:^|\s):([a-z0-9_+-]{2,})$/i.exec(text.slice(0, cursor))?.[1] : undefined;
+  useSkinTone();
   const [emojiHits, setEmojiHits] = useState<{ name: string; emoji?: string; url?: string; label?: boolean }[]>([]);
   const [emojiPick, setEmojiPick] = useState(0);
   useEffect(() => {
@@ -193,7 +195,8 @@ export function Composer(p: Props) {
       if (!live) return;
       const have = new Set(codes.map((c) => c.emoji.replace(/\uFE0F/g, "")));
       const more = found.filter((f) => !have.has(f.emoji.replace(/\uFE0F/g, ""))).map((f) => ({ name: f.label, emoji: f.emoji, label: true }));
-      setEmojiHits([...custom.slice(0, 4), ...codes, ...more].slice(0, 8));
+      const all: { name: string; emoji?: string; url?: string; label?: boolean }[] = [...custom.slice(0, 4), ...codes, ...more];
+      setEmojiHits(all.slice(0, 8).map((h) => (h.emoji ? { ...h, emoji: toned(h.emoji) } : h)));
     });
     return () => { live = false; };
   }, [emojiQuery, packs]); // eslint-disable-line react-hooks/exhaustive-deps
