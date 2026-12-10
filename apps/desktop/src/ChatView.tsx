@@ -15,7 +15,7 @@ import { meshRemote } from "./ChatList";
 import { CloudFilePicker } from "./CloudFilePicker";
 import { Composer } from "./Composer";
 import { ForwardDialog } from "./ForwardDialog";
-import type { Attachment, CloudFile, Conversation, Member, Message, Outgoing } from "./types";
+import type { Attachment, CloudFile, Conversation, Member, Message, Outgoing, Reaction } from "./types";
 import { dateLocale, t } from "./i18n";
 import { currentSettings } from "./settings";
 import { matches } from "./shortcuts";
@@ -39,6 +39,7 @@ import { useEscape, usePaneWidth, useSelectingText, useStickToBottom } from "./h
 import { draftKey, draftOf, keepDraft } from "./drafts";
 import { chatLinkText } from "./chatLinks";
 import { droppedCloudFile, endCloudDrag, isCloudDrag } from "./cloudDrag";
+import { loadShortcodes, shortcodeOf } from "./emojiShortcodes";
 import { PinnedBar, PinnedDialog, usePinned } from "./Pinned";
 import { TranslationLine, useTranslation } from "./Translate";
 import { ReconnectButton } from "./Offline";
@@ -417,6 +418,10 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
     pinned: pinnedIds.has(m.id),
   });
   const threadRoot = threadId ? byId.get(threadId) : undefined;
+  // Emoji names for the reactions' tooltips (loaded once, when there are reactions).
+  const [, setCodesReady] = useState(false);
+  const hasReactions = messages.some((m) => m.reactions?.length);
+  useEffect(() => { if (hasReactions) void loadShortcodes().then(() => setCodesReady(true)); }, [hasReactions]);
   // A file from Files held over the chat.
   const [cloudOver, setCloudOver] = useState(false);
 
@@ -1052,7 +1057,7 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
         {!!m.reactions?.length && (
           <div className="reactions">
             {m.reactions.map((r) => (
-              <button key={r.key} className={`reaction ${r.mine ? "mine" : ""}`} title={r.senders.join(", ")} onClick={() => onReact?.(r.key)} disabled={!onReact}>
+              <button key={r.key} className={`reaction ${r.mine ? "mine" : ""}`} title={reactionTitle(r)} onClick={() => onReact?.(r.key)} disabled={!onReact}>
                 {reactionPicture(account, r.key, emoji) ? <img className="reaction-emoji" src={reactionPicture(account, r.key, emoji)} alt={r.key} /> : r.key} <span>{r.count}</span>
               </button>
             ))}
@@ -1068,4 +1073,11 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
     </div>
     </div>
   );
+}
+
+/** A reaction's tooltip: the emoji's name, then who reacted, one per line. */
+function reactionTitle(r: Reaction): string {
+  const code = /^:[^:\s]+:$/.test(r.key) ? r.key : r.key.startsWith("mxc://") ? undefined : shortcodeOf(r.key);
+  const name = code ? (code.startsWith(":") ? code : `:${code}:`) : undefined;
+  return [name, ...r.senders.map((s) => `• ${s}`)].filter(Boolean).join("\n");
 }

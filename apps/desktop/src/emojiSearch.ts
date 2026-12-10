@@ -3,7 +3,7 @@
 import { locale } from "./i18n";
 
 interface Entry { hexcode: string; label: string; unicode: string; group?: number; order?: number; tags?: string[] }
-type Index = { emoji: string; words: string[]; order: number }[];
+type Index = { emoji: string; label: string; words: string[]; order: number }[];
 
 const COMPONENTS = 2; // skin tone and hair modifiers on their own
 const cache: Record<string, Promise<Entry[]>> = {};
@@ -19,7 +19,7 @@ async function buildIndex(): Promise<Index> {
       const words = [...e.label.toLowerCase().split(/[\s:,]+/), ...(e.tags ?? []).map((t) => t.toLowerCase())];
       const hit = byHex.get(e.hexcode);
       if (hit) hit.words.push(...words);
-      else byHex.set(e.hexcode, { emoji: e.unicode, words, order: e.order ?? 0 });
+      else byHex.set(e.hexcode, { emoji: e.unicode, label: e.label, words, order: e.order ?? 0 });
     }
   }
   return [...byHex.values()].sort((a, b) => a.order - b.order);
@@ -27,11 +27,16 @@ async function buildIndex(): Promise<Index> {
 
 let index: { lang: string; data: Promise<Index> } | null = null;
 
-/** Emoji whose name or keywords start with every word of `query`. */
-export async function searchEmoji(query: string, limit = 80): Promise<string[]> {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+/** Emoji whose name or keywords start with every word of `query`, with their names. */
+export async function searchEmojiNamed(query: string, limit = 80): Promise<{ emoji: string; label: string }[]> {
+  const terms = query.trim().toLowerCase().split(/[\s_]+/).filter(Boolean);
   if (!terms.length) return [];
   if (!index || index.lang !== locale()) index = { lang: locale(), data: buildIndex() };
   const data = await index.data;
-  return data.filter((e) => terms.every((t) => e.words.some((w) => w.startsWith(t)))).slice(0, limit).map((e) => e.emoji);
+  return data.filter((e) => terms.every((t) => e.words.some((w) => w.startsWith(t)))).slice(0, limit).map((e) => ({ emoji: e.emoji, label: e.label }));
+}
+
+/** Emoji whose name or keywords start with every word of `query`. */
+export async function searchEmoji(query: string, limit = 80): Promise<string[]> {
+  return (await searchEmojiNamed(query, limit)).map((e) => e.emoji);
 }
