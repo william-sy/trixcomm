@@ -29,7 +29,7 @@ function EmojiLook({ settings, set }: { settings: Settings; set: (patch: Partial
           {EMOJI_STYLES.map((style) => (
             <button key={style} role="radio" aria-checked={settings.emojiStyle === style} className={`emoji-style ${settings.emojiStyle === style ? "on" : ""}`}
               style={{ fontFamily: style === "twemoji" ? "Twemoji" : style === "noto" ? '"Noto Emoji"' : undefined }} onClick={() => set({ emojiStyle: style })}>
-              <span className="emoji-style-sample">😀 👍 🎉 ❤️</span>
+              <span className="emoji-style-sample">😀</span>
               <small>{t(`emoji.style.${style}`)}</small>
             </button>
           ))}

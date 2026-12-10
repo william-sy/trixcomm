@@ -2008,10 +2008,10 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .share-widget.done { background: #c4314b; animation: break-pulse 1.2s ease-in-out infinite; }
 
 /* Emoji styles and skin tone (Settings → Emoji & stickers, and the picker). */
-.emoji-styles { display: flex; flex-wrap: wrap; gap: 8px; }
-.emoji-style { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.emoji-styles { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.emoji-style { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .emoji-style.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.emoji-style-sample { font-size: 22px; letter-spacing: 2px; }
+.emoji-style-sample { font-size: 26px; line-height: 1.2; }
 .emoji-style small { font-family: -apple-system, "Segoe UI", sans-serif; color: var(--text-muted); }
 .emoji-skins { display: flex; gap: 2px; }
 .emoji-skin { width: 30px; height: 30px; border-radius: 6px; font-size: 18px; }

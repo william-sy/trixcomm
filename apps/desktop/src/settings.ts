@@ -330,10 +330,18 @@ export function applySettings(s: Settings) {
   root.style.setProperty("--jumbo-size", { small: "28px", medium: "40px", large: "64px" }[s.emojiSize]);
   // An attribute, not a font variable: WebKit didn't redraw text when only a variable in the body's
   // font changed (the new style showed after a restart).
-  root.setAttribute("data-emoji", EMOJI_STYLES.includes(s.emojiStyle) ? s.emojiStyle : "system");
-  // The style's font loaded right away (fonts otherwise load on first use, a moment later).
-  const family = s.emojiStyle === "twemoji" ? "Twemoji" : s.emojiStyle === "noto" ? '"Noto Emoji"' : null;
-  if (family) void document.fonts?.load(`16px ${family}`, "😀👍").catch(() => {});
+  // Switched once the style's font is there: WebKit drew the computer's emoji while it loaded and
+  // didn't redraw when it arrived (the style showed after a restart).
+  const style = EMOJI_STYLES.includes(s.emojiStyle) ? s.emojiStyle : "system";
+  const family = style === "twemoji" ? "Twemoji" : style === "noto" ? '"Noto Emoji"' : null;
+  const show = () => {
+    if (current.emojiStyle !== s.emojiStyle) return; // chosen again meanwhile
+    root.setAttribute("data-emoji", style);
+    // A reflow, so text already on screen is drawn again in the new font.
+    void document.body?.offsetHeight;
+  };
+  if (!family || !document.fonts) show();
+  else void document.fonts.load(`16px ${family}`, "😀👍🎉❤️").then(show, show);
   setLanguage(s.language);
   setClock(s.clock);
 }
