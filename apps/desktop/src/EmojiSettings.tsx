@@ -28,7 +28,7 @@ function EmojiLook({ settings, set }: { settings: Settings; set: (patch: Partial
         <div className="emoji-styles" role="radiogroup">
           {EMOJI_STYLES.map((style) => (
             <button key={style} role="radio" aria-checked={settings.emojiStyle === style} className={`emoji-style ${settings.emojiStyle === style ? "on" : ""}`}
-              style={{ fontFamily: style === "twemoji" ? "Twemoji" : style === "noto" ? '"Noto Emoji"' : undefined }} onClick={() => set({ emojiStyle: style })}>
+              style={{ fontFamily: style === "twemoji" ? '"Trix Twemoji", sans-serif' : style === "noto" ? '"Trix Noto Emoji", sans-serif' : '-apple-system, sans-serif, "Apple Color Emoji"' }} onClick={() => set({ emojiStyle: style })}>
               <span className="emoji-style-sample">😀</span>
               <small>{t(`emoji.style.${style}`)}</small>
             </button>

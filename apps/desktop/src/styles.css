@@ -162,9 +162,10 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
-/* Emoji styles (Settings → Emoji & stickers): the style's font before the computer's own emoji. */
-:root[data-emoji="twemoji"] body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, "Twemoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; }
-:root[data-emoji="noto"] body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, "Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; }
+/* Emoji styles (Settings → Emoji & stickers): the style's font first, for emoji only (emojiFonts.css);
+   after the system font it never came into play, as the Mac's system font brings Apple's emoji. */
+:root[data-emoji="twemoji"] body { font-family: "Trix Twemoji", -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; }
+:root[data-emoji="noto"] body { font-family: "Trix Noto Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 input, textarea { font: inherit; color: inherit; }
 kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }

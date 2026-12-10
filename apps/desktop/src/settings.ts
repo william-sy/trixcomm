@@ -288,6 +288,14 @@ window.addEventListener("storage", (e) => {
   listeners.forEach((l) => l(next));
 });
 
+/**
+ * The Settings dialog saved a change (App's setSettings): the parts of the app that follow a setting
+ * (the skin tone, the search's groups, …) hear of it too, not only of changes made elsewhere.
+ */
+export function settingsChanged(next: Settings) {
+  listeners.forEach((l) => l(next));
+}
+
 export function onSettingsChanged(listener: (s: Settings) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -333,7 +341,7 @@ export function applySettings(s: Settings) {
   // Switched once the style's font is there: WebKit drew the computer's emoji while it loaded and
   // didn't redraw when it arrived (the style showed after a restart).
   const style = EMOJI_STYLES.includes(s.emojiStyle) ? s.emojiStyle : "system";
-  const family = style === "twemoji" ? "Twemoji" : style === "noto" ? '"Noto Emoji"' : null;
+  const family = style === "twemoji" ? '"Trix Twemoji"' : style === "noto" ? '"Trix Noto Emoji"' : null;
   const show = () => {
     if (current.emojiStyle !== s.emojiStyle) return; // chosen again meanwhile
     root.setAttribute("data-emoji", style);

@@ -4,8 +4,7 @@ import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
 import "./styles.css";
 // The emoji styles to choose from (Settings → Emoji & stickers); a font loads only once it's used.
-import "twemoji-colr-font/twemoji.css";
-import "@fontsource/noto-emoji/400.css";
+import "./emojiFonts.css";
 import "./keys";
 import "./a11y";
 import { applySettings, loadSettings } from "./settings";

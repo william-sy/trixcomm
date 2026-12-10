@@ -21,7 +21,7 @@ import { matches } from "./shortcuts";
 import { PRESENCE_KEY, useAutoAway, useMeetingNow } from "./presence";
 import { dndActive, dndStatus, setDnd, useDnd } from "./dnd";
 import { warmUpEffects } from "./cameraEffects";
-import { applySettings, currentSettings, loadSettings, onSettingsChanged, saveSettings, type Settings } from "./settings";
+import { applySettings, currentSettings, loadSettings, onSettingsChanged, saveSettings, type Settings, settingsChanged } from "./settings";
 import type { Attachment, Conversation, Outgoing, PresenceState } from "./types";
 
 import { OrgsContext, initialState, isUnread, reducer, timeline, unreadByOrg, type Action, type OrgFilter } from "./store";
@@ -297,6 +297,7 @@ export function App() {
     setSettingsState(next);
     saveSettings(next);
     applySettings(next);
+    settingsChanged(next);
     // A new microphone boost: a Matrix call here hears it at once (starting its audio engine if
     // the boost alone needs one). A Talk call's own page follows through the storage event.
     if (s.micGain !== settings.micGain || s.micLevel !== settings.micLevel) {
