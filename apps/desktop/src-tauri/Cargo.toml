@@ -1,6 +1,6 @@
 [package]
 name = "ms-trix-desktop"
-version = "1.9.7"
+version = "1.9.8"
 description = "Trixcomm desktop app"
 license = "GPL-3.0-or-later"
 edition = "2024"

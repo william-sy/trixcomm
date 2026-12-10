@@ -1,5 +1,32 @@
 # Release notes
 
+## 1.9.8 (2026-12-10)
+
+### New
+- **Pause your screen share:** ⏸ on the sharing bar. The others keep seeing the last picture,
+  marked paused, while you look at something private; ▶ Resume shows your screen again.
+- **Switch screens while sharing:** ⇄ on the sharing bar shares another screen or window
+  without stopping.
+- **Widgets on your shared screen:** a timer, stopwatch, clock or caption in a corner (⏱ on the
+  sharing bar). Everyone sees them in the share, also in Talk's own apps.
+- **Matrix calls catch up with Talk calls:** switch microphone or camera during the call (⚙),
+  reactions, and the hourly break reminder.
+- **MeshCore: add contacts:** radios your radio heard but didn't add (a repeater, someone's
+  radio) are listed in Settings → Accounts → the radio → Contacts, to add with one click; or
+  paste a contact link from MeshCore's app (Share contact).
+
+### Changed
+- **The break reminder in a call** pulses slowly in your accent colour, so it isn't overlooked.
+- **The sharing bar is tidier:** the choices you need less often (who may draw, the pointer's
+  style) are under ⋯.
+
+### Fixed
+- **Calendar:** short meetings back to back (three 15-minute standups) no longer cover each
+  other; the time at the top stays when you make the window bigger and smaller again; the header
+  fits a narrow window.
+- **MeshCore:** when the radio refuses something, Trixcomm now says why, instead of
+  "Timeout waiting for Some(Ok)"; slow connections (Bluetooth) get more time to answer.
+
 ## 1.9.7 (2026-12-08)
 
 ### New
