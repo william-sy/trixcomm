@@ -129,7 +129,10 @@ export function Composer(p: Props) {
   }, [emoji, stickers]); // eslint-disable-line react-hooks/exhaustive-deps
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
-  // The box grows with what you type, up to 8 lines (as in Element), then scrolls.
+  // The box grows with what you type, up to 8 lines (as in Element), then scrolls. Past two lines
+  // the text gets the whole width and the buttons go below it (its scrollbar at the box's edge);
+  // back beside it at one line (in between it stays as it is, so it doesn't jump back and forth).
+  const [tall, setTall] = useState(false);
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -142,7 +145,10 @@ export function Composer(p: Props) {
     el.style.height = `${height}px`;
     el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
     if (mirrorRef.current) mirrorRef.current.scrollTop = el.scrollTop;
-  }, [text, rich]);
+    const lines = Math.round((el.scrollHeight - padding) / line);
+    if (!tall && lines > 2) setTall(true);
+    else if (tall && lines <= 1) setTall(false);
+  }, [text, rich, tall]);
   // A chat just opened: the cursor in the message box, at the end of a draft. Not while a dialog
   // or another text field (the search box, a form) has the keyboard.
   useEffect(() => {
@@ -456,7 +462,7 @@ export function Composer(p: Props) {
           <button className="btn primary small" onClick={() => voice.finish(true)}>{t("composer.sendVoice")}</button>
         </div>
       )}
-      <div className="composer-row" hidden={voice.recording}>
+      <div className={`composer-row ${tall ? "tall" : ""}`} hidden={voice.recording}>
         <div className="input-wrap">
           <div className="input-mirror" ref={mirrorRef} aria-hidden>{mirror(text, [...Object.keys(mentioned).map((n) => `@${n}`), ...Object.keys(linked).map((n) => `#${n}`)])}{"​"}</div>
           <textarea

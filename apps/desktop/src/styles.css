@@ -388,6 +388,9 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .fmt:hover { background: var(--bg-hover); color: var(--text); }
 .fmt-B { font-weight: 700; } .fmt-I { font-style: italic; } .fmt-U { text-decoration: underline; } .fmt-S { text-decoration: line-through; }
 .composer-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; padding: 6px 8px 6px 14px; }
+/* A long message: the text the whole width, the buttons on a row below it, on the right. */
+.composer-row.tall { justify-content: flex-end; }
+.composer-row.tall .input-wrap { flex-basis: 100%; }
 /* Next to the text while it keeps 240px, else on their own row under it, on the right. */
 .composer-tools { display: flex; align-items: flex-end; gap: 2px; margin-left: auto; }
 .composer textarea { flex: 1; resize: none; border: 0; outline: 0; background: none; padding: 6px 0; overflow-y: hidden; }
