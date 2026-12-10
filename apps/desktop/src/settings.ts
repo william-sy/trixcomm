@@ -20,12 +20,6 @@ export type NotifyLevel = "all" | "mentions" | "off";
 
 export type EmojiStyle = "system" | "twemoji" | "noto";
 export const EMOJI_STYLES: readonly EmojiStyle[] = ["system", "twemoji", "noto"];
-/** The emoji fonts for each style, before the computer's own (for emoji a font lacks). */
-const EMOJI_FONTS: Record<EmojiStyle, string> = {
-  system: `"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`,
-  twemoji: `"Twemoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`,
-  noto: `"Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`,
-};
 
 /** The search box's groups, and the accounts it leaves out. */
 export interface QuickSearchPrefs { chats: boolean; people: boolean; messages: boolean; files: boolean; skip: string[] }
@@ -334,7 +328,12 @@ export function applySettings(s: Settings) {
   root.style.setProperty("--font-size", fontSizes[s.fontSize]);
   root.setAttribute("data-density", s.density);
   root.style.setProperty("--jumbo-size", { small: "28px", medium: "40px", large: "64px" }[s.emojiSize]);
-  root.style.setProperty("--emoji-font", EMOJI_FONTS[s.emojiStyle] ?? EMOJI_FONTS.system);
+  // An attribute, not a font variable: WebKit didn't redraw text when only a variable in the body's
+  // font changed (the new style showed after a restart).
+  root.setAttribute("data-emoji", EMOJI_STYLES.includes(s.emojiStyle) ? s.emojiStyle : "system");
+  // The style's font loaded right away (fonts otherwise load on first use, a moment later).
+  const family = s.emojiStyle === "twemoji" ? "Twemoji" : s.emojiStyle === "noto" ? '"Noto Emoji"' : null;
+  if (family) void document.fonts?.load(`16px ${family}`, "😀👍").catch(() => {});
   setLanguage(s.language);
   setClock(s.clock);
 }
