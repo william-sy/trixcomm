@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { commandList, runCommand } from "./commands";
 import { EmojiPicker } from "./EmojiPicker";
 import { autoReplace, finishReplace } from "./emoticons";
@@ -89,6 +89,9 @@ interface Props {
   maxBytes?: number;
 }
 
+/** How tall the message box grows before it scrolls. */
+const MAX_ROWS = 8;
+
 export function Composer(p: Props) {
   const { initial, placeholder = t("composer.placeholder"), replyTo, onCancelReply, onSend, onNotice, onTyping, onCommand, getMembers } = p;
   const attachments = p.attachments ?? [];
@@ -126,6 +129,20 @@ export function Composer(p: Props) {
   }, [emoji, stickers]); // eslint-disable-line react-hooks/exhaustive-deps
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  // The box grows with what you type, up to 8 lines (as in Element), then scrolls.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    const style = getComputedStyle(el);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.43 || 20;
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const max = Math.round(line * MAX_ROWS + padding);
+    el.style.height = "auto";
+    const height = Math.min(el.scrollHeight, max);
+    el.style.height = `${height}px`;
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+    if (mirrorRef.current) mirrorRef.current.scrollTop = el.scrollTop;
+  }, [text, rich]);
   // A chat just opened: the cursor in the message box, at the end of a draft. Not while a dialog
   // or another text field (the search box, a form) has the keyboard.
   useEffect(() => {

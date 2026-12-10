@@ -30,9 +30,24 @@ let clock: Clock = "system";
 /** Times as 14:20 or 2:20 PM: "system" goes by the OS's language and region, whatever the UI language. */
 export type Clock = "system" | "24" | "12";
 
+/**
+ * The system's language as a valid tag. Linux can report "C" or "POSIX" (no language set, as on
+ * a minimal Gentoo) or "nl_NL.UTF-8"; date and time formatting refuses those (RangeError:
+ * invalid language tag), so: US English for none, "nl-NL" for the rest.
+ */
+export function systemLocale(): string {
+  const raw = (navigator.language || "").split(".")[0]!.split("@")[0]!.replace(/_/g, "-");
+  if (!raw || /^(c|posix)$/i.test(raw)) return "en-US";
+  try {
+    return Intl.getCanonicalLocales(raw)[0] ?? "en-US";
+  } catch {
+    return "en-US";
+  }
+}
+
 /** "system" follows the OS language when we have it, else English. */
 export function setLanguage(choice: string) {
-  const system = navigator.language.slice(0, 2).toLowerCase();
+  const system = systemLocale().slice(0, 2).toLowerCase();
   current = choice === "system" ? (locales[system] ? system : "en") : locales[choice] ? choice : "en";
   document.documentElement.lang = current;
 }
@@ -83,7 +98,7 @@ export function setClock(choice: Clock) {
 
 /** For dates and times: the UI language with the chosen hour cycle (English in Europe: 14:20). */
 export function dateLocale() {
-  const cycle = clock === "24" ? "h23" : clock === "12" ? "h12" : new Intl.DateTimeFormat(navigator.language, { hour: "numeric" }).resolvedOptions().hourCycle;
+  const cycle = clock === "24" ? "h23" : clock === "12" ? "h12" : new Intl.DateTimeFormat(systemLocale(), { hour: "numeric" }).resolvedOptions().hourCycle;
   return cycle ? `${current}-u-hc-${cycle}` : current;
 }
 
