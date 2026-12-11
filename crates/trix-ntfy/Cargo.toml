@@ -15,6 +15,8 @@ tokio = { version = "1", features = ["rt", "sync", "macros", "time"] }
 rand = "0.9"
 # Same version trix-talk uses.
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+# Markdown messages as formatted text (same version the other adapters use).
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

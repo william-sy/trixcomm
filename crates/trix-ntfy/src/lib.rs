@@ -2,7 +2,7 @@
 //! Trixcomm like chats, with notifications. Each topic is a conversation; writing in it publishes
 //! to the topic. A topic is added as a new room and removed by leaving it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -29,6 +29,22 @@ struct Session {
     topics: Vec<String>,
     /// An access token ("tk_…"), or user:password.
     token: Option<String>,
+    /// Kept here only, as ntfy itself has no favourites, archive or per-topic notification
+    /// settings: favourite topics, archived topics, and topic → "mentions" or "mute".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    favourites: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archived: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    levels: BTreeMap<String, String>,
+}
+
+/// Puts `topic` in `list` or takes it out.
+fn mark(list: &mut Vec<String>, topic: &str, on: bool) {
+    list.retain(|t| t != topic);
+    if on {
+        list.push(topic.to_owned());
+    }
 }
 
 pub struct NtfyAdapter {
@@ -98,7 +114,7 @@ pub async fn login(server: &str, topics: &[String], token: Option<&str>) -> Resu
         status => return Err(err(format!("the server answered {status}"))),
     }
     let host = reqwest::Url::parse(&server).ok().and_then(|u| u.host_str().map(ToOwned::to_owned)).unwrap_or_else(|| server.clone());
-    let session = Session { server, topics, token };
+    let session = Session { server, topics, token, favourites: vec![], archived: vec![], levels: BTreeMap::new() };
     let blob = serde_json::to_vec(&session).map_err(err)?;
     let account = Account {
         id: AccountId(Alphanumeric.sample_string(&mut rand::rng(), 12)),
@@ -122,7 +138,8 @@ impl NtfyAdapter {
         Ok(Arc::new(Self::new(account, session, client())))
     }
 
-    fn conversation(&self, topic: &str) -> Conversation {
+    fn conversation(&self, session: &Session, topic: &str) -> Conversation {
+        let level = session.levels.get(topic).map(String::as_str);
         Conversation {
             id: ConversationId { account: self.account.id.clone(), remote: topic.to_owned() },
             // A named room: every message notifies by default (Settings → Notifications → chats).
@@ -130,10 +147,10 @@ impl NtfyAdapter {
             name: topic.to_owned(),
             topic: None,
             avatar_url: None,
-            favourite: false,
-            archived: false,
-            muted: false,
-            mentions_only: false,
+            favourite: session.favourites.iter().any(|t| t == topic),
+            archived: session.archived.iter().any(|t| t == topic),
+            muted: level == Some("mute"),
+            mentions_only: level == Some("mentions"),
             dm_user: None,
             invited_by: None,
             team_id: None,
@@ -165,10 +182,31 @@ impl NtfyAdapter {
 
     /// The topic list changed: stored again by the host, and watched anew.
     fn topics_changed(&self) {
+        self.store();
+        self.watch();
+    }
+
+    /// The session stored again by the host.
+    fn store(&self) {
         if let Ok(blob) = serde_json::to_vec(&*self.session.lock().unwrap()) {
             self.send_event(AdapterEvent::SessionChanged { account: self.account.id.clone(), session: blob });
         }
-        self.watch();
+    }
+
+    /// Changes what's kept here about a topic (favourite, archived, notifications), stores it
+    /// and shows the topic's room with it.
+    fn change(&self, conversation: &ConversationId, edit: impl FnOnce(&mut Session, &str)) -> Result<()> {
+        let room = {
+            let mut session = self.session.lock().unwrap();
+            if !session.topics.contains(&conversation.remote) {
+                return Err(err(format!("not watching {}", conversation.remote)));
+            }
+            edit(&mut session, &conversation.remote);
+            self.conversation(&session, &conversation.remote)
+        };
+        self.store();
+        self.send_event(AdapterEvent::ConversationUpserted(room));
+        Ok(())
     }
 }
 
@@ -236,33 +274,24 @@ impl Shared {
         }
     }
 
-    /// An ntfy message as a chat message: the title as the sender, tags as emoji, the link and
-    /// attachment below the text; priority 4 and 5 count as a mention (they notify anyway).
+    /// An ntfy message as a chat message, laid out as in ntfy's own apps: the title in bold above
+    /// the text, tags as emoji in front, the link and attachment below. The topic itself is the
+    /// sender (ntfy messages have none). Priority 4 and 5 count as a mention (they notify anyway).
     fn message(&self, e: &Value) -> Option<Message> {
         let id = e["id"].as_str()?.to_owned();
         if !self.seen.lock().unwrap().insert(id.clone()) {
             return None;
         }
         let topic = e["topic"].as_str()?.to_owned();
-        let marks: String = e["tags"].as_array().map(|tags| tags.iter().filter_map(|t| t.as_str()).filter_map(emoji).collect()).unwrap_or_default();
-        let mut text = if marks.is_empty() { String::new() } else { format!("{marks} ") };
-        text.push_str(e["message"].as_str().unwrap_or_default());
-        if let Some(click) = e["click"].as_str().filter(|c| !c.is_empty()) {
-            text.push_str(&format!("\n{click}"));
-        }
-        if let (Some(name), Some(url)) = (e["attachment"]["name"].as_str(), e["attachment"]["url"].as_str()) {
-            text.push_str(&format!("\n📎 {name}: {url}"));
-        }
         let from_me = self.sent.lock().unwrap().contains(&id);
-        let sender_name = e["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(&topic).to_owned();
         Some(Message {
             id: MessageId(id),
             conversation: ConversationId { account: self.account.clone(), remote: topic.clone() },
             pos: self.pos.fetch_add(1, Ordering::Relaxed) + 1,
             sender: format!("ntfy:{topic}"),
-            sender_name,
+            sender_name: topic,
             sent_at: e["time"].as_u64().unwrap_or(0) * 1000,
-            body: MessageBody::Text { plain: text, html: None },
+            body: body(e),
             thread_root: None,
             reply_to: None,
             sender_avatar: None,
@@ -270,6 +299,74 @@ impl Shared {
             from_me,
         })
     }
+}
+
+/// The text of an ntfy message: the title (the tags' emoji in front of it) on its own line above
+/// the message, then the link and attachment. Formatted when there's a title (in bold) or the
+/// message is Markdown; the plain text (previews, notifications, search) has the same lines.
+fn body(e: &Value) -> MessageBody {
+    let marks: String = e["tags"].as_array().map(|tags| tags.iter().filter_map(|t| t.as_str()).filter_map(emoji).collect()).unwrap_or_default();
+    let marked = |s: &str| if marks.is_empty() { s.to_owned() } else { format!("{marks} {s}") };
+    let title = e["title"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(marked);
+    let text = e["message"].as_str().unwrap_or_default();
+    let text = if title.is_some() { text.to_owned() } else { marked(text) };
+    let mut below = vec![];
+    if let Some(click) = e["click"].as_str().filter(|c| !c.is_empty()) {
+        below.push(click.to_owned());
+    }
+    if let (Some(name), Some(url)) = (e["attachment"]["name"].as_str(), e["attachment"]["url"].as_str()) {
+        below.push(format!("📎 {name}: {url}"));
+    }
+    let lines: Vec<&str> = title.iter().chain([&text]).chain(&below).map(String::as_str).filter(|l| !l.is_empty()).collect();
+    let plain = lines.join("\n");
+    let formatted = if e["content_type"] == "text/markdown" { markdown_html(&text) } else { None };
+    if title.is_none() && formatted.is_none() {
+        return MessageBody::Text { plain, html: None };
+    }
+    let mut html = title.as_deref().map(|t| format!("<strong>{}</strong>", escape(t))).unwrap_or_default();
+    match formatted {
+        // Paragraphs start on a line of their own after the title.
+        Some(blocks) => {
+            html.push_str(&blocks);
+            for line in &below {
+                html.push_str(&format!("<p>{}</p>", escape(line)));
+            }
+        }
+        None => {
+            for line in lines.iter().skip(1) {
+                html.push_str("<br>");
+                html.push_str(&escape(line).replace('\n', "<br>"));
+            }
+        }
+    }
+    MessageBody::Text { plain, html: Some(html) }
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// Markdown as HTML, only when there's formatting in it (plain text stays plain). HTML typed
+/// into a message is shown as text, as ntfy's apps do.
+fn markdown_html(text: &str) -> Option<String> {
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let formatted = Parser::new_ext(text, options).any(|e| match e {
+        Event::Start(tag) => !matches!(tag, Tag::Paragraph),
+        Event::Code(_) | Event::TaskListMarker(_) => true,
+        _ => false,
+    });
+    if !formatted {
+        return None;
+    }
+    let events = Parser::new_ext(text, options).map(|e| match e {
+        Event::SoftBreak => Event::HardBreak,
+        Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
+        other => other,
+    });
+    let mut html = String::new();
+    pulldown_cmark::html::push_html(&mut html, events);
+    Some(html)
 }
 
 /// The emoji for ntfy's most used tags (other tags aren't shown, as in ntfy's own apps).
@@ -307,8 +404,9 @@ impl ProtocolAdapter for NtfyAdapter {
 
     async fn start(&self) -> Result<BoxStream<'static, AdapterEvent>> {
         let (tx, rx) = mpsc::unbounded_channel();
-        for topic in &self.session.lock().unwrap().topics {
-            let _ = tx.send(AdapterEvent::ConversationUpserted(self.conversation(topic)));
+        let session = self.session.lock().unwrap().clone();
+        for topic in &session.topics {
+            let _ = tx.send(AdapterEvent::ConversationUpserted(self.conversation(&session, topic)));
         }
         *self.events.lock().unwrap() = Some(tx);
         self.watch();
@@ -359,13 +457,13 @@ impl ProtocolAdapter for NtfyAdapter {
         if !valid_topic(&topic) {
             return Err(err(format!("\"{topic}\" isn't a topic name (letters, digits, - and _)")));
         }
-        {
+        let conversation = {
             let mut session = self.session.lock().unwrap();
             if !session.topics.contains(&topic) {
                 session.topics.push(topic.clone());
             }
-        }
-        let conversation = self.conversation(&topic);
+            self.conversation(&session, &topic)
+        };
         let key = conversation.id.key();
         self.send_event(AdapterEvent::ConversationUpserted(conversation));
         self.topics_changed();
@@ -374,10 +472,38 @@ impl ProtocolAdapter for NtfyAdapter {
 
     /// Leaving a topic's room stops watching it.
     async fn leave(&self, conversation: &ConversationId) -> Result<()> {
-        self.session.lock().unwrap().topics.retain(|t| *t != conversation.remote);
+        {
+            let mut session = self.session.lock().unwrap();
+            let topic = &conversation.remote;
+            session.topics.retain(|t| t != topic);
+            mark(&mut session.favourites, topic, false);
+            mark(&mut session.archived, topic, false);
+            session.levels.remove(topic);
+        }
         self.send_event(AdapterEvent::ConversationRemoved(conversation.clone()));
         self.topics_changed();
         Ok(())
+    }
+
+    /// Kept in Trixcomm only (ntfy has no favourites).
+    async fn set_favourite(&self, conversation: &ConversationId, value: bool) -> Result<()> {
+        self.change(conversation, |s, topic| mark(&mut s.favourites, topic, value))
+    }
+
+    /// Kept in Trixcomm only.
+    async fn set_archived(&self, conversation: &ConversationId, value: bool) -> Result<()> {
+        self.change(conversation, |s, topic| mark(&mut s.archived, topic, value))
+    }
+
+    /// "all", "mentions" (priority 4 and 5 only) or "mute"; kept in Trixcomm only.
+    async fn set_notification_level(&self, conversation: &ConversationId, level: &str) -> Result<()> {
+        self.change(conversation, |s, topic| {
+            if matches!(level, "mentions" | "mute") {
+                s.levels.insert(topic.to_owned(), level.to_owned());
+            } else {
+                s.levels.remove(topic);
+            }
+        })
     }
 }
 
@@ -404,13 +530,71 @@ mod tests {
         let e = serde_json::json!({ "id": "abc", "time": 1795080000, "event": "message", "topic": "backups", "title": "Nightly backup", "message": "Done in 4 min",
             "priority": 5, "tags": ["white_check_mark", "server"], "click": "https://example.org/log", "attachment": { "name": "log.txt", "url": "https://example.org/log.txt" } });
         let m = s.message(&e).unwrap();
-        assert_eq!(m.sender_name, "Nightly backup");
+        // The topic sends; the title goes in bold above the text, as in ntfy's apps.
+        assert_eq!(m.sender_name, "backups");
         assert_eq!(m.conversation.remote, "backups");
         assert_eq!(m.sent_at, 1_795_080_000_000);
         assert!(m.mentions_me && !m.from_me);
-        assert_eq!(m.body.plain_text(), "✅ Done in 4 min\nhttps://example.org/log\n📎 log.txt: https://example.org/log.txt");
+        let MessageBody::Text { plain, html } = &m.body else { panic!() };
+        assert_eq!(plain, "✅ Nightly backup\nDone in 4 min\nhttps://example.org/log\n📎 log.txt: https://example.org/log.txt");
+        assert_eq!(html.as_deref(), Some("<strong>✅ Nightly backup</strong><br>Done in 4 min<br>https://example.org/log<br>📎 log.txt: https://example.org/log.txt"));
         // Seen once: the same message from the history and the stream shows once.
         assert!(s.message(&e).is_none());
+    }
+
+    #[test]
+    fn without_a_title_the_emoji_go_before_the_text() {
+        let e = serde_json::json!({ "id": "x", "topic": "t", "message": "Disk <90%> full\nsoon", "tags": ["warning"] });
+        assert!(matches!(body(&e), MessageBody::Text { plain, html: None } if plain == "⚠️ Disk <90%> full\nsoon"));
+        let e = serde_json::json!({ "id": "y", "topic": "t", "title": "[prod] A & B", "message": "line 1\nline <2>" });
+        let MessageBody::Text { plain, html } = body(&e) else { panic!() };
+        assert_eq!(plain, "[prod] A & B\nline 1\nline <2>");
+        assert_eq!(html.as_deref(), Some("<strong>[prod] A &amp; B</strong><br>line 1<br>line &lt;2&gt;"));
+    }
+
+    #[test]
+    fn markdown_messages_are_formatted() {
+        let e = serde_json::json!({ "id": "m", "topic": "t", "title": "Deploy", "message": "**done** <b>x</b>", "content_type": "text/markdown", "click": "https://ci.example.org/1" });
+        let MessageBody::Text { plain, html: Some(html) } = body(&e) else { panic!() };
+        assert_eq!(plain, "Deploy\n**done** <b>x</b>\nhttps://ci.example.org/1");
+        assert_eq!(html, "<strong>Deploy</strong><p><strong>done</strong> &lt;b&gt;x&lt;/b&gt;</p>\n<p>https://ci.example.org/1</p>");
+    }
+
+    #[tokio::test]
+    async fn favourites_archive_and_notifications_are_kept_with_the_account() {
+        // A session stored before these existed still reads.
+        let old = br#"{"server":"https://ntfy.sh","topics":["alerts","backups"],"token":null}"#;
+        let account = Account { id: AccountId("a".into()), protocol: ProtocolId(PROTOCOL.into()), org_name: "ntfy".into(), user_id: "ntfy.sh".into(), display_name: "ntfy".into(), avatar_url: None };
+        let adapter = NtfyAdapter::restore(account.clone(), old).unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        *adapter.events.lock().unwrap() = Some(tx);
+        let alerts = ConversationId { account: account.id.clone(), remote: "alerts".into() };
+        adapter.set_favourite(&alerts, true).await.unwrap();
+        adapter.set_archived(&alerts, true).await.unwrap();
+        adapter.set_notification_level(&alerts, "mute").await.unwrap();
+        let mut stored = None;
+        let mut room = None;
+        while let Ok(event) = rx.try_recv() {
+            match event {
+                AdapterEvent::SessionChanged { session, .. } => stored = Some(session),
+                AdapterEvent::ConversationUpserted(c) => room = Some(c),
+                _ => {}
+            }
+        }
+        let room = room.unwrap();
+        assert!(room.favourite && room.archived && room.muted && !room.mentions_only);
+        // Stored, and back after a restart.
+        let again = NtfyAdapter::restore(account.clone(), &stored.unwrap()).unwrap();
+        let session = again.session.lock().unwrap().clone();
+        assert!(again.conversation(&session, "alerts").favourite && !again.conversation(&session, "backups").favourite);
+        // Back to normal, and forgotten when the topic is left.
+        adapter.set_notification_level(&alerts, "all").await.unwrap();
+        assert!(adapter.session.lock().unwrap().levels.is_empty());
+        adapter.leave(&alerts).await.unwrap();
+        let session = adapter.session.lock().unwrap().clone();
+        assert!(session.favourites.is_empty() && session.archived.is_empty() && session.topics == ["backups"]);
+        let unknown = ConversationId { account: account.id, remote: "other".into() };
+        assert!(adapter.set_favourite(&unknown, true).await.is_err());
     }
 
     #[test]

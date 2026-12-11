@@ -936,7 +936,8 @@ impl Engine {
                     self.texts.get("preview.deleted", &[])
                 } else if m.from_me {
                     self.texts.get("preview.you", &[("text", &text)])
-                } else if conv.kind == ConversationKind::Direct {
+                } else if conv.kind == ConversationKind::Direct || m.sender_name == conv.name {
+                    // A chat, or a room that speaks for itself (an ntfy topic): no name in front.
                     text
                 } else {
                     format!("{}: {text}", m.sender_name)
@@ -1025,6 +1026,7 @@ impl Engine {
         }
         let title = match conv.kind {
             ConversationKind::Direct => m.sender_name.clone(),
+            _ if m.sender_name == conv.name => conv.name.clone(),
             _ => self.texts.get("notify.inRoom", &[("sender", &m.sender_name), ("room", &conv.name)]),
         };
         let body = match &m.body {
@@ -1305,6 +1307,21 @@ mod tests {
         assert!(e.handle(msg(3, false), 10_000_000).notifications.is_empty(), "old history");
         e.focus(Some(conv_id()), 100);
         assert!(e.handle(msg(4, false), 60).notifications.is_empty(), "chat is open");
+    }
+
+    #[test]
+    fn a_room_that_speaks_for_itself_is_named_once() {
+        // ntfy: the topic is the room and the sender of every message in it.
+        let mut e = Engine::new();
+        e.handle(upsert(), 0);
+        let AdapterEvent::Message(mut m) = msg(1, false) else { unreachable!() };
+        m.sender_name = "Room".into();
+        let out = e.handle(AdapterEvent::Message(m), 40);
+        assert_eq!(out.notifications[0].title, "Room");
+        assert_eq!(e.view(&conv_id()).unwrap().preview, "hello 1");
+        let out = e.handle(msg(2, false), 50);
+        assert_eq!(out.notifications[0].title, "Bob in Room");
+        assert_eq!(e.view(&conv_id()).unwrap().preview, "Bob: hello 2");
     }
 
     #[test]

@@ -7431,6 +7431,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures",
+ "pulldown-cmark",
  "rand 0.9.5",
  "reqwest",
  "serde",

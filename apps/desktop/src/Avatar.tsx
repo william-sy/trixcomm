@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { ACCOUNTS_CHANGED, mediaUrl } from "./backend";
 
-export const initials = (name: string) =>
-  name.replace(/[#@]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+/** The first letter (or digit) of the first two words: "[prod] Disk full" → "PD". A name without
+ *  letters shows its first character (an emoji). */
+export const initials = (name: string) => {
+  const words = name.replace(/[#@]/g, "").split(/\s+/).filter(Boolean);
+  const letters = words.map((w) => w.match(/[\p{L}\p{N}]/u)?.[0]).filter((c): c is string => !!c);
+  return letters.length ? letters.slice(0, 2).join("").toUpperCase() : ([...(words[0] ?? "")][0] ?? "");
+};
 
 interface Props {
   account: string;
