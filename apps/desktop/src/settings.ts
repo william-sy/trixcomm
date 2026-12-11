@@ -18,8 +18,8 @@ export type Motion = "system" | "reduced";
 
 export type NotifyLevel = "all" | "mentions" | "off";
 
-export type EmojiStyle = "system" | "twemoji" | "noto";
-export const EMOJI_STYLES: readonly EmojiStyle[] = ["system", "twemoji", "noto"];
+export type EmojiStyle = "system" | "twemoji" | "openmoji" | "noto";
+export const EMOJI_STYLES: readonly EmojiStyle[] = ["system", "twemoji", "openmoji", "noto"];
 
 /** The search box's groups, and the accounts it leaves out. */
 export interface QuickSearchPrefs { chats: boolean; people: boolean; messages: boolean; files: boolean; skip: string[] }
@@ -158,7 +158,7 @@ export interface Settings {
   meetingReminder: "window" | "app";
   /** Size of messages that are only emoji (or custom emoji). */
   emojiSize: "small" | "medium" | "large";
-  /** How emoji look: the computer's own, Twemoji (colour) or Noto Emoji (outline). */
+  /** How emoji look: the computer's own, Twemoji or OpenMoji (colour), or Noto Emoji (outline). */
   emojiStyle: EmojiStyle;
   /** Your skin tone for emoji that have one (skinTone.ts): 0 the default yellow, 1–5 light to dark. */
   skinTone: number;
@@ -341,7 +341,7 @@ export function applySettings(s: Settings) {
   // Switched once the style's font is there: WebKit drew the computer's emoji while it loaded and
   // didn't redraw when it arrived (the style showed after a restart).
   const style = EMOJI_STYLES.includes(s.emojiStyle) ? s.emojiStyle : "system";
-  const family = style === "twemoji" ? '"Trix Twemoji"' : style === "noto" ? '"Trix Noto Emoji"' : null;
+  const family = style === "twemoji" ? '"Trix Twemoji"' : style === "openmoji" ? '"Trix OpenMoji"' : style === "noto" ? '"Trix Noto Emoji"' : null;
   const show = () => {
     if (current.emojiStyle !== s.emojiStyle) return; // chosen again meanwhile
     root.setAttribute("data-emoji", style);

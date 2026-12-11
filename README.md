@@ -246,8 +246,8 @@ Built in: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) (MIT or Apa
 [web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor) (MIT) for noise
 suppression, [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache-2.0) for camera
 backgrounds, emoji styles from [Twemoji](https://github.com/jdecked/twemoji) (graphics CC-BY 4.0, as a
-font under the OFL via twemoji-colr-font) and [Noto Emoji](https://github.com/googlefonts/noto-emoji)
-(OFL).
+font under the OFL via twemoji-colr-font), [OpenMoji](https://openmoji.org) (CC BY-SA 4.0) and
+[Noto Emoji](https://github.com/googlefonts/noto-emoji) (OFL).
 
 ---
 
