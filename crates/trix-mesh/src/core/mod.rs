@@ -681,6 +681,9 @@ async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<(MeshCore, O
     Ok((mc, renamed))
 }
 
+/// How long the radio may say nothing before it's asked whether it's still there.
+const QUIET_LINK: Duration = Duration::from_secs(60);
+
 async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<Core>>, out: Arc<Out>, known: Arc<Mutex<bool>>, mut outbox: mpsc::UnboundedReceiver<Command>) {
     let mut up = None;
     let mut wait = Duration::from_secs(2);
@@ -728,10 +731,18 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
                     out.forward(AdapterEvent::Connected);
                 }
                 wait = Duration::from_secs(2);
+                // A link (Bluetooth above all) can go quiet without ever saying it's gone: then
+                // commands only time out until Trixcomm restarts. After a minute without a word
+                // from the radio it's asked the time; two of those unanswered and the connection
+                // is made again, as after a drop.
+                let mut heard = Instant::now();
+                let mut unanswered = 0u8;
                 let reason = loop {
                     tokio::select! {
                         event = stream.next() => {
                             let Some(event) = event else { break "the radio went away".to_owned() };
+                            heard = Instant::now();
+                            unanswered = 0;
                             let event_type = event.event_type;
                             match (event_type, event.payload.clone()) {
                                 (EventType::Disconnected, _) => break "the radio went away".to_owned(),
@@ -803,6 +814,21 @@ async fn run(session: Arc<Mutex<Session>>, account: AccountId, core: Arc<Mutex<C
                             handle(&mc, &core, &out, command, &mut waiting, &mut asked).await;
                         }
                         _ = tick.tick() => {
+                            if heard.elapsed() > QUIET_LINK {
+                                let answer = tokio::time::timeout(Duration::from_secs(10), async { mc.commands().lock().await.get_time().await }).await;
+                                if matches!(answer, Ok(Ok(_))) {
+                                    heard = Instant::now();
+                                    unanswered = 0;
+                                } else {
+                                    unanswered += 1;
+                                    // Asked again in 15 seconds.
+                                    heard = Instant::now().checked_sub(QUIET_LINK - Duration::from_secs(15)).unwrap_or_else(Instant::now);
+                                    log::info!("meshcore: the radio didn't answer a check ({unanswered})");
+                                    if unanswered >= 2 {
+                                        break "the connection went quiet (the radio stopped answering); connecting again".to_owned();
+                                    }
+                                }
+                            }
                             let late: Vec<[u8; 4]> = waiting.iter().filter(|(_, w)| Instant::now() > w.until).map(|(t, _)| *t).collect();
                             for tag in late {
                                 if let Some(w) = waiting.remove(&tag) {
