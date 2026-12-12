@@ -6,7 +6,7 @@ import { Highlight } from "./TitleBar";
 import { Lightbox, MediaBody, MediaMenu, useMediaUi, type MediaActions } from "./Media";
 import { EmojiPicker } from "./EmojiPicker";
 import { RichText } from "./RichText";
-import { CallIcon, CameraIcon, LockIcon, MoreIcon, SearchIcon, ThreadsIcon } from "./Icons";
+import { CallIcon, CameraIcon, LockIcon, MoreIcon, SearchIcon, TeamsIcon, ThreadsIcon } from "./Icons";
 import { ThreadsPanel } from "./ThreadsPanel";
 import { IdentityBanner } from "./IdentityBanner";
 import { OrgAvatar } from "./OrgSwitcher";
@@ -76,9 +76,38 @@ interface Props {
   focusMessage?: string | null;
   /** The focus message has been taken over, so it can be forgotten. */
   onFocused?: () => void;
+  /** "Reply privately" to a group message: opens your chat with its sender (see App). */
+  onReplyPrivately?: (m: Message) => void;
+  /** A private reply waiting in this chat's message box, and when it's sent or cancelled. */
+  privateReply?: PrivateReply | null;
+  onPrivateReplyDone?: () => void;
 }
 
-export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLoadThread, onCommand, attachments, threadAttachments, onPickFiles, onAddFiles, onRemoveAttachment, onAccept, onDecline, onLeave, focusMessage, onFocused, upload, onPreview, allConvs }: Props) {
+/** A message from a group, answered in your own chat with its sender. */
+export interface PrivateReply {
+  /** The 1:1 chat it's answered in. */
+  to: string;
+  message: Message;
+  /** The group's name. */
+  from: string;
+}
+
+/** The group message quoted above the reply (it's another chat, so not a reply the server knows). */
+export function withPrivateQuote(m: Outgoing, r: PrivateReply): Outgoing {
+  const original = r.message.media ? `📎 ${r.message.media.name}` : r.message.body;
+  const short = original.length > 500 ? `${original.slice(0, 500)}…` : original;
+  const head = t("privateReply.quoteHead", { name: r.message.sender, room: r.from });
+  const quote = [`**${head}**`, ...short.split("\n")].map((line) => `> ${line}`).join("\n");
+  const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  return {
+    ...m,
+    text: m.text ? `${quote}\n\n${m.text}` : quote,
+    // Ready-made HTML (spoilers and the like) gets the quote too.
+    html: m.html && `<blockquote><strong>${escape(head)}</strong><br>${escape(short).replace(/\n/g, "<br>")}</blockquote>${m.html}`,
+  };
+}
+
+export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLoadThread, onCommand, attachments, threadAttachments, onPickFiles, onAddFiles, onRemoveAttachment, onAccept, onDecline, onLeave, focusMessage, onFocused, upload, onPreview, allConvs, onReplyPrivately, privateReply, onPrivateReplyDone }: Props) {
   const posts = conv.kind === "channel";
   const openProfile = useOpenProfile();
   useSelectingText();
@@ -115,6 +144,11 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   // Matrix: 1:1 calls in direct chats (group calls need MatrixRTC, which the server lacks).
   const calls = useCalls();
   const canMatrixCall = isLive && org.protocol === "matrix" && conv.kind === "direct" && !!conv.dmUser && !conv.invitedBy;
+  // Group chats: who's in it one click away (the room's details, where the members are listed).
+  const hasMembers = conv.kind !== "direct" && (org.protocol === "matrix" || org.protocol === "talk") && !conv.invitedBy;
+  // Reply privately: in your own chat with the sender (not on radios, where a quote doesn't fit).
+  const canReplyPrivately = !!onReplyPrivately && conv.kind !== "direct" && ["matrix", "talk", "mattermost", "zulip"].includes(org.protocol) && !conv.invitedBy;
+  const privately = (m: Message) => (canReplyPrivately && !m.fromMe && !m.system && !m.local && m.senderId ? () => onReplyPrivately!(m) : undefined);
   const inThisCall = calls?.call && calls.call.conversation === conv.id && calls.call.phase !== "ended";
   const talkCalls = useTalkCalls();
   const inThisTalkCall = talkCalls?.call && talkCalls.call.conversation === conv.id && talkCalls.call.phase !== "ended";
@@ -124,6 +158,12 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   const scroller = useRef<HTMLDivElement>(null);
   const threadScroller = useRef<HTMLDivElement>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  // A reply is sent or cancelled: a private one (to a group message) is done too.
+  const quoted = (m: Outgoing) => (privateReply ? withPrivateQuote(m, privateReply) : m);
+  const replyDone = () => {
+    setReplyTo(null);
+    if (privateReply) onPrivateReplyDone?.();
+  };
   const [forwarding, setForwarding] = useState<Message | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const mediaUi = useMediaUi();
@@ -503,6 +543,9 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
           {isLive && org.protocol === "matrix" && !isInvite && (
             <button className={`icon-btn ${threadsOpen ? "on" : ""}`} title={t("threads.title")} onClick={() => { setPanel(false); setThreadId(null); setThreadsOpen(!threadsOpen); }}><ThreadsIcon /></button>
           )}
+          {hasMembers && (
+            <button className={`icon-btn ${panel && !threadId ? "on" : ""}`} title={t("chatView.menu.people")} onClick={() => { setThreadId(null); setThreadsOpen(false); setPanel(!panel || !!threadId); }}><TeamsIcon /></button>
+          )}
           <button className={`icon-btn ${search !== null ? "on" : ""}`} title={t("chatView.search")} onClick={() => { setSearch(search === null ? "" : null); setHit(0); }}><SearchIcon /></button>
           <span className="emoji-anchor">
             <button className={`icon-btn ${headMenu ? "on" : ""}`} title={t("common.moreOptions")} onClick={(e) => { e.stopPropagation(); setHeadMenu(!headMenu); }}><MoreIcon /></button>
@@ -618,7 +661,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
               <Fragment key={m.id}>
               {newDay(prev, m) && <div className="day-divider"><span>{dayLabel(m.ts!)}</span></div>}
               <MessageItem m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={grouped} lastInRun={!runContinues} quoted={m.replyTo ? byId.get(m.replyTo) ?? null : undefined}
-                thread={replies.get(m.id)} onReply={m.local ? undefined : () => setReplyTo(m)} onThread={m.local ? undefined : () => openThread(m.id)} media={mediaUi.actions} {...localActions(m)} tick={tickOf(gallery[gallery.length - 1]!)}
+                thread={replies.get(m.id)} onReply={m.local ? undefined : () => setReplyTo(m)} onThread={m.local ? undefined : () => openThread(m.id)} media={mediaUi.actions}
+                onReplyPrivately={privately(m)} {...localActions(m)} tick={tickOf(gallery[gallery.length - 1]!)}
                 query={q || undefined} current={currentHit?.id === m.id} postMode={posts}
                 {...(gallery.length > 1 ? {
                   gallery,
@@ -647,7 +691,8 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             <progress max={upload.total} value={upload.sent} />
           </div>
         )}
-        <Composer autoFocus unknownCommands={org.protocol === "zulip" ? "text" : org.protocol === "mattermost" ? "remote" : undefined} key={`${conv.id}:${seed?.n ?? 0}`} initial={seed?.text ?? conv.draft} onDraft={(text) => keepDraft(conv.id, text) && dispatch({ type: "draft", id: conv.id, text })} onEditLast={() => editLast(mainList)} replyTo={replyTo} placeholder={posts ? t("chatView.newPost") : undefined} onCancelReply={() => setReplyTo(null)} onTyping={(t) => isLive && currentSettings().shareTyping && backend.setTyping(conv.id, t).catch(() => {})}
+        <Composer autoFocus unknownCommands={org.protocol === "zulip" ? "text" : org.protocol === "mattermost" ? "remote" : undefined} key={`${conv.id}:${seed?.n ?? 0}`} initial={seed?.text ?? conv.draft} onDraft={(text) => keepDraft(conv.id, text) && dispatch({ type: "draft", id: conv.id, text })} onEditLast={() => editLast(mainList)} replyTo={replyTo} placeholder={posts ? t("chatView.newPost") : undefined} onCancelReply={replyDone}
+          replyNote={privateReply ? t("composer.replyingPrivately", { name: privateReply.message.sender, room: privateReply.from, text: privateReply.message.media ? privateReply.message.media.name : privateReply.message.body }) : undefined} onTyping={(t) => isLive && currentSettings().shareTyping && backend.setTyping(conv.id, t).catch(() => {})}
           onPoll={isLive && !conv.invitedBy && (org.protocol === "matrix" || org.protocol === "talk" || org.protocol === "zulip") ? () => setPollDialog(true) : undefined}
           onCommand={(name, args) => {
             if (name === "jumptodate") return void jumpToDate(args);
@@ -661,10 +706,10 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
           }} getMembers={getMembers} chats={chatLinks}
           attachments={mesh ? undefined : attachments} onPickFiles={onPickFiles} onPickCloud={cloudAccounts.length && !isInvite && !mesh ? () => setCloudPicker(true) : undefined} onAddFiles={onAddFiles} onRemoveAttachment={onRemoveAttachment}
           maxBytes={mesh ? meshMax : undefined}
-          onSend={(m) => { send({ ...m, replyTo: replyTo?.id }); setReplyTo(null); }} onNotice={onNotice}
+          onSend={(m) => { send(quoted({ ...m, replyTo: replyTo?.id })); replyDone(); }} onNotice={onNotice}
           onSchedule={isLive && !mesh ? (m, at) => {
-            backend.scheduleMessage(conv.id, { ...m, replyTo: replyTo?.id }, at).catch((e) => onNotice(String(e)));
-            setReplyTo(null);
+            backend.scheduleMessage(conv.id, quoted({ ...m, replyTo: replyTo?.id }), at).catch((e) => onNotice(String(e)));
+            replyDone();
           } : undefined}
           onVoice={isLive && !mesh ? (v) => backend.sendVoice(conv.id, v).catch((e) => onNotice(String(e))) : undefined}
           account={conv.orgId} getPacks={isLive && ["matrix", "mattermost", "zulip"].includes(org.protocol) ? () => backend.imagePacks(conv.id) : undefined}
@@ -682,10 +727,10 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             <button className="icon-btn" title={t("chatView.closeThread")} onClick={() => setThreadId(null)}>✕</button>
           </header>
           <div className="messages" ref={threadScroller} onKeyDown={throughMessages}>
-            {threadRoot ? <MessageItem m={threadRoot} account={conv.orgId} conversation={conv.id} grouped={false} media={mediaUi.actions} {...messageActions(threadRoot)} /> : <p className="empty">{t("chatView.threadRootMissing")}</p>}
+            {threadRoot ? <MessageItem m={threadRoot} account={conv.orgId} conversation={conv.id} grouped={false} media={mediaUi.actions} onReplyPrivately={privately(threadRoot)} {...messageActions(threadRoot)} /> : <p className="empty">{t("chatView.threadRootMissing")}</p>}
             <div className="thread-divider">{t("chatView.threadReplies", { count: replies.get(threadId)?.length ?? 0 })}</div>
             {(replies.get(threadId) ?? []).map((m, i, all) => (
-              <MessageItem key={m.id} m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={i > 0 && all[i - 1]!.sender === m.sender} media={mediaUi.actions} {...localActions(m)} tick={tickOf(m)} />
+              <MessageItem key={m.id} m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={i > 0 && all[i - 1]!.sender === m.sender} media={mediaUi.actions} onReplyPrivately={privately(m)} {...localActions(m)} tick={tickOf(m)} />
             ))}
           </div>
           <Composer unknownCommands={org.protocol === "zulip" ? "text" : org.protocol === "mattermost" ? "remote" : undefined} key={threadId} initial={draftOf(draftKey(conv.id, threadId))} onDraft={(text) => keepDraft(draftKey(conv.id, threadId), text)} onEditLast={() => editLast(replies.get(threadId) ?? [])} placeholder={t("composer.threadPlaceholder")} onSend={(m) => send({ ...m, threadRoot: threadId })} onNotice={onNotice} getMembers={getMembers} chats={chatLinks}
@@ -848,6 +893,8 @@ interface ItemProps {
   onRetry?: () => void;
   onDiscard?: () => void;
   onForward?: () => void;
+  /** Answer in your own chat with the sender (a group message). */
+  onReplyPrivately?: () => void;
   /** Pins it for everyone, or unpins it. */
   onPin?: () => void;
   pinned?: boolean;
@@ -881,7 +928,7 @@ function ScheduledItem({ message, account, onEdit }: { message: ScheduledMessage
   );
 }
 
-function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, lastInRun = true, quoted, thread, onReply, onThread, onReact, onEdit, onDelete, onForward, onPin, pinned, gallery, media, onStatus, query, current, postMode, tick, onRetry, onDiscard }: ItemProps) {
+function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, lastInRun = true, quoted, thread, onReply, onThread, onReact, onEdit, onDelete, onForward, onReplyPrivately, onPin, pinned, gallery, media, onStatus, query, current, postMode, tick, onRetry, onDiscard }: ItemProps) {
   const keyHelp = useContext(KeyHelpContext)(account);
   // The account's custom emoji: pictures for ":name:" reactions, and offered in the picker.
   const emoji = useCustomEmoji(account);
@@ -1045,6 +1092,7 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
                 {popup === "more" && (
                   <div className="menu more-menu" style={popupStyle} onClick={(e) => e.stopPropagation()}>
                     {canEdit && <button className="menu-item" onClick={() => { setDraft(m.body); setEditing(true); setPopup(null); }}>{t("message.edit")}</button>}
+                    {onReplyPrivately && <button className="menu-item" onClick={() => { setPopup(null); onReplyPrivately(); }}>{t("message.replyPrivately")}</button>}
                     {onForward && !m.poll && <button className="menu-item" onClick={() => { setPopup(null); onForward(); }}>{t("forward.action")}</button>}
                     {onPin && <button className="menu-item" onClick={() => { setPopup(null); onPin(); }}>{pinned ? t("pins.unpin") : t("pins.pin")}</button>}
                     {!m.media && <button className="menu-item" onClick={() => { navigator.clipboard.writeText(m.body).catch(() => {}); setPopup(null); }}>{t("message.copy")}</button>}

@@ -10,7 +10,7 @@ import { OPEN_PUBLIC_SHARE, SHOW_IN_FILES, type FilesReveal, type PublicShareOpe
 import { PublicShare } from "./PublicShare";
 import { capabilities } from "./mock";
 import { ChatList, meshRemote } from "./ChatList";
-import { ChatView } from "./ChatView";
+import { ChatView, type PrivateReply } from "./ChatView";
 import { Login } from "./Login";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { KeyHelpContext, RecoveryDialog, SecurityBanner, needsAttention } from "./Security";
@@ -22,7 +22,7 @@ import { PRESENCE_KEY, useAutoAway, useMeetingNow } from "./presence";
 import { dndActive, dndStatus, setDnd, useDnd } from "./dnd";
 import { warmUpEffects } from "./cameraEffects";
 import { applySettings, currentSettings, loadSettings, onSettingsChanged, saveSettings, type Settings, settingsChanged } from "./settings";
-import type { Attachment, Conversation, Outgoing, PresenceState } from "./types";
+import type { Attachment, Conversation, Message, Outgoing, PresenceState } from "./types";
 
 import { OrgsContext, initialState, isUnread, reducer, timeline, unreadByOrg, type Action, type OrgFilter } from "./store";
 import { loadDrafts } from "./drafts";
@@ -76,6 +76,8 @@ export function App() {
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   // A call to start once its (new) chat shows up, from Contacts.
   const [pendingCall, setPendingCall] = useState<string | null>(null);
+  // "Reply privately" to a group message: waits in the message box of your chat with its sender.
+  const [privateReply, setPrivateReply] = useState<PrivateReply | null>(null);
   const { staged, stagingKey, stagePaths, pickFiles, addFiles, removeStaged, clearStaged } = useStagedFiles(useCallback((m: string) => setNotice(m), []));
   // Our own status per account, as chosen in this app; remembered across restarts.
   const [ownPresence, setOwnPresence] = useState<Record<string, { presence: PresenceState; status?: string; statusUntil?: number }>>(() => {
@@ -532,6 +534,24 @@ export function App() {
     }
   }, [pendingOpen, state.convs]);
 
+  // Your chat with the sender, started when there's none yet (as "Send message" on a profile).
+  const replyPrivately = (group: Conversation, m: Message) => {
+    const user = m.senderId;
+    if (!user) return;
+    if (!isLive) return setNotice(t("desktopOnly.newChat"));
+    const dm = state.convs.find((c) => c.orgId === group.orgId && c.kind === "direct" && c.dmUser === user && !c.invitedBy);
+    if (dm) {
+      setPrivateReply({ to: dm.id, message: m, from: group.name });
+      return dispatch({ type: "setSelected", id: dm.id });
+    }
+    // A new chat opens once it shows up.
+    backend.createChat(group.orgId, [user], null).then((out) => {
+      if (!out.open) return;
+      setPrivateReply({ to: out.open, message: m, from: group.name });
+      setPendingOpen(out.open);
+    }, (e) => setNotice(String(e)));
+  };
+
   const acceptInvite = (key: string) => {
     if (!isLive) return setNotice(t("desktopOnly.invites"));
     // An accepted team invite turns into a team, not a chat: show the Teams view.
@@ -885,7 +905,8 @@ export function App() {
                 onCommand={(name, args) => runCommand(selected.id, name, args)} attachments={staged[selected.id] ?? []} upload={uploads[selected.id]} onPreview={(m) => setPreview({ conversation: selected.id, message: m })}
                 threadAttachments={(root) => staged[stagingKey(selected.id, root)] ?? []}
                 onPickFiles={(root) => pickFiles(stagingKey(selected.id, root))} onAddFiles={(files, root) => addFiles(stagingKey(selected.id, root), files)} onRemoveAttachment={(id, root) => removeStaged(stagingKey(selected.id, root), id)}
-                onAccept={() => acceptInvite(selected.id)} onDecline={() => declineInvite(selected.id)} onLeave={() => leaveChat(selected)} allConvs={state.convs} />
+                onAccept={() => acceptInvite(selected.id)} onDecline={() => declineInvite(selected.id)} onLeave={() => leaveChat(selected)} allConvs={state.convs}
+                onReplyPrivately={(m) => replyPrivately(selected, m)} privateReply={privateReply?.to === selected.id ? privateReply : null} onPrivateReplyDone={() => setPrivateReply(null)} />
             ) : (
               <main className="chat-view empty-view"><p>{state.convs.length ? t("app.selectChat") : t("app.syncing")}</p></main>
             )}

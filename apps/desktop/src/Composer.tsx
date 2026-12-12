@@ -54,6 +54,8 @@ interface Props {
   initial?: string;
   placeholder?: string;
   replyTo?: Message | null;
+  /** Shown in the reply bar instead of the message replied to (replying privately to a group message). */
+  replyNote?: string;
   onCancelReply?: () => void;
   onSend: (m: Outgoing) => void;
   /** Send later: the message is sent at `at` (ms) instead of now. */
@@ -95,7 +97,7 @@ interface Props {
 const MAX_ROWS = 8;
 
 export function Composer(p: Props) {
-  const { initial, placeholder = t("composer.placeholder"), replyTo, onCancelReply, onSend, onNotice, onTyping, onCommand, getMembers } = p;
+  const { initial, placeholder = t("composer.placeholder"), replyTo, replyNote, onCancelReply, onSend, onNotice, onTyping, onCommand, getMembers } = p;
   const attachments = p.attachments ?? [];
   const [text, setText] = useState(initial ?? "");
   const textRef = useRef(text);
@@ -245,8 +247,8 @@ export function Composer(p: Props) {
   const voice = useVoiceRecorder((v) => p.onVoice?.(v), (message) => onNotice(t("composer.micError", { error: message })), () => onNotice(t("composer.micSilent")));
 
   useEffect(() => {
-    if (replyTo) input.current?.focus();
-  }, [replyTo]);
+    if (replyTo || replyNote) input.current?.focus();
+  }, [replyTo, replyNote]);
 
   // Tell others we're typing at most every 4s; stop when the box empties or we send.
   const typing = (value: string) => {
@@ -372,9 +374,9 @@ export function Composer(p: Props) {
 
   return (
     <div className={`composer ${rich ? "rich" : ""}`}>
-      {replyTo && (
+      {(replyTo || replyNote) && (
         <div className="replying">
-          <span>{t("composer.replyingTo", { name: replyTo.sender, text: replyTo.media ? replyTo.media.name : replyTo.body })}</span>
+          <span>{replyNote ?? t("composer.replyingTo", { name: replyTo!.sender, text: replyTo!.media ? replyTo!.media.name : replyTo!.body })}</span>
           <button className="icon-btn" title={t("composer.cancelReply")} onClick={onCancelReply}>✕</button>
         </div>
       )}
@@ -548,7 +550,7 @@ export function Composer(p: Props) {
               }
               if (e.key === "Escape" && spell) { dismissedSpell.current = `${spell.start}:${spell.word}`; setSpell(null); return; }
               if (e.key === "Escape" && showHelp) { setShowHelp(false); return; }
-              if (e.key === "Escape" && replyTo) onCancelReply?.();
+              if (e.key === "Escape" && (replyTo || replyNote)) onCancelReply?.();
             }}
           />
         </div>
