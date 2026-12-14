@@ -1422,7 +1422,13 @@ async fn serve_media(app: AppHandle, request: tauri::http::Request<Vec<u8>>) -> 
     };
     // The message's own mime type (passed as ?type=) beats sniffing, e.g. for audio.
     let declared = request.uri().query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("type="))).map(|m| percent_encoding::percent_decode_str(m).decode_utf8_lossy().into_owned());
-    match adapter.fetch_media(media, thumbnail).await {
+    // A player (video, audio) reads in byte ranges: the file is fetched once for all of them.
+    let fetched = if request.headers().contains_key(header::RANGE) && thumbnail.is_none() {
+        playing_media(&path, async { adapter.fetch_media(media, None).await.map_err(|e| e.to_string()) }).await
+    } else {
+        adapter.fetch_media(media, thumbnail).await.map(Arc::new).map_err(|e| e.to_string())
+    };
+    match fetched {
         Ok(bytes) => {
             let mime = declared.unwrap_or_else(|| sniff_mime(&bytes).to_owned());
             // Video/audio players ask for byte ranges (WebKit won't play video otherwise).
@@ -1439,7 +1445,7 @@ async fn serve_media(app: AppHandle, request: tauri::http::Request<Vec<u8>>) -> 
                     .header(header::CONTENT_TYPE, mime)
                     .header(header::ACCEPT_RANGES, "bytes")
                     .header(header::CACHE_CONTROL, "max-age=86400")
-                    .body(bytes)
+                    .body(Arc::unwrap_or_clone(bytes))
                     .unwrap(),
             }
         }
@@ -1451,6 +1457,34 @@ async fn serve_media(app: AppHandle, request: tauri::http::Request<Vec<u8>>) -> 
             fail(StatusCode::BAD_GATEWAY)
         }
     }
+}
+
+/// How much the files being played may take in memory together (the one playing always stays).
+const PLAYING_BYTES: usize = 512 * 1024 * 1024;
+
+/// A file a player is reading (video, audio), fetched once and kept for its byte-range requests:
+/// without it each range downloaded the whole file again, a phone video many times over. Requests
+/// arriving while it downloads wait for that download. The last few played are kept, oldest out
+/// first past PLAYING_BYTES; a failed download is tried again on the next request.
+async fn playing_media(key: &str, fetch: impl std::future::Future<Output = Result<Vec<u8>, String>>) -> Result<Arc<Vec<u8>>, String> {
+    type Cell = Arc<tokio::sync::OnceCell<Arc<Vec<u8>>>>;
+    static PLAYING: std::sync::OnceLock<Mutex<std::collections::VecDeque<(String, Cell)>>> = std::sync::OnceLock::new();
+    let cache = PLAYING.get_or_init(Default::default);
+    let cell: Cell = {
+        let mut list = cache.lock().unwrap();
+        let cell = list.iter().position(|(k, _)| k == key).and_then(|i| list.remove(i)).map(|(_, c)| c).unwrap_or_default();
+        list.push_back((key.to_owned(), cell.clone()));
+        cell
+    };
+    let bytes = cell.get_or_try_init(|| async { fetch.await.map(Arc::new) }).await?.clone();
+    let mut list = cache.lock().unwrap();
+    let mut total: usize = list.iter().filter_map(|(_, c)| c.get()).map(|b| b.len()).sum();
+    while total > PLAYING_BYTES && list.len() > 1 {
+        if let Some((_, old)) = list.pop_front() {
+            total -= old.get().map_or(0, |b| b.len());
+        }
+    }
+    Ok(bytes)
 }
 
 /// How long a picture that failed to load is answered as missing without asking the server again.
@@ -1998,7 +2032,7 @@ async fn restored(app: AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_range;
+    use super::{parse_range, playing_media};
 
     #[test]
     fn ranges() {
@@ -2008,6 +2042,25 @@ mod tests {
         assert_eq!(parse_range("bytes=8-100", 10), Some((8, 9)));
         assert_eq!(parse_range("bytes=11-12", 10), None);
         assert_eq!(parse_range("items=0-1", 10), None);
+    }
+
+    #[test]
+    fn a_played_file_is_fetched_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let fetches = AtomicUsize::new(0);
+        let fetch = || async {
+            fetches.fetch_add(1, Ordering::SeqCst);
+            Ok::<_, String>(vec![1, 2, 3])
+        };
+        futures::executor::block_on(async {
+            // The player's ranges: one download.
+            assert_eq!(*playing_media("test/video", fetch()).await.unwrap(), [1, 2, 3]);
+            assert_eq!(*playing_media("test/video", fetch()).await.unwrap(), [1, 2, 3]);
+            // A failed download isn't kept: the next range tries again.
+            assert!(playing_media("test/down", async { Err("offline".to_owned()) }).await.is_err());
+            assert_eq!(*playing_media("test/down", fetch()).await.unwrap(), [1, 2, 3]);
+        });
+        assert_eq!(fetches.load(Ordering::SeqCst), 2);
     }
 }
 

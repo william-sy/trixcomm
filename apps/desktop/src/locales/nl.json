@@ -538,6 +538,7 @@
   "media.open": "Openen",
   "media.openDefault": "Openen in standaardapp",
   "media.openInApp": "Openen in app",
+  "media.videoCantPlay": "Dit soort video kan hier niet worden afgespeeld.",
   "media.saveAs": "Opslaan als…",
   "media.view": "Bekijken",
   "message.copy": "Tekst kopiëren",

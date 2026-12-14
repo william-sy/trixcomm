@@ -538,6 +538,7 @@
   "media.open": "Open",
   "media.openDefault": "Open in default app",
   "media.openInApp": "Open in app",
+  "media.videoCantPlay": "This kind of video can't play here.",
   "media.saveAs": "Save as…",
   "media.view": "View",
   "message.copy": "Copy text",

@@ -62,9 +62,7 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
         onClick={() => actions.view(media)} onContextMenu={onContextMenu} role="button" tabIndex={0} />
     );
   }
-  if (media.kind === "video" && src) {
-    return <video className="msg-video" src={`${mediaUrl(account, media.id, undefined, media.mime)}#t=0.1`} controls preload="metadata" onContextMenu={onContextMenu} />;
-  }
+  if (media.kind === "video" && src) return <VideoBody media={media} account={account} onContextMenu={onContextMenu} />;
   if (media.kind === "audio" && src && media.voice) {
     return <VoicePlayer src={mediaUrl(account, media.id, undefined, media.mime)!} voice={media.voice} onContextMenu={onContextMenu} />;
   }
@@ -80,6 +78,29 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
     <button className="file-chip" title={t("media.open")} onClick={() => isLive && backend.openMedia(account, media.id, media.name)} onContextMenu={onContextMenu}>
       📎 {media.name}
     </button>
+  );
+}
+
+/**
+ * A video in a bubble. One this computer's player gives up on (an MKV on a Mac) shows its name and
+ * opens in the computer's own app instead (VLC, IINA, …). Always tried first: canPlayType says no
+ * to some that play (an iPhone's .mov on Windows).
+ */
+function VideoBody({ media, account, onContextMenu }: { media: Media; account: string; onContextMenu: (e: React.MouseEvent) => void }) {
+  const [unplayable, setUnplayable] = useState(false);
+  if (unplayable) {
+    return (
+      <span className="msg-video-unplayable" onContextMenu={onContextMenu}>
+        <span className="file-chip">🎬 {media.name}</span>
+        <span className="muted">{t("media.videoCantPlay")}</span>
+        <button className="btn small" onClick={() => isLive && void backend.openMedia(account, media.id, media.name).catch((e) => alert(String(e)))}>{t("media.openInApp")}</button>
+      </span>
+    );
+  }
+  return (
+    <video className="msg-video" src={`${mediaUrl(account, media.id, undefined, media.mime)}#t=0.1`} controls preload="metadata" onContextMenu={onContextMenu}
+      // 3: it can't be decoded, 4: the format isn't supported (not 2: the network, which may come back).
+      onError={(e) => { const code = e.currentTarget.error?.code; if (code === 3 || code === 4) setUnplayable(true); }} />
   );
 }
 
