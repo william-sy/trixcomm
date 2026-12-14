@@ -1389,6 +1389,12 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .strip-resize:hover::after, body.resizing .strip-resize::after { background: var(--accent); }
 .talk-pin { position: absolute; top: 6px; right: 6px; z-index: 3; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.5); color: #fff; display: flex; font-size: 12px; opacity: 0; transition: opacity 0.15s; }
 .talk-tile:hover .talk-pin, .talk-tile.pinned .talk-pin { opacity: 1; }
+/* A moderator's "mute" on someone's tile, while their microphone is on (as in Talk's apps). */
+.talk-mute { position: absolute; right: 6px; bottom: 6px; z-index: 3; padding: 3px 5px; border: none; border-radius: 4px; background: rgba(0, 0, 0, 0.5); color: #fff; display: flex; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.talk-mute svg { width: 16px; height: 16px; }
+.talk-tile:hover .talk-mute, .talk-mute:focus-visible { opacity: 1; }
+.talk-mute:hover { background: #c4314b; }
+.talk-muted-by { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; padding: 2px 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); font-size: 12px; font-weight: 600; }
 .talk-tile.pinned .talk-pin { background: var(--accent); }
 .talk-hand { position: absolute; top: 8px; left: 8px; z-index: 3; font-size: 20px; padding: 2px 6px; border-radius: 6px; background: rgba(255, 196, 0, 0.9); animation: hand-wave 1s ease-in-out 2; }
 @keyframes hand-wave { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-15deg); } 60% { transform: rotate(12deg); } }

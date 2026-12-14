@@ -27,6 +27,8 @@ export interface TalkCalls {
   /** `why`: for the log; you hanging up when left out. */
   leave: (why?: string) => void;
   setMuted: (muted: boolean) => void;
+  /** Mutes someone else's microphone (owners and moderators; see TalkCall.muteOther). */
+  muteOther: (sid: string) => void;
   setCamera: (on: boolean) => void;
   setSharing: (on: boolean) => void;
   setBackground: (effect: CameraEffect) => void;
@@ -157,6 +159,7 @@ export function useTalkCallEngine(onError: (message: string) => void): TalkCalls
     setTileSizes: (sizes) => current.current?.setTileSizes(sizes),
     leave: (why) => void current.current?.leave(why),
     setMuted: (m) => current.current?.setMuted(m),
+    muteOther: (sid) => current.current?.muteOther(sid),
     setCamera: (on) => current.current?.setCamera(on),
     setSharing: (on) => void current.current?.setSharing(on).catch((e) => onError(String(e))),
     setBackground: (effect) => void current.current?.setBackground(effect).catch((e) => onError(String(e))),

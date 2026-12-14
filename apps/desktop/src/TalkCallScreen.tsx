@@ -266,10 +266,12 @@ function RecordButton({ calls }: { calls: TalkCalls }) {
 }
 
 /** One person: their camera, or picture and name; a ring while they speak. */
-function Tile({ account, name, media, stream, videoOn, audioOn, speaking, self, small, pinned, onPin, onHide, hand, onSize }: {
+function Tile({ account, name, media, stream, videoOn, audioOn, speaking, self, small, pinned, onPin, onHide, onMute, hand, onSize }: {
   account: string; name: string; media?: string; stream?: MediaStream; videoOn: boolean; audioOn: boolean; speaking: boolean; self?: boolean; small?: boolean;
   /** Your own tile: hide it (only for you). */
   onHide?: () => void;
+  /** Mute their microphone (moderators, while it's on). */
+  onMute?: () => void;
   pinned?: boolean; onPin?: () => void; hand?: boolean;
   /** Its width in device pixels as it changes (null: gone), for the size of their video. */
   onSize?: (tile: object, width: number | null) => void;
@@ -298,6 +300,7 @@ function Tile({ account, name, media, stream, videoOn, audioOn, speaking, self, 
       {/* Their sound, the same element whether or not the picture shows. */}
       {!self && stream && <Sound stream={stream} />}
       {hand && <span className="talk-hand" title={t("talkcall.handRaised")}>✋</span>}
+      {onMute && <button className="talk-mute" title={t("talkcall.muteOther", { name })} onClick={(e) => { e.stopPropagation(); onMute(); }}><MicIcon /></button>}
       <span className="talk-tile-name">{!audioOn && <MicOffIcon size={14} />}{self ? t("talkcall.you") : name}</span>
     </div>
   );
@@ -440,6 +443,8 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
   const name = conversation?.name ?? "";
   const status = call.phase === "joining" ? t("talkcall.joining") : call.phase === "ended" ? t("talkcall.ended") : formatDuration(now - (call.startedAt ?? call.connectedAt ?? now));
   const sharer = call.peers.find((p) => p.screen);
+  // "Anna muted you", for a few seconds or until you turn your microphone back on.
+  const mutedBy = call.mutedBy && call.muted && now - call.mutedBy.at < 8000 ? call.mutedBy : null;
   // No longer allowed (or the share ended): the pen is put down.
   if (screenDraw.tool && sharer?.canDraw !== "yes") setScreenDraw({ ...screenDraw, tool: null });
   // Since the call started, if Talk tells (it may have been on before you joined), else since you joined.
@@ -467,7 +472,8 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
   const pin = (sid: string) => setPinned(pinned === sid ? null : sid);
   const tile = (p: TalkPeerView, small?: boolean) => (
     <Tile key={p.sid} account={call.account} name={p.name} media={p.userId && `user:${p.userId}`} stream={p.stream} videoOn={p.videoOn} audioOn={p.audioOn} speaking={p.speaking} small={small}
-      pinned={pinned === p.sid} onPin={() => pin(p.sid)} hand={!!p.handRaised} onSize={sizeOf(p.sid)} />
+      pinned={pinned === p.sid} onPin={() => pin(p.sid)} hand={!!p.handRaised} onSize={sizeOf(p.sid)}
+      onMute={call.canMute && p.audioOn && call.phase === "connected" ? () => calls.muteOther(p.sid) : undefined} />
   );
   const selfTile = (small?: boolean) => <Tile key="self" account={call.account} self small={small} hand={call.handRaised} onHide={() => setHideSelf(true)} {...self} />;
   // Hidden only from your own screen; while minimised you still see yourself when no one else is on.
@@ -569,6 +575,7 @@ export function TalkCallScreen({ calls, conversation, me, docked, onPopOut, onPo
       <header className="call-head">
         <b>{name}</b>
         <span className="muted">{status}{since && ` · ${t("talkcall.since", { time: since })}`} · {t("talkcall.people", { count: call.peers.length + 1 })}</span>
+        {mutedBy && <span className="talk-muted-by" role="status"><MicOffIcon size={14} /> {mutedBy.name ? t("talkcall.mutedBy", { name: mutedBy.name }) : t("talkcall.mutedByModerator")}</span>}
         {hours > breakSeen && (
           <span className="break-pill" role="status">{t("talkcall.breakHint", { count: hours })}<button title={t("talkcall.breakClose")} onClick={() => setBreakSeen(hours)}>✕</button></span>
         )}

@@ -85,6 +85,10 @@ export interface TalkCallState {
   canRecord?: boolean;
   /** You may add people to this conversation: a moderator, or anyone in a 1:1 (it becomes a new group). */
   canAdd?: boolean;
+  /** You may mute others' microphones: an owner or moderator, as in Talk's apps. */
+  canMute?: boolean;
+  /** A moderator just muted your microphone: who ("" when unknown), and when. */
+  mutedBy?: { name: string; at: number };
   /** A 1:1 conversation: adding people carries the call on in a new group conversation. */
   direct?: boolean;
   /** Joining needs your consent to the call being recorded (the server or conversation asks it), and whether you gave it. */
@@ -115,6 +119,8 @@ interface Signaling {
   ownSid: string;
   mcu: boolean;
   send: (to: string, data: Any) => void;
+  /** Talk's moderator messages ("forceMute"); the signalling server passes them on from moderators only. */
+  control: (to: string, data: Any) => void;
   close: () => void;
 }
 
@@ -349,6 +355,7 @@ export class TalkCall {
       const sig: Signaling = {
         ownSid: "", mcu: false,
         send: (to, data) => out({ type: "message", message: { recipient: { type: "session", sessionid: to }, data } }),
+        control: (to, data) => out({ type: "control", control: { recipient: { type: "session", sessionid: to }, data } }),
         close: () => ws.close(),
       };
       ws.onopen = () => {
@@ -387,6 +394,9 @@ export class TalkCall {
           case "message":
             void this.onData(msg.message.sender?.sessionid, msg.message.data);
             break;
+          case "control":
+            void this.onData(msg.control.sender?.sessionid, { type: "control", payload: msg.control.data });
+            break;
           case "event":
             this.onEvent(msg.event);
             break;
@@ -420,6 +430,8 @@ export class TalkCall {
         const messages = JSON.stringify([{ ev: "message", fn: JSON.stringify({ ...data, to }), sessionId: this.nextcloudSid }]);
         void this.api("POST", `/v3/signaling/${this.token}`, { messages }).catch((e) => log(`send failed: ${String(e)}`));
       },
+      // As Talk's web app sends them here: an ordinary message of type "control".
+      control: (to, data) => sig.send(to, { type: "control", roomType: "video", payload: data }),
       close: () => {},
     };
     void (async () => {
@@ -704,6 +716,7 @@ export class TalkCall {
     }
     const sid = from ?? data.from;
     if (!sid) return;
+    if (data.type === "control") return this.onControl(sid, data.payload);
     let peer = this.peers.get(sid);
     if (!peer && (data.type === "offer" || data.type === "candidate")) {
       // Media from someone the participant list didn't announce yet.
@@ -806,6 +819,9 @@ export class TalkCall {
     if (direct) this.partner = { id: String(room?.name ?? ""), name: String(room?.displayName ?? room?.name ?? "") };
     const canAdd = !room?.remoteServer && (direct || [1, 2, 6].includes(Number(room?.participantType)));
     if (direct !== !!this.state.direct || canAdd !== !!this.state.canAdd) this.set({ direct, canAdd });
+    // Owners and moderators, as Talk's apps allow it (not guest moderators).
+    const canMute = [1, 2].includes(Number(room?.participantType));
+    if (canMute !== !!this.state.canMute) this.set({ canMute });
   }
 
   /** Has Talk's recording server record the call (with video, or only the sound), or stop (moderators). */
@@ -961,6 +977,39 @@ export class TalkCall {
     this.dc(muted ? "audioOff" : "audioOn");
     if (muted) this.dc("stoppedSpeaking");
     this.set({ muted });
+  }
+
+  /**
+   * Mutes someone's microphone (owners and moderators), as Talk's apps do: "forceMute" to everyone
+   * in the call, so they mute themselves and the others show them muted at once.
+   */
+  muteOther(sid: string) {
+    const peer = this.peers.get(sid);
+    if (!peer || !this.sig || !this.state.canMute) return;
+    for (const to of this.peers.keys()) this.sig.control(to, { action: "forceMute", peerId: sid });
+    peer.audioOn = false;
+    peer.speaking = false;
+    log(`muted ${peer.name}`);
+    this.set({});
+  }
+
+  /** A moderator muted someone: us (the microphone goes off, and the screen says who), or another. */
+  private onControl(from: string, payload: Any) {
+    if (payload?.action !== "forceMute") return;
+    const target = String(payload.peerId ?? "");
+    if (target === this.sig?.ownSid || target === this.nextcloudSid) {
+      if (this.state.muted) return;
+      const name = this.peers.get(from)?.name ?? this.names.get(from) ?? "";
+      log(`muted by ${name || "a moderator"}`);
+      this.setMuted(true);
+      this.set({ mutedBy: { name, at: Date.now() } });
+      return;
+    }
+    const peer = this.peers.get(target);
+    if (!peer) return;
+    peer.audioOn = false;
+    peer.speaking = false;
+    this.set({});
   }
 
   setCamera(on: boolean) {
