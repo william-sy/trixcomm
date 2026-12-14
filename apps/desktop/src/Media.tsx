@@ -14,8 +14,8 @@ export interface MediaActions {
   menu: (media: Media, x: number, y: number) => void;
 }
 
-/** The most a picture takes in a bubble. */
-const MAX_W = 360, MAX_H = 320;
+/** The most a picture takes in a bubble (a video a little wider, for its controls). */
+const MAX_W = 360, MAX_H = 320, VIDEO_W = 420;
 
 /** Pictures that failed to load (deleted, gone from the server), by address, and when; the app
  *  answers them as missing for ten minutes too, so they aren't fetched on every redraw. */
@@ -88,6 +88,9 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
  */
 function VideoBody({ media, account, onContextMenu }: { media: Media; account: string; onContextMenu: (e: React.MouseEvent) => void }) {
   const [unplayable, setUnplayable] = useState(false);
+  // Its own size scaled to fit, once known (the widest until then): the bubble then wraps the video
+  // instead of stretching to the full width of the chat around it.
+  const [width, setWidth] = useState<number | null>(null);
   if (unplayable) {
     return (
       <span className="msg-video-unplayable" onContextMenu={onContextMenu}>
@@ -99,6 +102,11 @@ function VideoBody({ media, account, onContextMenu }: { media: Media; account: s
   }
   return (
     <video className="msg-video" src={`${mediaUrl(account, media.id, undefined, media.mime)}#t=0.1`} controls preload="metadata" onContextMenu={onContextMenu}
+      style={{ width: width ?? VIDEO_W }}
+      onLoadedMetadata={(e) => {
+        const { videoWidth: w, videoHeight: h } = e.currentTarget;
+        if (w && h) setWidth(Math.round(w * Math.min(1, VIDEO_W / w, MAX_H / h)));
+      }}
       // 3: it can't be decoded, 4: the format isn't supported (not 2: the network, which may come back).
       onError={(e) => { const code = e.currentTarget.error?.code; if (code === 3 || code === 4) setUnplayable(true); }} />
   );

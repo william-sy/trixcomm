@@ -808,8 +808,8 @@ mark { background: rgba(255, 196, 0, 0.45); color: inherit; border-radius: 2px; 
 .role-moderator { background: var(--bg-hover); color: var(--text-muted); }
 
 /* ---------- Video/audio, waiting for key, global search ---------- */
-.msg-video { display: block; max-width: min(420px, 100%); max-height: 320px; border-radius: 4px; background: #000; }
-.msg-video-unplayable { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; max-width: min(420px, 100%); }
+.msg-video { display: block; max-width: 100%; max-height: 320px; border-radius: 4px; background: #000; }
+.msg-video-unplayable { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 4px 8px 6px; max-width: min(420px, 100%); }
 .msg-audio { display: flex; flex-direction: column; gap: 4px; }
 .msg-audio audio { width: min(320px, 70vw); height: 36px; }
 .audio-name { font-size: 12px; color: var(--text-muted); }

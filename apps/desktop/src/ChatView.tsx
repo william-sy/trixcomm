@@ -932,7 +932,8 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
   const keyHelp = useContext(KeyHelpContext)(account);
   // The account's custom emoji: pictures for ":name:" reactions, and offered in the picker.
   const emoji = useCustomEmoji(account);
-  const visual = m.media?.kind === "image" || m.media?.kind === "sticker";
+  // Pictures and videos sit in a slim frame instead of a text bubble's padding.
+  const visual = m.media?.kind === "image" || m.media?.kind === "sticker" || m.media?.kind === "video";
   const previewUrl = useMemo(() => (m.deleted || m.media || m.poll ? undefined : previewLink(m.body, m.html)), [m.deleted, m.media, m.poll, m.body, m.html]);
   const openProfile = useOpenProfile();
   const { translate, translation, hide: hideTranslation } = useTranslation(account);
