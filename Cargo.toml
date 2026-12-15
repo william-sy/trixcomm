@@ -13,3 +13,8 @@ futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 trix-core = { path = "crates/trix-core" }
+
+# Libraries (matrix-sdk and the like) without debugging info in dev builds: most of the build
+# folder's size was theirs (target/ had grown to 281 GB). Our own crates keep it.
+[profile.dev.package."*"]
+debug = false
