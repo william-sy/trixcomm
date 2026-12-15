@@ -368,6 +368,8 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .msg:hover .hover-time { visibility: visible; }
 .day-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 6px; font-size: 12px; color: var(--text-muted); }
 .day-divider::before, .day-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.new-divider { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--danger, #c4314b); }
+.new-divider::before, .new-divider::after { content: ""; flex: 1; border-top: 1px solid currentColor; opacity: 0.6; }
 .msg.mine { align-self: flex-end; }
 .msg-avatar { width: 32px; flex: none; }
 .msg-col { display: flex; flex-direction: column; min-width: 0; }
@@ -429,6 +431,9 @@ label.btn.disabled { opacity: 0.5; pointer-events: none; }
 .error { color: var(--danger); font-size: 13px; margin: 12px 0 0; overflow-wrap: anywhere; }
 .spinner { width: 28px; height: 28px; margin: 12px auto; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.spinner.small { width: 18px; height: 18px; border-width: 2px; }
+.teams-loading { display: flex; flex-direction: column; align-items: center; }
+.teams-loading-more { font-size: 12px; padding: 8px 16px; }
 .notice { white-space: pre-line; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 6px 12px; font-size: 13px; background: var(--accent-soft); border-bottom: 1px solid var(--border); }
 
 /* ---------- Coming soon, security, emoji ---------- */

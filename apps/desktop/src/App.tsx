@@ -865,6 +865,8 @@ export function App() {
             )}
             {view === "teams" && (
               <TeamsPane teams={teams.filter((t) => state.orgFilter === "all" || t.account === state.orgFilter)} convs={state.convs} selectedId={state.selectedId}
+                // Accounts with teams that haven't finished their first sync (and can be reached).
+                loading={state.orgs.filter((o) => (state.orgFilter === "all" || o.id === state.orgFilter) && capabilities[o.protocol].teams && !connections[o.id]?.connected && !connections[o.id]?.error).map((o) => o.name)}
                 onSelect={(id) => act({ type: "select", id })} onBrowse={() => openBrowse()} onLeaveTeam={leaveTeam}
                 onAccept={acceptInvite} onDecline={declineInvite} onTeamInfo={setTeamInfo} onNewTeam={() => openNewChat("team")} onNewChannel={openNewChannel}
                 onBrowseTeam={(t) => openBrowse({ id: t.spaceId, alias: null, name: t.name, topic: t.topic, members: 0, avatar: t.avatar, isSpace: true, joined: t.key, joinRule: null })} />

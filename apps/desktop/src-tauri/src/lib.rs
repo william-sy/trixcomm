@@ -184,6 +184,20 @@ fn conv(key: &str) -> CmdResult<ConversationId> {
 }
 
 const ACTIVITY_FILE: &str = "activity.json";
+/// Favourites kept on this device, for networks that have none (Zulip, radios).
+const FAVOURITES_FILE: &str = "favourites.json";
+
+fn load_local_favourites(data_dir: &std::path::Path) -> Vec<ConversationId> {
+    let keys: Vec<String> = std::fs::read(data_dir.join(FAVOURITES_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    keys.iter().filter_map(|k| ConversationId::from_key(k)).collect()
+}
+
+fn save_local_favourites(data_dir: &std::path::Path, keys: &[String]) {
+    let written = serde_json::to_vec(keys).map_err(|e| e.to_string()).and_then(|json| std::fs::write(data_dir.join(FAVOURITES_FILE), json).map_err(|e| e.to_string()));
+    if let Err(e) = written {
+        log::warn!("could not save favourites: {e}");
+    }
+}
 const CHAT_LIST_FILE: &str = "chat-list.bin";
 
 fn save_chat_list(app: &AppHandle) {
@@ -534,7 +548,13 @@ async fn mesh_ports() -> Vec<String> {
 async fn sign_out(app: AppHandle, account: String) -> CmdResult<()> {
     let account = AccountId(account);
     let state = app.state::<AppState>();
-    let (adapter, out) = state.engine.lock().unwrap().remove_account(&account);
+    let (adapter, out, favourites) = {
+        let mut engine = state.engine.lock().unwrap();
+        let (adapter, out) = engine.remove_account(&account);
+        engine.forget_local_favourites(&account);
+        (adapter, out, engine.local_favourites())
+    };
+    save_local_favourites(&state.data_dir, &favourites);
     if let Some(adapter) = adapter {
         let _ = adapter.stop().await;
         // Revoke the session on the server; remove it locally even if that fails.
@@ -1145,7 +1165,49 @@ async fn profile(state: State<'_, AppState>, account: String, user_id: String) -
 #[tauri::command]
 async fn room_details(state: State<'_, AppState>, key: String) -> CmdResult<RoomDetails> {
     let id = conv(&key)?;
-    adapter_for(&state, &id.account.0)?.room_details(&id).await.map_err(|e| e.to_string())
+    let adapter = adapter_for(&state, &id.account.0)?;
+    match adapter.room_details(&id).await {
+        // No room settings on this network (Zulip, Mattermost): what the chat list knows,
+        // and its members.
+        Err(trix_core::adapter::AdapterError::Unsupported(_)) => {
+            let view = state.engine.lock().unwrap().view(&id).ok_or("no such conversation")?;
+            let members = adapter.members(&id).await.map_err(|e| e.to_string())?;
+            Ok(basic_room_details(view, members))
+        }
+        other => other.map_err(|e| e.to_string()),
+    }
+}
+
+/// Room details for a network that only lists members: nothing to change here.
+fn basic_room_details(view: ConversationView, mut members: Vec<Member>) -> RoomDetails {
+    members.sort_by_key(|m| m.name.to_lowercase());
+    RoomDetails {
+        name: view.name,
+        topic: view.topic,
+        avatar: view.avatar,
+        alias: None,
+        encrypted: view.encrypted,
+        is_direct: view.kind == "direct",
+        notifications: if view.muted { "mute" } else if view.mentions_only { "mentions" } else { "all" }.to_owned(),
+        can_edit: false,
+        can_invite: false,
+        members: members.into_iter().map(|m| trix_core::RoomMemberInfo { user_id: m.user_id, name: m.name, avatar: m.avatar, role: None, level: 0 }).collect(),
+        join_rule: String::new(),
+        in_team: false,
+        can_set_join_rule: false,
+        can_encrypt: false,
+        can_set_alias: false,
+        can_kick: false,
+        can_ban: false,
+        can_set_roles: false,
+        my_level: 0,
+        banned: vec![],
+        history_visibility: String::new(),
+        can_set_history: false,
+        permissions: vec![],
+        server_acl: None,
+        can_set_acl: false,
+    }
 }
 
 #[tauri::command]
@@ -1562,10 +1624,26 @@ fn mark_read(app: AppHandle, key: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
-async fn set_favourite(state: State<'_, AppState>, key: String, value: bool) -> CmdResult<()> {
+async fn set_favourite(app: AppHandle, key: String, value: bool) -> CmdResult<()> {
     let id = conv(&key)?;
+    let state = app.state::<AppState>();
     let adapter = state.engine.lock().unwrap().adapter(&id.account).ok_or("account not signed in")?;
-    adapter.set_favourite(&id, value).await.map_err(|e| e.to_string())
+    match adapter.set_favourite(&id, value).await {
+        // The network has no favourites (Zulip, radios): kept on this device instead.
+        Err(trix_core::adapter::AdapterError::Unsupported(_)) => {
+            let (view, keys) = {
+                let mut engine = state.engine.lock().unwrap();
+                (engine.set_local_favourite(&id, value), engine.local_favourites())
+            };
+            save_local_favourites(&state.data_dir, &keys);
+            state.chat_list_dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(view) = view {
+                let _ = app.emit("trix://conversations", vec![view]);
+            }
+            Ok(())
+        }
+        other => other.map_err(|e| e.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -2095,6 +2173,7 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             let mut engine = Engine::new();
             engine.restore_activity(load_activity(&data_dir));
+            engine.set_local_favourites(load_local_favourites(&data_dir));
             let search = search::open(&data_dir);
             app.manage(AppState { engine: Mutex::new(engine), search, data_dir, sounds: Default::default(), privacy: Mutex::new((true, true)), close_to_tray: Default::default(), tray_unread: Default::default(), chat_list_dirty: Default::default(), dnd_until: Default::default(), connections: Default::default() });
             // Save the chat list (encrypted) now and then, so the next start can show it at once.

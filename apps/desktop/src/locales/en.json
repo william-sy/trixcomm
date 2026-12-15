@@ -2073,5 +2073,9 @@
   "emoji.skin.3": "Medium",
   "emoji.skin.4": "Medium-dark",
   "emoji.skin.5": "Dark",
-  "emoji.style.openmoji": "OpenMoji (colour)"
+  "emoji.style.openmoji": "OpenMoji (colour)",
+  "chat.markAllRead": "Mark all as read",
+  "teams.loading": "Loading your teams…",
+  "teams.loadingFrom": "Still loading teams from {names}…",
+  "chatView.newMessages": "New messages"
 }

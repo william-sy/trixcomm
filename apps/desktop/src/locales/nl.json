@@ -2073,5 +2073,9 @@
   "emoji.skin.3": "Middel",
   "emoji.skin.4": "Middeldonker",
   "emoji.skin.5": "Donker",
-  "emoji.style.openmoji": "OpenMoji (kleur)"
+  "emoji.style.openmoji": "OpenMoji (kleur)",
+  "chat.markAllRead": "Alles als gelezen markeren",
+  "teams.loading": "Je teams worden geladen…",
+  "teams.loadingFrom": "Teams van {names} worden nog geladen…",
+  "chatView.newMessages": "Nieuwe berichten"
 }

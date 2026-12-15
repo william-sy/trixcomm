@@ -145,7 +145,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   const calls = useCalls();
   const canMatrixCall = isLive && org.protocol === "matrix" && conv.kind === "direct" && !!conv.dmUser && !conv.invitedBy;
   // Group chats: who's in it one click away (the room's details, where the members are listed).
-  const hasMembers = conv.kind !== "direct" && (org.protocol === "matrix" || org.protocol === "talk") && !conv.invitedBy;
+  const hasMembers = conv.kind !== "direct" && (org.protocol === "matrix" || org.protocol === "talk" || org.protocol === "zulip" || org.protocol === "mattermost") && !conv.invitedBy;
   // Reply privately: in your own chat with the sender (not on radios, where a quote doesn't fit).
   const canReplyPrivately = !!onReplyPrivately && conv.kind !== "direct" && ["matrix", "talk", "mattermost", "zulip"].includes(org.protocol) && !conv.invitedBy;
   const privately = (m: Message) => (canReplyPrivately && !m.fromMe && !m.system && !m.local && m.senderId ? () => onReplyPrivately!(m) : undefined);
@@ -448,6 +448,32 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
   // At the bottom, the list stays there as messages grow (see above); a thread opens at its newest reply.
   const noteScroll = useStickToBottom(scroller, [conv.id, tab, isInvite]);
   useStickToBottom(threadScroller, [threadId]);
+
+  // "New messages": a line above the first message that was unread when the chat was opened,
+  // kept there until you leave the chat (reading it, or new messages, don't move it). The
+  // unread count is taken as the chat opens, before opening it marks everything read.
+  const newLine = useRef<{ conv: string; count: number; id: string | null; shown: boolean }>({ conv: "", count: 0, id: null, shown: false });
+  if (newLine.current.conv !== conv.id) newLine.current = { conv: conv.id, count: conv.invitedBy ? 0 : conv.unread, id: null, shown: false };
+  const fromOthers = newLine.current.count > 0 && !newLine.current.id ? mainList.filter((m) => !m.fromMe && !m.system && !m.local) : [];
+  // Settled once enough history is here; until then (older messages still loading) the line
+  // sits above the oldest one loaded.
+  if (fromOthers.length >= newLine.current.count && newLine.current.count > 0) newLine.current.id = fromOthers[fromOthers.length - newLine.current.count]!.id;
+  const newLineId = newLine.current.id ?? fromOthers[0]?.id ?? null;
+  // More unread than fits on screen: open at the line rather than at the newest message
+  // (once, unless something else is being jumped to).
+  useEffect(() => {
+    const line = newLine.current;
+    if (!line.id || line.shown || focusMessage || jump) return;
+    line.shown = true;
+    const el = scroller.current;
+    const divider = el?.querySelector<HTMLElement>(".new-divider");
+    if (!el || !divider) return;
+    const top = el.scrollTop + divider.getBoundingClientRect().top - el.getBoundingClientRect().top - 24;
+    if (top < el.scrollHeight - el.clientHeight) {
+      el.scrollTop = top;
+      noteScroll();
+    }
+  }, [conv.id, newLine.current.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The thread pane can be made wider by dragging its left edge; the chat keeps 400px.
   const threadPane = usePaneWidth("trix.threadWidth", 300, 400);
   const messageActions = (m: Message) => ({
@@ -660,6 +686,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             return (
               <Fragment key={m.id}>
               {newDay(prev, m) && <div className="day-divider"><span>{dayLabel(m.ts!)}</span></div>}
+              {newLineId && (m.id === newLineId || gallery.some((g) => g.id === newLineId)) && <div className="new-divider" role="separator"><span>{t("chatView.newMessages")}</span></div>}
               <MessageItem m={m} editNow={editNow(m)} onEditTaken={editTaken} account={conv.orgId} conversation={conv.id} grouped={grouped} lastInRun={!runContinues} quoted={m.replyTo ? byId.get(m.replyTo) ?? null : undefined}
                 thread={replies.get(m.id)} onReply={m.local ? undefined : () => setReplyTo(m)} onThread={m.local ? undefined : () => openThread(m.id)} media={mediaUi.actions}
                 onReplyPrivately={privately(m)} {...localActions(m)} tick={tickOf(gallery[gallery.length - 1]!)}

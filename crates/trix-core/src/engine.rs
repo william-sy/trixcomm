@@ -463,6 +463,8 @@ pub struct Engine {
     notify: NotifyPrefs,
     /// When each account's first event arrived; earlier invites aren't news.
     first_event: HashMap<AccountId, Timestamp>,
+    /// Favourites kept on this device, for networks without them (Zulip, radios).
+    local_favourites: HashSet<ConversationId>,
 }
 
 impl Engine {
@@ -818,6 +820,33 @@ impl Engine {
         self.activity.iter().cloned().collect()
     }
 
+    /// Favourites kept on this device (for networks that have none), as saved by a previous run.
+    pub fn set_local_favourites(&mut self, keys: impl IntoIterator<Item = ConversationId>) {
+        self.local_favourites = keys.into_iter().collect();
+    }
+
+    /// Marks or unmarks a favourite on this device only; returns the chat as it now shows.
+    pub fn set_local_favourite(&mut self, id: &ConversationId, value: bool) -> Option<ConversationView> {
+        if value {
+            self.local_favourites.insert(id.clone());
+        } else {
+            self.local_favourites.remove(id);
+        }
+        self.view(id)
+    }
+
+    /// The favourites kept on this device, to be saved.
+    pub fn local_favourites(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.local_favourites.iter().map(ConversationId::key).collect();
+        keys.sort();
+        keys
+    }
+
+    /// Forgets an account's device-only favourites (when it signs out).
+    pub fn forget_local_favourites(&mut self, account: &AccountId) {
+        self.local_favourites.retain(|id| &id.account != account);
+    }
+
     /// Puts back the feed saved by a previous run; newer items win on conflicts.
     pub fn restore_activity(&mut self, items: Vec<ActivityItem>) {
         for item in items {
@@ -958,7 +987,7 @@ impl Engine {
             kind,
             team,
             name: conv.name.clone(),
-            favourite: conv.favourite,
+            favourite: conv.favourite || self.local_favourites.contains(id),
             archived: conv.archived,
             muted: conv.muted,
             mentions_only: conv.mentions_only,
@@ -1155,6 +1184,21 @@ mod tests {
         let team = e.teams().pop().unwrap();
         assert_eq!(team.channels, ["a|!listed", "a|!claims"]);
         assert_eq!(team.not_joined, 1);
+    }
+
+    #[test]
+    fn device_favourites_show_and_are_forgotten_with_the_account() {
+        let mut e = Engine::new();
+        e.set_local_favourites([conv_id()]);
+        e.handle(upsert(), 0);
+        assert!(e.view(&conv_id()).unwrap().favourite);
+        assert!(!e.set_local_favourite(&conv_id(), false).unwrap().favourite);
+        assert!(e.set_local_favourite(&conv_id(), true).unwrap().favourite);
+        assert_eq!(e.local_favourites(), ["a|!room"]);
+        e.forget_local_favourites(&AccountId("b".into()));
+        assert_eq!(e.local_favourites().len(), 1);
+        e.forget_local_favourites(&AccountId("a".into()));
+        assert!(e.local_favourites().is_empty());
     }
 
     #[test]

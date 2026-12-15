@@ -21,6 +21,8 @@ interface Props {
   onNewTeam: () => void;
   /** Create a new channel in this team. */
   onNewChannel: (team: TeamView) => void;
+  /** Names of accounts still on their first sync, whose teams may not all be here yet. */
+  loading?: string[];
 }
 
 /** Teams view sidebar: your spaces as teams, with the channels you're in. */
@@ -31,7 +33,7 @@ const loadOrder = (): Order => {
 };
 
 /** Teams view sidebar: your spaces as teams (sub-spaces nested), with the channels you're in. */
-export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, onBrowse, onLeaveTeam, onAccept, onDecline, onTeamInfo, onNewTeam, onNewChannel }: Props) {
+export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, onBrowse, onLeaveTeam, onAccept, onDecline, onTeamInfo, onNewTeam, onNewChannel, loading = [] }: Props) {
   const [headMenu, setHeadMenu] = useState(false);
   const invites = convs.filter((c) => c.kind === "team" && c.invitedBy);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -168,7 +170,13 @@ export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, on
             ))}
           </div>
         )}
-        {top.length === 0 && invites.length === 0 && (
+        {top.length === 0 && invites.length === 0 && loading.length > 0 && (
+          <div className="empty teams-loading" role="status">
+            <div className="spinner small" aria-hidden />
+            <p>{t("teams.loading")}</p>
+          </div>
+        )}
+        {top.length === 0 && invites.length === 0 && loading.length === 0 && (
           <div className="empty">
             <p>{t("teams.none")}</p>
             <button className="btn primary small" onClick={onNewTeam}>{t("teams.create")}</button>
@@ -176,6 +184,9 @@ export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, on
           </div>
         )}
         {top.map((team) => renderTeam(team, 0))}
+        {top.length > 0 && loading.length > 0 && (
+          <p className="teams-loading-more muted" role="status">{t("teams.loadingFrom", { names: loading.join(", ") })}</p>
+        )}
       </div>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y}>

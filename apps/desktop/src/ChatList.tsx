@@ -82,6 +82,10 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
   const rooms = rest.filter((c) => c.kind === "room");
   const channels = rest.filter((c) => c.kind === "channel");
   const showOrgBadge = orgFilter === "all";
+  // Everything unread in the organization(s) shown (whatever the filter pills or search show);
+  // invites stay, as they need an answer.
+  const unreadHere = convs.filter((c) => (orgFilter === "all" || c.orgId === orgFilter) && !c.invitedBy && (c.marked || c.unread > 0));
+  const markAllRead = () => unreadHere.forEach((c) => dispatch({ type: "markRead", id: c.id }));
 
   // ⌥↑/⌥↓ walk the list in on-screen order; with ⇧ only unread chats.
   const order = [...invites, ...[["fav", favourites], ["chats", chats], ["rooms", rooms], ["channels", channels], ["archived", archived]].flatMap(([key, items]) => (collapsed[key as string] ? [] : (items as Conversation[])))];
@@ -136,6 +140,10 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
                 <button className="menu-item" onClick={() => { setHeadMenu(false); onBrowse(); }}>{t("chat.browse")}</button>
                 <button className="menu-item" onClick={() => { setHeadMenu(false); onNewChat(); }}>{t("chat.newChat")}</button>
                 <button className="menu-item" onClick={() => { setHeadMenu(false); onNewChat("room"); }}>{t("chat.newRoom")}</button>
+                <div className="menu-sep" />
+                <button className="menu-item" disabled={!unreadHere.length} onClick={() => { setHeadMenu(false); markAllRead(); }}>
+                  {t("chat.markAllRead")}{unreadHere.length > 0 && <span className="muted"> · {unreadHere.length}</span>}
+                </button>
               </div>
             )}
           </span>
