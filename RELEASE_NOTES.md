@@ -1,6 +1,8 @@
 # Release notes
 
-## 1.9.9 (2026-12-17)
+## 1.9.10 (2026-12-17)
+
+1.9.9 was tagged but never released; its changes are part of this release.
 
 ### New
 - **"New messages" line:** opening a chat, a line shows where what you hadn't read yet begins.
@@ -35,6 +37,9 @@
   text gets the whole width and the buttons go below it.
 
 ### Fixed
+- **Bluetooth radios:** when your radio was out of reach and someone else's MeshCore radio was
+  nearby, Trixcomm connected to theirs, and the system asked to pair with it. Now it only
+  connects to your own radio, also after it was renamed.
 - **Videos played from Nextcloud are downloaded once,** not again for every skip or seek.
 - **MeshCore:** a Bluetooth connection that goes quiet without saying so is noticed and made again
   by itself (commands used to time out until a restart).
