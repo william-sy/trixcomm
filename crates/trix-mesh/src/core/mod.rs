@@ -657,7 +657,7 @@ async fn open(link: &Link, core: &Mutex<Core>, out: &Out) -> Result<(MeshCore, O
             return Err(AdapterError::Network("the radio stopped answering".into()));
         }
     };
-    // Another radio on that port, or the only one in Bluetooth reach.
+    // Another radio on that port (Bluetooth only takes the same device, or one by its name).
     let me = core.lock().unwrap().me.clone();
     if hex(&info.public_key[..6]) != me {
         let _ = mc.disconnect().await;

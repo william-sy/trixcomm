@@ -10,7 +10,7 @@
 use std::time::Duration;
 
 use btleplug::api::{Central, CentralEvent, Manager as _, Peripheral as _, ScanFilter, WriteType};
-use btleplug::platform::{Adapter, Manager, Peripheral};
+use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use futures::StreamExt;
 use meshtastic::api::StreamHandle;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -33,6 +33,17 @@ const MAGIC: [u8; 2] = [0x94, 0xc3];
 
 /// The system's Bluetooth adapter (made once: on macOS each manager starts a thread of its own).
 static ADAPTER: OnceCell<Adapter> = OnceCell::const_new();
+
+/// Which device each radio's name was found on this run, to know it again under a new name.
+static SEEN_AS: std::sync::Mutex<Option<std::collections::HashMap<String, PeripheralId>>> = std::sync::Mutex::new(None);
+
+fn remember(name: &str, id: PeripheralId) {
+    SEEN_AS.lock().unwrap().get_or_insert_with(Default::default).insert(name.to_owned(), id);
+}
+
+fn remembered(name: &str) -> Option<PeripheralId> {
+    SEEN_AS.lock().unwrap().as_ref()?.get(name).cloned()
+}
 
 fn ble_err(e: impl std::fmt::Display) -> AdapterError {
     AdapterError::Network(format!("Bluetooth: {e}"))
@@ -93,30 +104,36 @@ async fn scan_peripherals(kind: Kind, duration: Duration) -> Result<Vec<(String,
     Ok(found)
 }
 
-/// The radio to use when the one stored by name isn't seen: the same radio under a new name. A
-/// Meshtastic radio's name ends in the last 4 digits of its address ("Heltec_a1b2"), which stay;
-/// otherwise the only radio of its kind around. The caller checks it's really the same radio.
-pub fn pick(stored: &str, seen: &[String]) -> Option<String> {
+/// The radio to use when the one stored by name isn't seen: the same radio under a new name.
+/// `same_device`: the name now on the device this radio was found on before (this run). A
+/// Meshtastic radio's name ends in the last 4 digits of its address ("Heltec_a1b2"), which stay.
+/// Never just another radio that happens to be around: connecting to someone else's radio makes
+/// the system ask to pair with it (the caller still checks it's really the same radio).
+pub fn pick(stored: &str, seen: &[String], same_device: Option<&str>) -> Option<String> {
     if seen.iter().any(|s| s == stored) {
         return Some(stored.to_owned());
+    }
+    if let Some(same) = same_device.filter(|d| seen.iter().any(|s| s == d)) {
+        return Some(same.to_owned());
     }
     if let Some((_, suffix)) = stored.rsplit_once('_').filter(|(_, s)| s.len() == 4) {
         if let Some(same) = seen.iter().find(|s| s.rsplit_once('_').is_some_and(|(_, x)| x.eq_ignore_ascii_case(suffix))) {
             return Some(same.clone());
         }
     }
-    match seen {
-        [only] => Some(only.clone()),
-        _ => None,
-    }
+    None
 }
 
 /// Finds a radio by its name (or under a new one, see `pick`); the peripheral and its name now.
 async fn find(kind: Kind, name: &str) -> Result<(Peripheral, String)> {
     let found = scan_peripherals(kind, SCAN).await?;
     let names: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
-    let chosen = pick(name, &names).ok_or_else(|| AdapterError::Network(format!("{name} isn't in reach over Bluetooth (is it on, and not connected to a phone?)")))?;
+    let before = remembered(name);
+    let same_device = before.and_then(|id| found.iter().find(|(_, p)| p.id() == id).map(|(n, _)| n.clone()));
+    let chosen = pick(name, &names, same_device.as_deref()).ok_or_else(|| AdapterError::Network(format!("{name} isn't in reach over Bluetooth (is it on, and not connected to a phone?)")))?;
     let peripheral = found.into_iter().find(|(n, _)| *n == chosen).map(|(_, p)| p).expect("picked from what was found");
+    remember(name, peripheral.id());
+    remember(&chosen, peripheral.id());
     Ok((peripheral, chosen))
 }
 
@@ -288,13 +305,16 @@ mod tests {
     #[test]
     fn a_renamed_radio_is_found_again() {
         let seen = vec!["Anna_a1b2".to_owned(), "Bob_ffff".to_owned()];
-        assert_eq!(pick("Anna_a1b2", &seen).as_deref(), Some("Anna_a1b2"));
+        assert_eq!(pick("Anna_a1b2", &seen, None).as_deref(), Some("Anna_a1b2"));
         // Meshtastic: same address digits, new short name.
-        assert_eq!(pick("Meshtastic_A1B2", &seen).as_deref(), Some("Anna_a1b2"));
+        assert_eq!(pick("Meshtastic_A1B2", &seen, None).as_deref(), Some("Anna_a1b2"));
         // Two around and no match: don't guess.
-        assert_eq!(pick("MeshCore-Old", &seen), None);
-        // The only one around (checked against its key afterwards).
-        assert_eq!(pick("MeshCore-Old", &["MeshCore-New".to_owned()]).as_deref(), Some("MeshCore-New"));
+        assert_eq!(pick("MeshCore-Old", &seen, None), None);
+        // The same device as before, renamed.
+        let new = ["MeshCore-New".to_owned(), "MeshCore-Stranger".to_owned()];
+        assert_eq!(pick("MeshCore-Old", &new, Some("MeshCore-New")).as_deref(), Some("MeshCore-New"));
+        // Out of reach, someone else's radio around: not that one (it would ask to pair).
+        assert_eq!(pick("MeshCore-Mine", &["MeshCore-Stranger".to_owned()], None), None);
     }
 
     #[test]
