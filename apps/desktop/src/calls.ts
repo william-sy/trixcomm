@@ -347,7 +347,13 @@ class Call {
     }
   }
 
+  /** Set by the first hang-up: the button, the window closing and the webview going can all ask. */
+  private hungUp = false;
+
   async hangup(reason = "user_hangup") {
+    // Once per call: each m.call.hangup shows in the chat as "… ended the call".
+    if (this.hungUp || this.state.phase === "ended") return;
+    this.hungUp = true;
     const declining = this.state.direction === "in" && this.state.phase === "ringing";
     await (declining ? this.send("reject", {}) : this.send("hangup", { reason })).catch(() => {});
     this.end(reason === "user_hangup" ? undefined : reason);
