@@ -1,5 +1,46 @@
 # Release notes
 
+## 1.9.9 (2026-12-17)
+
+### New
+- **"New messages" line:** opening a chat, a line shows where what you hadn't read yet begins.
+  When that's more than a screen up, the chat opens at the line.
+- **Mark all as read:** under ⋯ in the chat list, for the organization you're looking at.
+- **Reply privately:** on someone's message in a group, room or channel, opens your chat with
+  them with their message waiting above the message box; it's sent as a quote above your reply.
+  Matrix, Talk, Mattermost and Zulip.
+- **People in group chats:** a button in the chat's header shows who's in it at once (it was
+  under ⋯ → Room info). Now also in Zulip and Mattermost, with a room info panel listing the
+  members.
+- **Mute someone in a Talk call:** owners and moderators can turn off someone's microphone (on
+  their tile), as in Talk's apps. When a moderator mutes you, the call says who did it.
+- **Emoji styles and skin tone:** Settings → Emoji & stickers picks how emoji look (this
+  computer's own, Twemoji, Noto or OpenMoji) and your skin tone, used by the picker, the quick
+  reactions and `:name` suggestions.
+- **ntfy: favourite, archive and mute topics** (kept with the account, as ntfy has none of these).
+- **Favourites on Zulip, Meshtastic and MeshCore,** kept on this computer, as these networks have
+  none of their own.
+
+### Changed
+- **The Teams list says "Loading your teams…"** while an account is still syncing, instead of
+  "You're not in any teams yet".
+- **ntfy messages look like they do in ntfy's apps:** the title in bold above the text, the topic
+  as the sender, Markdown formatted.
+- **Videos in chats** fit their own size (up to 420 × 320) instead of stretching across the chat
+  with a dark strip beside them. A video your computer can't play (an MKV on a Mac) shows its name
+  and "Open in app" instead of a crossed-out play button.
+- **`:name` emoji suggestions** find what the picker's search finds (Dutch names too); a
+  reaction's tooltip names the emoji above who reacted.
+- **The message box** grows with what you type up to 8 lines, then scrolls. Past two lines the
+  text gets the whole width and the buttons go below it.
+
+### Fixed
+- **Videos played from Nextcloud are downloaded once,** not again for every skip or seek.
+- **MeshCore:** a Bluetooth connection that goes quiet without saying so is noticed and made again
+  by itself (commands used to time out until a restart).
+- **Linux without a language set** (LANG=C, as on a minimal Gentoo) or set as `nl_NL.UTF-8`: no
+  more "RangeError: invalid language tag".
+
 ## 1.9.8 (2026-12-10)
 
 ### New
