@@ -465,6 +465,8 @@ pub struct Engine {
     first_event: HashMap<AccountId, Timestamp>,
     /// Favourites kept on this device, for networks without them (Zulip, radios).
     local_favourites: HashSet<ConversationId>,
+    /// Notification levels kept on this device ("mentions" or "mute"), for networks without them.
+    local_levels: HashMap<ConversationId, String>,
 }
 
 impl Engine {
@@ -526,7 +528,7 @@ impl Engine {
                 }
                 // A call that just started (not one already running when we connected).
                 let call_started = conv.call_active && entry.conv.as_ref().is_some_and(|c| !c.call_active);
-                if call_started && !conv.muted && self.notify.calls && (!conv.call_silent || self.notify.silent_calls) {
+                if call_started && !conv.muted && self.local_levels.get(&id).is_none_or(|l| l != "mute") && self.notify.calls && (!conv.call_silent || self.notify.silent_calls) {
                     out.notifications.push(Notification { conversation: id.key(), title: conv.name.clone(), body: self.texts.get("notify.call", &[]), kind: NotificationKind::Call });
                 }
                 entry.conv = Some(conv);
@@ -842,9 +844,42 @@ impl Engine {
         keys
     }
 
-    /// Forgets an account's device-only favourites (when it signs out).
+    /// Forgets an account's device-only favourites and notification levels (when it signs out).
     pub fn forget_local_favourites(&mut self, account: &AccountId) {
         self.local_favourites.retain(|id| &id.account != account);
+        self.local_levels.retain(|id, _| &id.account != account);
+    }
+
+    /// Notification levels kept on this device, as saved by a previous run.
+    pub fn set_local_levels(&mut self, levels: impl IntoIterator<Item = (ConversationId, String)>) {
+        self.local_levels = levels.into_iter().filter(|(_, l)| l == "mentions" || l == "mute").collect();
+    }
+
+    /// "all", "mentions" or "mute" on this device only; returns the chat as it now shows.
+    pub fn set_local_level(&mut self, id: &ConversationId, level: &str) -> Option<ConversationView> {
+        match level {
+            "mentions" | "mute" => {
+                self.local_levels.insert(id.clone(), level.to_owned());
+            }
+            _ => {
+                self.local_levels.remove(id);
+            }
+        }
+        self.view(id)
+    }
+
+    /// The notification levels kept on this device (key → level), to be saved.
+    pub fn local_levels(&self) -> std::collections::BTreeMap<String, String> {
+        self.local_levels.iter().map(|(id, l)| (id.key(), l.clone())).collect()
+    }
+
+    /// Muted, and mentions only: the network's setting, or the one kept on this device.
+    fn quiet(&self, id: &ConversationId, conv: &Conversation) -> (bool, bool) {
+        match self.local_levels.get(id).map(String::as_str) {
+            Some("mute") => (true, conv.mentions_only),
+            Some("mentions") => (conv.muted, true),
+            _ => (conv.muted, conv.mentions_only),
+        }
     }
 
     /// Puts back the feed saved by a previous run; newer items win on conflicts.
@@ -989,8 +1024,8 @@ impl Engine {
             name: conv.name.clone(),
             favourite: conv.favourite || self.local_favourites.contains(id),
             archived: conv.archived,
-            muted: conv.muted,
-            mentions_only: conv.mentions_only,
+            muted: self.quiet(id, conv).0,
+            mentions_only: self.quiet(id, conv).1,
             encrypted: conv.encrypted,
             unread: summary.unread,
             mentions: summary.mentions,
@@ -1044,9 +1079,10 @@ impl Engine {
         let conv = entry.conv.as_ref()?;
         let mention = m.mentions_me || has_keyword(&m.body.plain_text(), &self.notify.keywords);
         let level = if matches!(conv.kind, ConversationKind::Channel { .. }) { self.notify.channels } else { self.notify.chats };
-        let wanted = !conv.muted
+        let (muted, mentions_only) = self.quiet(&m.conversation, conv);
+        let wanted = !muted
             && match level {
-                NotifyLevel::All => mention || !conv.mentions_only,
+                NotifyLevel::All => mention || !mentions_only,
                 NotifyLevel::Mentions => mention,
                 NotifyLevel::Off => false,
             };
@@ -1199,6 +1235,23 @@ mod tests {
         assert_eq!(e.local_favourites().len(), 1);
         e.forget_local_favourites(&AccountId("a".into()));
         assert!(e.local_favourites().is_empty());
+    }
+
+    #[test]
+    fn device_notification_levels_quiet_the_chat() {
+        let mut e = Engine::new();
+        e.handle(upsert(), 0);
+        let v = e.set_local_level(&conv_id(), "mute").unwrap();
+        assert!(v.muted && !v.mentions_only);
+        let v = e.set_local_level(&conv_id(), "mentions").unwrap();
+        assert!(!v.muted && v.mentions_only);
+        assert_eq!(e.local_levels().get("a|!room").map(String::as_str), Some("mentions"));
+        let v = e.set_local_level(&conv_id(), "all").unwrap();
+        assert!(!v.muted && !v.mentions_only);
+        assert!(e.local_levels().is_empty());
+        e.set_local_levels([(conv_id(), "mute".to_owned()), (conv_id(), "bogus".to_owned())]);
+        e.forget_local_favourites(&AccountId("a".into()));
+        assert!(e.local_levels().is_empty());
     }
 
     #[test]

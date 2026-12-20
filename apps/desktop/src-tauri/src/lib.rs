@@ -192,6 +192,21 @@ fn load_local_favourites(data_dir: &std::path::Path) -> Vec<ConversationId> {
     keys.iter().filter_map(|k| ConversationId::from_key(k)).collect()
 }
 
+/// Notification levels kept on this device ("mentions" / "mute"), for networks without them (radios).
+const LEVELS_FILE: &str = "notify-levels.json";
+
+fn load_local_levels(data_dir: &std::path::Path) -> Vec<(ConversationId, String)> {
+    let levels: std::collections::BTreeMap<String, String> = std::fs::read(data_dir.join(LEVELS_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    levels.into_iter().filter_map(|(k, l)| Some((ConversationId::from_key(&k)?, l))).collect()
+}
+
+fn save_local_levels(data_dir: &std::path::Path, levels: &std::collections::BTreeMap<String, String>) {
+    let written = serde_json::to_vec(levels).map_err(|e| e.to_string()).and_then(|json| std::fs::write(data_dir.join(LEVELS_FILE), json).map_err(|e| e.to_string()));
+    if let Err(e) = written {
+        log::warn!("could not save notification levels: {e}");
+    }
+}
+
 fn save_local_favourites(data_dir: &std::path::Path, keys: &[String]) {
     let written = serde_json::to_vec(keys).map_err(|e| e.to_string()).and_then(|json| std::fs::write(data_dir.join(FAVOURITES_FILE), json).map_err(|e| e.to_string()));
     if let Err(e) = written {
@@ -548,13 +563,14 @@ async fn mesh_ports() -> Vec<String> {
 async fn sign_out(app: AppHandle, account: String) -> CmdResult<()> {
     let account = AccountId(account);
     let state = app.state::<AppState>();
-    let (adapter, out, favourites) = {
+    let (adapter, out, favourites, levels) = {
         let mut engine = state.engine.lock().unwrap();
         let (adapter, out) = engine.remove_account(&account);
         engine.forget_local_favourites(&account);
-        (adapter, out, engine.local_favourites())
+        (adapter, out, engine.local_favourites(), engine.local_levels())
     };
     save_local_favourites(&state.data_dir, &favourites);
+    save_local_levels(&state.data_dir, &levels);
     if let Some(adapter) = adapter {
         let _ = adapter.stop().await;
         // Revoke the session on the server; remove it locally even if that fails.
@@ -1269,9 +1285,26 @@ async fn pick_image(app: &AppHandle) -> CmdResult<Option<(&'static str, Vec<u8>)
 }
 
 #[tauri::command]
-async fn set_notification_level(state: State<'_, AppState>, key: String, level: String) -> CmdResult<()> {
+async fn set_notification_level(app: AppHandle, key: String, level: String) -> CmdResult<()> {
     let id = conv(&key)?;
-    adapter_for(&state, &id.account.0)?.set_notification_level(&id, &level).await.map_err(|e| e.to_string())
+    let state = app.state::<AppState>();
+    let adapter = adapter_for(&state, &id.account.0)?;
+    match adapter.set_notification_level(&id, &level).await {
+        // The network has no such setting (radios): kept on this device instead.
+        Err(trix_core::adapter::AdapterError::Unsupported(_)) => {
+            let (view, levels) = {
+                let mut engine = state.engine.lock().unwrap();
+                (engine.set_local_level(&id, &level), engine.local_levels())
+            };
+            save_local_levels(&state.data_dir, &levels);
+            state.chat_list_dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(view) = view {
+                let _ = app.emit("trix://conversations", vec![view]);
+            }
+            Ok(())
+        }
+        other => other.map_err(|e| e.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -2174,6 +2207,7 @@ pub fn run() {
             let mut engine = Engine::new();
             engine.restore_activity(load_activity(&data_dir));
             engine.set_local_favourites(load_local_favourites(&data_dir));
+            engine.set_local_levels(load_local_levels(&data_dir));
             let search = search::open(&data_dir);
             app.manage(AppState { engine: Mutex::new(engine), search, data_dir, sounds: Default::default(), privacy: Mutex::new((true, true)), close_to_tray: Default::default(), tray_unread: Default::default(), chat_list_dirty: Default::default(), dnd_until: Default::default(), connections: Default::default() });
             // Save the chat list (encrypted) now and then, so the next start can show it at once.
