@@ -2083,6 +2083,13 @@ impl ProtocolAdapter for MatrixAdapter {
             let ids = message.mentions.iter().filter_map(|u| OwnedUserId::try_from(u.as_str()).ok());
             content = content.add_mentions(Mentions::with_user_ids(ids));
         }
+        // The quoted message in the reply itself (body and <mx-reply>), as Element did until
+        // Matrix 1.13 dropped it: classic Element (mobile) shows "null" as the quote without it.
+        if let Some(reply) = &message.reply_to {
+            if let Some(quoted) = quoted_message(&room, &event_id(reply)?).await {
+                add_reply_fallback(&mut content.msgtype, room.room_id().as_str(), &reply.0, &quoted);
+            }
+        }
         content.relates_to = match (&message.thread_root, &message.reply_to) {
             (Some(root), Some(reply)) => Some(Relation::Thread(Thread::reply(event_id(root)?, event_id(reply)?))),
             (Some(root), None) => Some(Relation::Thread(Thread::without_fallback(event_id(root)?))),
@@ -3122,6 +3129,64 @@ fn space_name(parent: matrix_sdk::room::ParentSpace) -> Option<String> {
     }
 }
 
+/// The message a reply quotes: its sender, text and HTML (its own quote left out).
+struct Quoted {
+    sender: String,
+    plain: String,
+    html: Option<String>,
+}
+
+/// Fetches the message being replied to, for the reply's fallback; None when it can't be had.
+async fn quoted_message(room: &Room, id: &OwnedEventId) -> Option<Quoted> {
+    use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, SyncMessageLikeEvent};
+    let event = tokio::time::timeout(std::time::Duration::from_secs(5), room.load_or_fetch_event(id, None)).await.ok()?.ok()?;
+    let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(ev))) = event.raw().deserialize().ok()? else { return None };
+    let is_reply = matches!(ev.content.relates_to, Some(Relation::Reply(_)));
+    let strip = |text: &str| if is_reply { strip_reply_fallback(text) } else { text.to_owned() };
+    let (plain, html) = match &ev.content.msgtype {
+        MessageType::Text(t) => (strip(&t.body), t.formatted.as_ref().map(|f| f.body.clone())),
+        MessageType::Notice(t) => (strip(&t.body), t.formatted.as_ref().map(|f| f.body.clone())),
+        MessageType::Emote(t) => (format!("* {} {}", ev.sender, strip(&t.body)), None),
+        MessageType::Image(_) => ("sent an image.".to_owned(), None),
+        MessageType::Video(_) => ("sent a video.".to_owned(), None),
+        MessageType::Audio(_) => ("sent an audio file.".to_owned(), None),
+        MessageType::File(_) => ("sent a file.".to_owned(), None),
+        other => (strip(other.body()), None),
+    };
+    let html = html.map(|h| if is_reply { strip_html_reply_fallback(&h) } else { h });
+    Some(Quoted { sender: ev.sender.to_string(), plain, html })
+}
+
+/// Puts the quoted message in front of a reply's text and HTML, as the spec's reply fallback:
+/// "> <@sender> line" per quoted line, and an <mx-reply> block (which clients strip again).
+fn add_reply_fallback(msgtype: &mut MessageType, room: &str, event: &str, quoted: &Quoted) {
+    match msgtype {
+        MessageType::Text(t) => apply_reply_fallback(&mut t.body, &mut t.formatted, room, event, quoted),
+        MessageType::Notice(t) => apply_reply_fallback(&mut t.body, &mut t.formatted, room, event, quoted),
+        _ => {}
+    }
+}
+
+fn apply_reply_fallback(body: &mut String, formatted: &mut Option<matrix_sdk::ruma::events::room::message::FormattedBody>, room: &str, event: &str, quoted: &Quoted) {
+    let mut lines = quoted.plain.lines();
+    let first = lines.next().unwrap_or_default();
+    let mut quote = format!("> <{}> {first}", quoted.sender);
+    for line in lines {
+        quote.push_str("\n> ");
+        quote.push_str(line);
+    }
+    let reply_html = formatted.as_ref().map(|f| f.body.clone()).unwrap_or_else(|| html_escape(body).replace('\n', "<br>"));
+    let quoted_html = quoted.html.clone().unwrap_or_else(|| html_escape(&quoted.plain).replace('\n', "<br>"));
+    let html = format!(
+        "<mx-reply><blockquote><a href=\"https://matrix.to/#/{room}/{event}\">In reply to</a> <a href=\"https://matrix.to/#/{sender}\">{sender}</a><br>{quoted_html}</blockquote></mx-reply>{reply_html}",
+        room = html_escape(room),
+        event = html_escape(event),
+        sender = html_escape(&quoted.sender),
+    );
+    *body = format!("{quote}\n\n{body}");
+    *formatted = Some(matrix_sdk::ruma::events::room::message::FormattedBody::html(html));
+}
+
 /// Older clients prepend "> <@user> quoted text" to replies; drop it.
 fn strip_reply_fallback(body: &str) -> String {
     if !body.starts_with("> ") {
@@ -3381,3 +3446,23 @@ async fn poll_message(room: &Room, event_id: &matrix_sdk::ruma::EventId, sender:
     }))
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replies_carry_the_quoted_message_and_lose_it_again_here() {
+        use matrix_sdk::ruma::events::room::message::FormattedBody;
+        let quoted = Quoted { sender: "@anna:x".into(), plain: "first <line>\nsecond".into(), html: None };
+        let (mut body, mut formatted) = ("my reply".to_owned(), None::<FormattedBody>);
+        apply_reply_fallback(&mut body, &mut formatted, "!room:x", "$ev", &quoted);
+        assert_eq!(body, "> <@anna:x> first <line>\n> second\n\nmy reply");
+        let html = formatted.unwrap().body;
+        assert!(html.starts_with("<mx-reply><blockquote><a href=\"https://matrix.to/#/!room:x/$ev\">In reply to</a>"));
+        assert!(html.contains("first &lt;line&gt;<br>second</blockquote></mx-reply>my reply"));
+        // Read back here: just the reply.
+        assert_eq!(strip_reply_fallback(&body), "my reply");
+        assert_eq!(strip_html_reply_fallback(&html), "my reply");
+    }
+}
