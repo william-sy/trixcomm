@@ -1,5 +1,33 @@
 # Release notes
 
+## 1.9.11 (2026-12-22)
+
+### New
+- **Remind me about a message:** ⋯ → Remind me (in 20 minutes, 1 or 3 hours, tomorrow or Monday
+  morning). At that time the meeting reminder's pop-up shows it, with its sound and a
+  notification: Open message, 10 minutes later or Dismiss. A reminder that came due while
+  Trixcomm was closed shows when it opens. Kept on this computer.
+- **Reminders in Activity:** every reminder, soonest first. Click one to open the message, move it
+  with Change…, or cancel it with ✕.
+- **Pictures with a QR code are blurred,** with a warning and where the code leads, until you
+  choose Show picture. A QR code in a message is a common trick to lead you to a fake sign-in page.
+- **Channel notifications in the Teams list:** right-click a channel for all messages, mentions
+  or off, or a team to set it for all its channels. A muted channel shows 🔕.
+- **Screen time** (Settings): how long you typed and were in calls, and how many messages you
+  sent, today, this week and this month. Kept only on this computer.
+- **When people reacted:** hovering over a reaction lists who reacted and now also when. Zulip
+  doesn't say when, so there it stays names only.
+
+### Fixed
+- **Replies looked like "null" in classic Element:** a reply sent from Trixcomm now carries the
+  message it answers, as Element's own replies used to, so older apps show the quote.
+- **Accepting a Matrix invite took several tries:** joining a room on another server can take
+  longer than Trixcomm waited. It now waits for the server to finish, and the Accept button says
+  "Joining…" in the meantime.
+- **Matrix calls showed "ended the call" three times:** hanging up now sends a single hang-up.
+- **Notification settings on Meshtastic and MeshCore:** Mentions only and Mute said "not
+  supported by this protocol". They now work, kept on this computer.
+
 ## 1.9.10 (2026-12-17)
 
 1.9.9 was tagged but never released; its changes are part of this release.
