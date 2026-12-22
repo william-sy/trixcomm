@@ -1181,7 +1181,21 @@ impl ProtocolAdapter for MatrixAdapter {
     }
 
     async fn accept_invite(&self, conversation: &ConversationId) -> Result<()> {
-        self.room(conversation)?.join().await.map_err(err)
+        let room = self.room(conversation)?;
+        let Err(e) = room.join().await else { return Ok(()) };
+        // The server goes on joining after our request gives up (30 s), and a join over federation
+        // can take minutes: wait for sync to show it, asking once more on the way.
+        tracing::warn!("joining {} failed ({e}); waiting to see whether the server still finishes it", room.room_id());
+        for second in 0..120 {
+            if room.state() == matrix_sdk::RoomState::Joined {
+                return Ok(());
+            }
+            if second == 30 && room.join().await.is_ok() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        Err(err(e))
     }
 
     /// Leaves and forgets the room, so it doesn't linger in "historical" lists (Element's Forget).

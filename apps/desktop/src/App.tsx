@@ -61,6 +61,7 @@ import { hasCalendar, useAccountsWith } from "./accountFeatures";
 import { useStagedFiles } from "./stagedFiles";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { listen } from "@tauri-apps/api/event";
+import { trackJoin } from "./joining";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -556,7 +557,7 @@ export function App() {
     if (!isLive) return setNotice(t("desktopOnly.invites"));
     // An accepted team invite turns into a team, not a chat: show the Teams view.
     const isTeam = state.convs.find((c) => c.id === key)?.kind === "team";
-    backend.acceptInvite(key).then(() => (isTeam ? setView("teams") : setPendingOpen(key))).catch((e) => setNotice(String(e)));
+    trackJoin(key, () => backend.acceptInvite(key))?.then(() => (isTeam ? setView("teams") : setPendingOpen(key))).catch((e) => setNotice(String(e)));
   };
   const declineInvite = (key: string) => {
     if (!isLive) return setNotice(t("desktopOnly.invites"));

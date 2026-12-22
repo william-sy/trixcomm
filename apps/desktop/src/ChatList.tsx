@@ -9,6 +9,7 @@ import { OfflineBanner } from "./Offline";
 import type { Conversation } from "./types";
 import { t } from "./i18n";
 import { markTerm } from "./searchQuery";
+import { AcceptButton } from "./AcceptButton";
 
 // No "meeting chats": Matrix has no meeting rooms yet; it returns with calls.
 type Filter = "unread" | "chats" | "rooms" | "channels";
@@ -194,7 +195,7 @@ export function ChatList({ query, convs, orgFilter, selectedId, dispatch, onNewC
                   <span className="row-preview">{t(c.kind === "team" ? "chat.invitedToTeam" : "chat.invitedBy", { name: c.invitedBy ?? "" })}</span>
                 </span>
                 <span className="invite-actions">
-                  <button className="btn primary small" onClick={(e) => { e.stopPropagation(); onAccept(c.id); }}>{t("common.accept")}</button>
+                  <AcceptButton id={c.id} className="btn primary small" onAccept={onAccept} />
                   <button className="icon-btn" title={t("common.decline")} onClick={(e) => { e.stopPropagation(); onDecline(c.id); }}>✕</button>
                 </span>
               </div>

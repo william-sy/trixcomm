@@ -6,6 +6,7 @@ import { ChevronIcon } from "./Icons";
 import { isUnread } from "./store";
 import type { Conversation } from "./types";
 import { t } from "./i18n";
+import { AcceptButton } from "./AcceptButton";
 
 interface Props {
   teams: TeamView[];
@@ -163,7 +164,7 @@ export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, on
                   <span className="row-preview">{t("chat.invitedToTeam", { name: c.invitedBy ?? "" })}</span>
                 </span>
                 <span className="invite-actions">
-                  <button className="btn primary small" onClick={() => onAccept(c.id)}>{t("common.accept")}</button>
+                  <AcceptButton id={c.id} className="btn primary small" onAccept={onAccept} />
                   <button className="icon-btn" title={t("common.decline")} onClick={() => onDecline(c.id)}>✕</button>
                 </span>
               </div>

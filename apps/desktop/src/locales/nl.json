@@ -2077,5 +2077,6 @@
   "chat.markAllRead": "Alles als gelezen markeren",
   "teams.loading": "Je teams worden geladen…",
   "teams.loadingFrom": "Teams van {names} worden nog geladen…",
-  "chatView.newMessages": "Nieuwe berichten"
+  "chatView.newMessages": "Nieuwe berichten",
+  "chat.joining": "Deelnemen…"
 }
