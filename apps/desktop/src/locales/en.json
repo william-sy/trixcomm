@@ -2093,5 +2093,18 @@
   "qr.title": "QR code in this picture",
   "qr.hint": "QR codes in messages are a common trick to lead you to a fake sign-in page. Check who sent it and where it leads before you scan it.",
   "qr.leadsTo": "Leads to: {target}",
-  "qr.show": "Show picture"
+  "qr.show": "Show picture",
+  "settings.tab.usage": "Screen time",
+  "usage.hint": "How long you typed messages and were in calls, and how many messages you sent. Kept only on this computer.",
+  "usage.today": "Today",
+  "usage.week": "This week",
+  "usage.month": "This month",
+  "usage.typing": "Typing",
+  "usage.calls": "In calls",
+  "usage.sent": "Messages sent",
+  "usage.minutes_one": "{count} min",
+  "usage.minutes_other": "{count} min",
+  "usage.hours": "{h} h {m} min",
+  "usage.clear": "Clear",
+  "usage.clearConfirm": "Clear your screen time on this computer?"
 }

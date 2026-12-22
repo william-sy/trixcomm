@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { noteSent, noteTyping } from "./usage";
 import { commandList, runCommand } from "./commands";
 import { EmojiPicker } from "./EmojiPicker";
 import { autoReplace, finishReplace } from "./emoticons";
@@ -363,6 +364,7 @@ export function Composer(p: Props) {
     if (at !== undefined && p.onSchedule) p.onSchedule(message, at);
     else {
       onSend(message);
+      noteSent();
       lastSent.current = Date.now();
     }
     setText("");
@@ -500,6 +502,7 @@ export function Composer(p: Props) {
               setText(replaced ? replaced.text : el.value);
               if (replaced) requestAnimationFrame(() => el.setSelectionRange(replaced.cursor, replaced.cursor));
               typing(el.value);
+              noteTyping();
             }}
             onKeyDown={(e) => {
               // ":smi" suggestions: arrows choose, Tab or Enter picks, Esc hides them for this word.

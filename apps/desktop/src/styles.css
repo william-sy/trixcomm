@@ -2043,3 +2043,9 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .qr-target { font-family: var(--mono, ui-monospace, monospace); word-break: break-all; opacity: 0.85; }
 .qr-guard.cell .msg-image.qr-blurred { min-width: 0; min-height: 0; }
 .qr-guard.cell .qr-warning { gap: 4px; padding: 6px; font-size: 11px; }
+
+/* Settings → Screen time */
+.usage-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 13px; }
+.usage-table th, .usage-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.usage-table th[scope="row"], .usage-table thead th:first-child { text-align: left; font-weight: 500; }
+.usage-table thead th { color: var(--text-muted); font-weight: 500; }

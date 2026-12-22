@@ -2093,5 +2093,18 @@
   "qr.title": "QR-code in deze afbeelding",
   "qr.hint": "QR-codes in berichten zijn een bekende truc om je naar een nep-inlogpagina te sturen. Kijk wie hem stuurde en waar hij heen gaat voordat je hem scant.",
   "qr.leadsTo": "Gaat naar: {target}",
-  "qr.show": "Afbeelding tonen"
+  "qr.show": "Afbeelding tonen",
+  "settings.tab.usage": "Schermtijd",
+  "usage.hint": "Hoe lang je berichten typte en in gesprekken zat, en hoeveel berichten je stuurde. Alleen bewaard op deze computer.",
+  "usage.today": "Vandaag",
+  "usage.week": "Deze week",
+  "usage.month": "Deze maand",
+  "usage.typing": "Typen",
+  "usage.calls": "In gesprek",
+  "usage.sent": "Berichten verstuurd",
+  "usage.minutes_one": "{count} min",
+  "usage.minutes_other": "{count} min",
+  "usage.hours": "{h} u {m} min",
+  "usage.clear": "Wissen",
+  "usage.clearConfirm": "Je schermtijd op deze computer wissen?"
 }

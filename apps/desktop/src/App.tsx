@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { noteCall } from "./usage";
 import { isTalkModerator, talkRoom } from "./TalkSettings";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -151,6 +152,15 @@ export function App() {
   useAutoUpdateCheck();
   const inCall = !!calls.call || !!(talkCalls.call && talkCalls.call.phase !== "ended");
   useEffect(() => setUpdateBlocked(inCall), [inCall]);
+  // Screen time: time in a call counts while it is connected.
+  const callConnected = calls.call?.phase === "connected" || talkCalls.call?.phase === "connected";
+  useEffect(() => {
+    if (!callConnected) return;
+    let last = Date.now();
+    const tick = () => { const now = Date.now(); noteCall(now - last); last = now; };
+    const timer = window.setInterval(tick, 15_000);
+    return () => { window.clearInterval(timer); tick(); };
+  }, [callConnected]);
   // The desk phone (Settings → External devices): its settings, Matrix calls on it, its phone
   // book, and numbers called on it (phone.ts).
   useDeskPhone({

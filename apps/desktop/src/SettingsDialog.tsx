@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { clearUsage, usageSince, type DayUsage } from "./usage";
 import { getVersion } from "@tauri-apps/api/app";
 import { Avatar } from "./Avatar";
 import { ImageCropper } from "./ImageCropper";
@@ -28,8 +29,8 @@ interface Props {
   onClose: () => void;
 }
 
-export type SettingsTab = "general" | "accounts" | "notifications" | "audio" | "devices" | "emoji" | "privacy" | "shortcuts" | "about";
-const tabs: SettingsTab[] = ["general", "accounts", "notifications", "audio", "devices", "emoji", "privacy", "shortcuts", "about"];
+export type SettingsTab = "general" | "accounts" | "notifications" | "audio" | "devices" | "emoji" | "privacy" | "usage" | "shortcuts" | "about";
+const tabs: SettingsTab[] = ["general", "accounts", "notifications", "audio", "devices", "emoji", "privacy", "usage", "shortcuts", "about"];
 
 export function SettingsDialog({ initialTab = "general", settings, onChange, onClose }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -61,6 +62,7 @@ export function SettingsDialog({ initialTab = "general", settings, onChange, onC
           {tab === "devices" && <ExternalDevices settings={settings} set={set} />}
           {tab === "emoji" && <EmojiSettings settings={settings} set={set} />}
           {tab === "privacy" && <Privacy settings={settings} set={set} />}
+          {tab === "usage" && <ScreenTime />}
           {tab === "shortcuts" && <Shortcuts settings={settings} set={set} />}
           {tab === "about" && <About settings={settings} set={set} />}
         </div>
@@ -774,6 +776,42 @@ function About({ settings, set }: Section) {
         <p>{t("about.licenceText")}</p>
       </section>
     </>
+  );
+}
+
+/** How long you typed and were in calls, and how many messages you sent: today, this week, this month. */
+function ScreenTime() {
+  const [, redraw] = useState(0);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+  const periods = [
+    { label: t("usage.today"), u: usageSince(today) },
+    { label: t("usage.week"), u: usageSince(monday) },
+    { label: t("usage.month"), u: usageSince(new Date(now.getFullYear(), now.getMonth(), 1)) },
+  ];
+  const span = (ms: number) => {
+    const min = Math.round(ms / 60_000);
+    return min < 60 ? t("usage.minutes", { count: min }) : t("usage.hours", { h: Math.floor(min / 60), m: String(min % 60).padStart(2, "0") });
+  };
+  const rows: [string, (u: DayUsage) => string][] = [
+    [t("usage.typing"), (u) => span(u.typing)],
+    [t("usage.calls"), (u) => span(u.calls)],
+    [t("usage.sent"), (u) => String(u.sent)],
+  ];
+  return (
+    <Group title={t("settings.tab.usage")}>
+      <p className="hint">{t("usage.hint")}</p>
+      <table className="usage-table">
+        <thead><tr><th />{periods.map((p) => <th key={p.label}>{p.label}</th>)}</tr></thead>
+        <tbody>
+          {rows.map(([label, show]) => (
+            <tr key={label}><th scope="row">{label}</th>{periods.map((p) => <td key={p.label}>{show(p.u)}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="btn small" onClick={() => { if (confirm(t("usage.clearConfirm"))) { clearUsage(); redraw((n) => n + 1); } }}>{t("usage.clear")}</button>
+    </Group>
   );
 }
 
