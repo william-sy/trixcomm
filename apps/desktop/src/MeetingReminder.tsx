@@ -7,15 +7,20 @@ import { dateLocale, t } from "./i18n";
 import { playRingtone } from "./ringtone";
 import { currentSettings } from "./settings";
 import type { CalendarEvent, Conversation, Org } from "./types";
+import { forgetReminder, snoozeReminder, useMessageReminders } from "./messageReminders";
 
 const LOOK = 30 * 60_000; // events fetched this far beyond the reminder time
 const EVERY = 5 * 60_000; // and looked at again this often (and after changes made in the app)
 const STAY = 10 * 60_000; // a reminder stays until the meeting has been going this long
 const QUIET = 5_000; // reminders this close together share one sound
+const KEEP = Number.MAX_SAFE_INTEGER; // a message reminder stays until you answer it
+const SNOOZE = 10; // minutes
 
-/** One meeting in the reminder (also what the reminder window shows). */
+/** One meeting or message in the reminder (also what the reminder window shows). */
 interface Reminder {
   key: string;
+  /** A message you asked to be reminded of: `at` is then its preview. */
+  message?: { id: string; conversation: string; message: string };
   summary: string;
   at: string;
   location?: string;
@@ -26,7 +31,7 @@ interface Reminder {
   until: number;
 }
 
-type Action = "dismiss" | "chat" | "join" | "link";
+type Action = "dismiss" | "chat" | "join" | "link" | "open" | "snooze";
 
 /**
  * Reminds you of meetings in your Nextcloud calendars a few minutes before they start: a system
@@ -34,11 +39,12 @@ type Action = "dismiss" | "chat" | "join" | "link";
  * windows (so you see it while working elsewhere) or inside the app (Settings → Notifications).
  * Meetings due at the same time (double booked) share one pop-up, a row each, and one sound.
  */
-export function MeetingReminder({ orgs, convs, minutes, onJoin, onOpenChat }: {
+export function MeetingReminder({ orgs, convs, minutes, onJoin, onOpenChat, onOpenMessage }: {
   orgs: Org[]; convs: Conversation[];
   /** How long before a meeting; 0 = no reminders. */
   minutes: number;
   onJoin: (key: string) => void; onOpenChat: (key: string) => void;
+  onOpenMessage: (conversation: string, message: string) => void;
 }) {
   const [due, setDue] = useState<Reminder[]>([]);
   const reminded = useRef(new Set<string>());
@@ -47,12 +53,18 @@ export function MeetingReminder({ orgs, convs, minutes, onJoin, onOpenChat }: {
   const accounts = orgs.map((o) => o.id).join(",");
   const convsRef = useRef(convs);
   convsRef.current = convs;
-  const actions = useRef({ onJoin, onOpenChat });
-  actions.current = { onJoin, onOpenChat };
+  const actions = useRef({ onJoin, onOpenChat, onOpenMessage });
+  actions.current = { onJoin, onOpenChat, onOpenMessage };
   const inWindow = isLive && currentSettings().meetingReminder === "window";
 
   const act = (r: Reminder, action: Action) => {
     setDue((list) => list.filter((x) => x.key !== r.key));
+    if (r.message) {
+      if (action === "snooze") snoozeReminder(r.message.id, SNOOZE);
+      else forgetReminder(r.message.id);
+      if (action === "open") actions.current.onOpenMessage(r.message.conversation, r.message.message);
+      return;
+    }
     if (action === "join" && r.chat) actions.current.onJoin(r.chat);
     else if (action === "chat" && r.chat) actions.current.onOpenChat(r.chat);
     else if (action === "link" && r.url) void backend.openUrl(r.url).catch(() => {});
@@ -79,10 +91,45 @@ export function MeetingReminder({ orgs, convs, minutes, onJoin, onOpenChat }: {
     else void backend.closeReminder().catch(() => {});
   }, [due, inWindow]);
 
-  // Each row goes once its meeting has been going for a while.
+  // The reminder sound, once for reminders due together: the chime once, a ringtone twice (at
+  // most ten seconds of a sound file); and a system notification.
+  const alert = (title: string, body: string) => {
+    if (Date.now() - lastSound.current > QUIET && !dndActive()) {
+      lastSound.current = Date.now();
+      const sound = currentSettings().reminderSound;
+      window.setTimeout(playRingtone(sound === "chime" ? 1 : 2, sound), 10_000);
+    }
+    void backend.notify(title, body).catch(() => {});
+  };
+  const alertRef = useRef(alert);
+  alertRef.current = alert;
+
+  // Messages you asked to be reminded of: a row each when its time comes (also when it came
+  // while Trixcomm was closed), until you open, snooze or dismiss it.
+  const pending = useMessageReminders();
   useEffect(() => {
-    if (!due.length) return;
-    const next = Math.min(...due.map((r) => r.until));
+    const ids = new Set(pending.map((p) => p.id));
+    setDue((list) => list.filter((r) => !r.message || ids.has(r.message.id)));
+    const timers = pending.map((p) => {
+      const key = `msg|${p.id}|${p.at}`;
+      if (reminded.current.has(key)) return 0;
+      return window.setTimeout(() => {
+        reminded.current.add(key);
+        const conv = convsRef.current.find((c) => c.id === p.conversation);
+        const summary = conv && conv.kind !== "direct" ? `${p.sender} · ${conv.name}` : p.sender;
+        const r: Reminder = { key: `msg|${p.id}`, message: { id: p.id, conversation: p.conversation, message: p.message }, summary, at: p.preview, until: KEEP };
+        setDue((list) => [...list.filter((x) => x.key !== r.key), r].sort((a, b) => a.until - b.until));
+        alertRef.current(t("remind.title", { name: summary }), p.preview);
+      }, Math.min(Math.max(0, p.at - Date.now()), 2 ** 31 - 1));
+    });
+    return () => timers.forEach((id) => id && window.clearTimeout(id));
+  }, [pending]);
+
+  // Each meeting's row goes once the meeting has been going for a while.
+  useEffect(() => {
+    const ends = due.map((r) => r.until).filter((u) => u < KEEP);
+    if (!ends.length) return;
+    const next = Math.min(...ends);
     const timer = window.setTimeout(() => setDue((list) => list.filter((r) => r.until > Date.now())), Math.max(0, next - Date.now()));
     return () => window.clearTimeout(timer);
   }, [due]);
@@ -99,14 +146,7 @@ export function MeetingReminder({ orgs, convs, minutes, onJoin, onOpenChat }: {
       const summary = event.summary || t("calendar.noTitle");
       const r: Reminder = { key, summary, at, location: url ? undefined : event.location || undefined, chat: meetingChat(event, convsRef.current)?.id, url, until: start.getTime() + STAY };
       setDue((list) => [...list.filter((x) => x.key !== key), r].sort((a, b) => a.until - b.until));
-      // The reminder sound, once for meetings due together: the chime once, a ringtone twice
-      // (at most ten seconds of a sound file).
-      if (Date.now() - lastSound.current > QUIET && !dndActive()) {
-        lastSound.current = Date.now();
-        const sound = currentSettings().reminderSound;
-        window.setTimeout(playRingtone(sound === "chime" ? 1 : 2, sound), 10_000);
-      }
-      void backend.notify(summary, t("calendar.startsAt", { time: at })).catch(() => {});
+      alertRef.current(summary, t("calendar.startsAt", { time: at }));
     };
     const check = async () => {
       const now = Date.now();
@@ -155,13 +195,18 @@ function ReminderCard({ reminders, onAction, drag }: { reminders: Reminder[]; on
     <div className="call-ring meeting-reminder" role="alertdialog" aria-label={reminders.map((r) => r.summary).join(", ")} {...region}>
       {reminders.map((r) => (
         <div key={r.key} className="reminder-row" {...region}>
-          <span className="meeting-reminder-icon" {...region}>📅</span>
+          <span className="meeting-reminder-icon" {...region}>{r.message ? "⏰" : "📅"}</span>
           <div className="call-ring-text" {...region}>
             <b>{r.summary}</b>
-            <span>{t("calendar.startsAt", { time: r.at })}{r.location ? ` · ${r.location}` : ""}</span>
+            <span>{r.message ? r.at : t("calendar.startsAt", { time: r.at })}{r.location ? ` · ${r.location}` : ""}</span>
           </div>
           <button className="btn small" onClick={() => onAction(r, "dismiss")}>{t("talkcall.dismiss")}</button>
-          {r.chat ? (
+          {r.message ? (
+            <>
+              <button className="btn small" onClick={() => onAction(r, "snooze")}>{t("remind.snooze", { count: SNOOZE })}</button>
+              <button className="btn primary small" onClick={() => onAction(r, "open")}>{t("remind.open")}</button>
+            </>
+          ) : r.chat ? (
             <>
               <button className="btn small" onClick={() => onAction(r, "chat")}>{t("calendar.openChat")}</button>
               <button className="btn primary small" onClick={() => onAction(r, "join")}>{t("calendar.join")}</button>

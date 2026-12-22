@@ -966,11 +966,11 @@ export function App() {
       {addingAccount && <Login dialog onDone={() => setAddingAccount(false)} onCancel={() => setAddingAccount(false)} />}
       </KeyHelpContext.Provider>
       <CallScreen calls={calls} conversation={state.convs.find((c) => c.id === calls.call?.conversation)} />
-      {calendarOrgsAll.length > 0 && (
-        <MeetingReminder orgs={calendarOrgsAll} convs={state.convs} minutes={settings.reminderMinutes}
-          onOpenChat={(id) => { setView("chat"); act({ type: "select", id }); }}
-          onJoin={(id) => { setView("chat"); act({ type: "select", id }); talkCalls.start(id, lastCameraOn()); }} />
-      )}
+      {/* Meeting reminders (Nextcloud accounts with a calendar) and message reminders. */}
+      <MeetingReminder orgs={calendarOrgsAll} convs={state.convs} minutes={settings.reminderMinutes}
+        onOpenChat={(id) => { setView("chat"); act({ type: "select", id }); }}
+        onJoin={(id) => { setView("chat"); act({ type: "select", id }); talkCalls.start(id, lastCameraOn()); }}
+        onOpenMessage={showInChat} />
       {isLive && (
         <TalkRing convs={state.convs} talkOrgs={new Set(state.orgs.filter((o) => o.protocol === "talk").map((o) => o.id))}
           busy={talkCalls.call && talkCalls.call.phase !== "ended" ? talkCalls.call.conversation : null}

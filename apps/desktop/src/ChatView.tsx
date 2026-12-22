@@ -31,6 +31,7 @@ import { RoomPanel } from "./RoomPanel";
 import { AcceptButton } from "./AcceptButton";
 import { LinkPreview, previewLink } from "./LinkPreview";
 import { useScheduled, whenLabel } from "./scheduled";
+import { forgetReminder, remindAbout, remindChoices, useReminderFor } from "./messageReminders";
 import { parseQuery, queryMatches, senderMatches } from "./searchQuery";
 import { useOpenProfile } from "./Profile";
 import { summarize } from "./roomEvents";
@@ -969,11 +970,20 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [popup, setPopup] = useState<"emoji" | "more" | null>(null);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const reminder = useReminderFor(conversation ?? "", m.id);
+  const remind = (at: number) => {
+    const text = m.media ? m.media.caption || m.media.name : m.body;
+    if (!conversation) return;
+    remindAbout({ conversation, message: m.id, sender: m.sender, preview: text.replace(/\s+/g, " ").slice(0, 140), at });
+    setPopup(null);
+  };
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
   // Popups float above everything (position: fixed) so the message list can't clip
   // them, and open upwards when there's no room below.
   const openPopup = (kind: "emoji" | "more", e: ReactMouseEvent, height: number, width: number) => {
     e.stopPropagation();
+    setRemindOpen(false);
     if (popup === kind) return setPopup(null);
     const r = e.currentTarget.getBoundingClientRect();
     const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
@@ -1127,6 +1137,14 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
                     {!m.media && <button className="menu-item" onClick={() => { navigator.clipboard.writeText(m.body).catch(() => {}); setPopup(null); }}>{t("message.copy")}</button>}
                     {translate && translatable?.trim() && <button className="menu-item" onClick={() => { setPopup(null); translate(translatable); }}>{t("translate.action")}</button>}
                     {onStatus && <button className="menu-item" onClick={() => { setPopup(null); onStatus(); }}>{t("status.title")}</button>}
+                    {!m.local && conversation && (reminder ? (
+                      <button className="menu-item" title={whenLabel(reminder.at)} onClick={() => { setPopup(null); forgetReminder(reminder.id); }}>{t("remind.cancel", { when: whenLabel(reminder.at) })}</button>
+                    ) : (
+                      <button className={`menu-item ${remindOpen ? "on" : ""}`} onClick={() => setRemindOpen(!remindOpen)}>{t("remind.action")} {remindOpen ? "▾" : "▸"}</button>
+                    ))}
+                    {!reminder && remindOpen && remindChoices().map((c) => (
+                      <button key={c.at} className="menu-item sub" onClick={() => remind(c.at)}>{c.label}</button>
+                    ))}
                     {canDelete && <button className="menu-item danger" onClick={() => { setPopup(null); onDelete?.(); }}>{t("message.delete")}</button>}
                   </div>
                 )}

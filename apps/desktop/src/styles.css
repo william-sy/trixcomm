@@ -194,6 +194,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-subtle); }
 .menu-title { font-size: 12px; font-weight: 600; color: var(--text-muted); padding: 6px 10px; }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 4px; text-align: left; }
 .menu-item:hover, .org-row:hover { background: var(--bg-hover); }
+.menu-item.sub { padding-left: 24px; font-size: 13px; }
 .menu-sep { height: 1px; background: var(--border); margin: 6px 0; }
 .org-menu { left: 64px; top: 0; width: 340px; }
 /* ---------- Contacts ---------- */

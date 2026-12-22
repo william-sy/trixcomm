@@ -110,10 +110,10 @@ pub async fn close_reminder(app: AppHandle) {
 }
 
 /// A button in the reminder window: the app acts on it (and updates or closes the window);
-/// Join / Open chat bring the app to the front.
+/// Join / Open chat / Open message bring the app to the front.
 #[tauri::command]
 pub async fn reminder_action(app: AppHandle, action: String, key: String) {
-    if action == "join" || action == "chat" {
+    if action == "join" || action == "chat" || action == "open" {
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.unminimize();
             let _ = main.show();

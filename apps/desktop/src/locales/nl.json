@@ -2079,5 +2079,15 @@
   "teams.loadingFrom": "Teams van {names} worden nog geladen…",
   "chatView.newMessages": "Nieuwe berichten",
   "chat.joining": "Deelnemen…",
-  "teams.notifyAll": "Meldingen voor alle kanalen"
+  "teams.notifyAll": "Meldingen voor alle kanalen",
+  "remind.action": "Herinner me",
+  "remind.inMinutes_one": "Over {count} minuut",
+  "remind.inMinutes_other": "Over {count} minuten",
+  "remind.inHours_one": "Over {count} uur",
+  "remind.inHours_other": "Over {count} uur",
+  "remind.cancel": "Herinnering annuleren ({when})",
+  "remind.title": "Herinnering: {name}",
+  "remind.snooze_one": "{count} minuut later",
+  "remind.snooze_other": "{count} minuten later",
+  "remind.open": "Bericht openen"
 }
