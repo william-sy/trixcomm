@@ -114,6 +114,8 @@ export interface Reaction {
   count: number;
   mine: boolean;
   senders: string[];
+  /** When each of `senders` reacted (ms; 0 where the network doesn't say). */
+  times?: number[];
 }
 
 /** What the composer hands to the app when sending. */

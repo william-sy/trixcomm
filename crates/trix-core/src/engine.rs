@@ -284,6 +284,8 @@ pub struct ReactionView {
     pub count: usize,
     pub mine: bool,
     pub senders: Vec<String>,
+    /// When each of `senders` reacted (ms; 0 where the network doesn't say).
+    pub times: Vec<Timestamp>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -304,6 +306,7 @@ struct ReactionRecord {
     sender: String,
     sender_name: String,
     from_me: bool,
+    at: Timestamp,
 }
 
 impl MessageView {
@@ -339,6 +342,7 @@ impl MessageView {
                     g.mine |= r.from_me;
                     if !r.sender_name.is_empty() {
                         g.senders.push(r.sender_name.clone());
+                        g.times.push(r.at);
                     }
                 }
                 None => grouped.push(ReactionView {
@@ -346,6 +350,7 @@ impl MessageView {
                     count: 1,
                     mine: r.from_me,
                     senders: if r.sender_name.is_empty() { vec![] } else { vec![r.sender_name.clone()] },
+                    times: if r.sender_name.is_empty() { vec![] } else { vec![r.at] },
                 }),
             }
         }
@@ -633,7 +638,7 @@ impl Engine {
                 let list = entry.reactions.entry(target.clone()).or_default();
                 // One reaction per person per emoji, like other clients show it.
                 if !list.iter().any(|r| r.sender == sender && r.key == key) {
-                    list.push(ReactionRecord { id: id.clone(), key: key.clone(), sender, sender_name: sender_name.clone(), from_me });
+                    list.push(ReactionRecord { id: id.clone(), key: key.clone(), sender, sender_name: sender_name.clone(), from_me, at });
                 }
                 out.new_messages.extend(entry.view_of(&target));
                 // Someone reacted to one of our messages.
@@ -667,6 +672,7 @@ impl Engine {
                             sender: if mine { "me".to_owned() } else { format!("anon{i}") },
                             sender_name: String::new(),
                             from_me: mine,
+                            at: 0,
                         });
                     }
                 }

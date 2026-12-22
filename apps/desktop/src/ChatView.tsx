@@ -28,6 +28,7 @@ import { SharedPane } from "./SharedPane";
 import { PollCard, PollDialog } from "./Poll";
 import { effectFor, type EffectName } from "./effects";
 import { RoomPanel } from "./RoomPanel";
+import { AcceptButton } from "./AcceptButton";
 import { LinkPreview, previewLink } from "./LinkPreview";
 import { useScheduled, whenLabel } from "./scheduled";
 import { parseQuery, queryMatches, senderMatches } from "./searchQuery";
@@ -638,7 +639,7 @@ export function ChatView({ conv, messages, dispatch, onNotice, onLoadOlder, onLo
             <p>{t("chatView.invitedYou", { name: conv.invitedBy ?? "", what: conv.kind === "direct" ? t("chatView.inviteChat") : t("chatView.inviteRoom") })}</p>
             <div className="invite-buttons">
               <button className="btn" onClick={() => onDecline()}>{t("common.decline")}</button>
-              <button className="btn primary" onClick={() => onAccept()}>{t("common.accept")}</button>
+              <AcceptButton id={conv.id} className="btn primary" onAccept={() => onAccept()} />
             </div>
           </div>
         )}
@@ -1154,9 +1155,18 @@ function MessageItem({ m, editNow, onEditTaken, account, conversation, grouped, 
   );
 }
 
-/** A reaction's tooltip: the emoji's name, then who reacted, one per line. */
+/** A reaction's tooltip: the emoji's name, then who reacted and when, one per line. */
 function reactionTitle(r: Reaction): string {
   const code = /^:[^:\s]+:$/.test(r.key) ? r.key : r.key.startsWith("mxc://") ? undefined : shortcodeOf(r.key);
   const name = code ? (code.startsWith(":") ? code : `:${code}:`) : undefined;
-  return [name, ...r.senders.map((s) => `• ${s}`)].filter(Boolean).join("\n");
+  return [name, ...r.senders.map((s, i) => `• ${s}${r.times?.[i] ? ` · ${reactedAt(r.times[i])}` : ""}`)].filter(Boolean).join("\n");
+}
+
+/** When someone reacted: the time today, else the day and time. */
+function reactedAt(ts: number): string {
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === new Date().toDateString()) return time;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return `${d.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) })} ${time}`;
 }

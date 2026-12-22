@@ -172,10 +172,11 @@ function mapMessage(state: State, convId: string, target: string, f: (m: Message
 
 function toggleReaction(reactions: Reaction[], emoji: string): Reaction[] {
   const existing = reactions.find((r) => r.key === emoji);
-  if (!existing) return [...reactions, { key: emoji, count: 1, mine: true, senders: ["You"] }];
-  if (!existing.mine) return reactions.map((r) => (r === existing ? { ...r, count: r.count + 1, mine: true, senders: [...r.senders, "You"] } : r));
+  const now = Date.now();
+  if (!existing) return [...reactions, { key: emoji, count: 1, mine: true, senders: ["You"], times: [now] }];
+  if (!existing.mine) return reactions.map((r) => (r === existing ? { ...r, count: r.count + 1, mine: true, senders: [...r.senders, "You"], times: r.times && [...r.times, now] } : r));
   return reactions
-    .map((r) => (r === existing ? { ...r, count: r.count - 1, mine: false, senders: r.senders.filter((s) => s !== "You") } : r))
+    .map((r) => (r === existing ? { ...r, count: r.count - 1, mine: false, senders: r.senders.filter((s) => s !== "You"), times: r.times?.filter((_, i) => r.senders[i] !== "You") } : r))
     .filter((r) => r.count > 0);
 }
 
