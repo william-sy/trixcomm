@@ -2034,3 +2034,12 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .emoji-skin.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .emoji-picker .emoji-skins { padding: 2px 6px 4px; justify-content: flex-end; }
 .emoji-picker .emoji-skin { width: 24px; height: 24px; font-size: 15px; }
+
+/* A picture with a QR code: blurred, with a warning on top, until you choose to see it. */
+.qr-guard { position: relative; display: block; overflow: hidden; border-radius: 4px; }
+.qr-guard .msg-image.qr-blurred { filter: blur(18px) saturate(0.6); cursor: default; min-height: 140px; min-width: 220px; object-fit: cover; }
+.qr-warning { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; text-align: center; font-size: 12px; background: color-mix(in srgb, var(--bg-bubble) 70%, transparent); color: var(--text); }
+.qr-warning b { font-size: 13px; }
+.qr-target { font-family: var(--mono, ui-monospace, monospace); word-break: break-all; opacity: 0.85; }
+.qr-guard.cell .msg-image.qr-blurred { min-width: 0; min-height: 0; }
+.qr-guard.cell .qr-warning { gap: 4px; padding: 6px; font-size: 11px; }

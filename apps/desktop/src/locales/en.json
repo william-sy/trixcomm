@@ -2089,5 +2089,9 @@
   "remind.title": "Reminder: {name}",
   "remind.snooze_one": "{count} minute later",
   "remind.snooze_other": "{count} minutes later",
-  "remind.open": "Open message"
+  "remind.open": "Open message",
+  "qr.title": "QR code in this picture",
+  "qr.hint": "QR codes in messages are a common trick to lead you to a fake sign-in page. Check who sent it and where it leads before you scan it.",
+  "qr.leadsTo": "Leads to: {target}",
+  "qr.show": "Show picture"
 }

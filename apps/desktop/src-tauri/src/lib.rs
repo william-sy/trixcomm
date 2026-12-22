@@ -1554,6 +1554,42 @@ async fn serve_media(app: AppHandle, request: tauri::http::Request<Vec<u8>>) -> 
     }
 }
 
+/// Whether a picture shows a QR code, and what it says ("" when it can't be read): the chat blurs
+/// such pictures with a warning, as a QR code in a message is a common way to lure someone to a
+/// fake sign-in page. Answers are kept for this session.
+#[tauri::command]
+async fn qr_in_media(state: State<'_, AppState>, account: String, media: String) -> CmdResult<Option<String>> {
+    static SEEN: std::sync::OnceLock<Mutex<std::collections::HashMap<String, Option<String>>>> = std::sync::OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    let key = format!("{account}/{media}");
+    if let Some(found) = seen.lock().unwrap().get(&key) {
+        return Ok(found.clone());
+    }
+    let adapter = adapter_for(&state, &account)?;
+    let bytes = adapter.fetch_media(&media, None).await.map_err(|e| e.to_string())?;
+    let found = tauri::async_runtime::spawn_blocking(move || find_qr(&bytes)).await.ok().flatten();
+    let mut seen = seen.lock().unwrap();
+    if seen.len() > 5000 {
+        seen.clear();
+    }
+    seen.insert(key, found.clone());
+    Ok(found)
+}
+
+/// The text of the first QR code in a picture ("" if there is one but it can't be read).
+fn find_qr(bytes: &[u8]) -> Option<String> {
+    let picture = image::load_from_memory(bytes).ok()?;
+    // Big photos are scaled down first: still enough for a code that fills a fair part of them.
+    let picture = if picture.width().max(picture.height()) > 2000 { picture.thumbnail(2000, 2000) } else { picture };
+    let grey = picture.to_luma8();
+    let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(grey.width() as usize, grey.height() as usize, |x, y| grey.get_pixel(x as u32, y as u32).0[0]);
+    let grids = prepared.detect_grids();
+    if grids.is_empty() {
+        return None;
+    }
+    Some(grids.iter().find_map(|g| g.decode().ok().map(|(_, text)| text)).unwrap_or_default())
+}
+
 /// How much the files being played may take in memory together (the one playing always stays).
 const PLAYING_BYTES: usize = 512 * 1024 * 1024;
 
@@ -2143,7 +2179,33 @@ async fn restored(app: AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_range, playing_media};
+    use super::{find_qr, parse_range, playing_media};
+
+    /// A picture (PNG) of a QR code saying `text`, on a white border, 8 pixels a module.
+    fn qr_picture(text: &str) -> Vec<u8> {
+        let code = qrcode::QrCode::new(text.as_bytes()).unwrap();
+        let (n, scale, border) = (code.width() as u32, 8u32, 32u32);
+        let side = n * scale + 2 * border;
+        let colors = code.to_colors();
+        let img = image::GrayImage::from_fn(side, side, |x, y| {
+            let (cx, cy) = (x.wrapping_sub(border) / scale, y.wrapping_sub(border) / scale);
+            let dark = x >= border && y >= border && cx < n && cy < n && colors[(cy * n + cx) as usize] == qrcode::Color::Dark;
+            image::Luma([if dark { 0 } else { 255 }])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        png.into_inner()
+    }
+
+    #[test]
+    fn qr_codes_are_found_in_pictures() {
+        assert_eq!(find_qr(&qr_picture("https://example.com/login")).as_deref(), Some("https://example.com/login"));
+        let plain = image::GrayImage::from_pixel(300, 200, image::Luma([200]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        plain.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        assert_eq!(find_qr(&png.into_inner()), None);
+        assert_eq!(find_qr(b"not a picture"), None);
+    }
 
     #[test]
     fn ranges() {
@@ -2457,6 +2519,7 @@ pub fn run() {
             set_notification_level,
             invite_user,
             accept_invite,
+            qr_in_media,
             leave,
             search_users,
             create_chat,

@@ -51,6 +51,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 yealink-mp45 = { path = "../../../trixcomm-mp45/yealink-mp45" }
 # Same version Tauri's deps use; contact pictures made small for the phone.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+# Finding QR codes in pictures (they are blurred, with a warning).
+rqrr = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Same versions Tauri uses; the system spell checker (composer suggestions).
@@ -61,3 +63,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Foundation", "Win32_Storage_Packaging_Appx"] }
+
+[dev-dependencies]
+# Making QR codes to test finding them.
+qrcode = { version = "0.14", default-features = false }

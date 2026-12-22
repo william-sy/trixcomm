@@ -22,6 +22,40 @@ const MAX_W = 360, MAX_H = 320, VIDEO_W = 420;
 const missing = new Map<string, number>();
 const isMissing = (src: string) => Date.now() - (missing.get(src) ?? 0) < 600_000;
 
+/** QR codes found in pictures, by account/media: their text ("" unreadable), or null for none. */
+const qrFound = new Map<string, string | null>();
+const qrWaiting = new Map<string, Promise<string | null>>();
+let qrQueue: Promise<unknown> = Promise.resolve();
+/** Pictures with a QR code you chose to see anyway (this session). */
+const qrShown = new Set<string>();
+
+/** Looks for a QR code in a picture, one picture at a time. */
+function checkQr(account: string, id: string): Promise<string | null> {
+  const key = `${account}/${id}`;
+  let p = qrWaiting.get(key);
+  if (!p) {
+    p = qrQueue.then(() => backend.qrInMedia(account, id)).catch(() => null).then((found) => { qrFound.set(key, found); return found; });
+    qrQueue = p;
+    qrWaiting.set(key, p);
+  }
+  return p;
+}
+
+/** A QR code in this picture still hidden behind its warning: its text, else null. */
+function useQr(account: string, media: Media): [string | null, () => void] {
+  const key = `${account}/${media.id}`;
+  const check = isLive && media.kind === "image";
+  const [found, setFound] = useState<string | null>(() => qrFound.get(key) ?? null);
+  const [shown, setShown] = useState(() => qrShown.has(key));
+  useEffect(() => {
+    if (!check || qrFound.has(key)) return;
+    let live = true;
+    void checkQr(account, media.id).then((f) => live && setFound(f));
+    return () => { live = false; };
+  }, [key, check]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [found !== null && !shown ? found : null, () => { qrShown.add(key); setShown(true); }];
+}
+
 /** Image, sticker or file chip inside a message bubble; `cell`: one picture in a gallery. */
 export function MediaBody({ media, account, actions, cell }: { media: Media; account: string; actions: MediaActions; cell?: boolean }) {
   const url = mediaUrl(account, media.id);
@@ -38,6 +72,7 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
     return () => window.removeEventListener(ACCOUNTS_CHANGED, again);
   }, [failed, url]);
   const src = url && retry ? `${url}?retry=${retry}` : url;
+  const [qr, showQr] = useQr(account, media);
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     actions.menu(media, e.clientX, e.clientY);
@@ -51,15 +86,28 @@ export function MediaBody({ media, account, actions, cell }: { media: Media; acc
     );
   }
   if ((media.kind === "image" || media.kind === "sticker") && src) {
-    return (
-      <img className={media.kind === "sticker" ? "msg-sticker" : "msg-image"} src={src} alt={media.name} loading="lazy"
+    const img = (
+      <img className={`${media.kind === "sticker" ? "msg-sticker" : "msg-image"} ${qr !== null ? "qr-blurred" : ""}`} src={src} alt={media.name} loading="lazy"
         style={!cell && width ? { width } : undefined}
         onLoad={(e) => {
           const img = e.currentTarget;
           if (!cell && media.kind === "image" && img.naturalWidth) setWidth(Math.round(img.naturalWidth * Math.min(1, MAX_W / img.naturalWidth, MAX_H / img.naturalHeight)));
         }}
         onError={() => { missing.set(url!, Date.now()); setFailed(true); }}
-        onClick={() => actions.view(media)} onContextMenu={onContextMenu} role="button" tabIndex={0} />
+        onClick={() => (qr === null ? actions.view(media) : undefined)} onContextMenu={onContextMenu} role="button" tabIndex={0} />
+    );
+    if (qr === null) return img;
+    // A QR code: blurred, saying where it leads, until you choose to see it.
+    return (
+      <span className={`qr-guard ${cell ? "cell" : ""}`}>
+        {img}
+        <span className="qr-warning" role="alert">
+          <b>⚠️ {t("qr.title")}</b>
+          {!cell && <span>{t("qr.hint")}</span>}
+          {!cell && qr && <span className="qr-target" title={qr}>{t("qr.leadsTo", { target: qr.length > 80 ? `${qr.slice(0, 80)}…` : qr })}</span>}
+          <button className="btn small" title={cell && qr ? t("qr.leadsTo", { target: qr }) : undefined} onClick={(e) => { e.stopPropagation(); showQr(); }}>{t("qr.show")}</button>
+        </span>
+      </span>
     );
   }
   if (media.kind === "video" && src) return <VideoBody media={media} account={account} onContextMenu={onContextMenu} />;

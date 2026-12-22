@@ -2089,5 +2089,9 @@
   "remind.title": "Herinnering: {name}",
   "remind.snooze_one": "{count} minuut later",
   "remind.snooze_other": "{count} minuten later",
-  "remind.open": "Bericht openen"
+  "remind.open": "Bericht openen",
+  "qr.title": "QR-code in deze afbeelding",
+  "qr.hint": "QR-codes in berichten zijn een bekende truc om je naar een nep-inlogpagina te sturen. Kijk wie hem stuurde en waar hij heen gaat voordat je hem scant.",
+  "qr.leadsTo": "Gaat naar: {target}",
+  "qr.show": "Afbeelding tonen"
 }

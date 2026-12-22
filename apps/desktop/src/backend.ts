@@ -805,6 +805,8 @@ export const backend = {
   openCall: (key: string, title: string) => invoke<void>("open_call", { key, title }),
   setPresence: (account: string, presence: string, status: string | null) => invoke<void>("set_presence", { account, presence, status }),
   acceptInvite: (key: string) => invoke<void>("accept_invite", { key }),
+  /** A QR code in a picture: its text ("" if unreadable), or null. */
+  qrInMedia: (account: string, media: string) => invoke<string | null>("qr_in_media", { account, media }),
   /** Leave a chat, or decline an invite. */
   leave: (key: string) => invoke<void>("leave", { key }),
   searchUsers: (account: string, term: string) => invoke<Member[]>("search_users", { account, term }),
