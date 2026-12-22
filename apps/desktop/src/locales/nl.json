@@ -2078,5 +2078,6 @@
   "teams.loading": "Je teams worden geladen…",
   "teams.loadingFrom": "Teams van {names} worden nog geladen…",
   "chatView.newMessages": "Nieuwe berichten",
-  "chat.joining": "Deelnemen…"
+  "chat.joining": "Deelnemen…",
+  "teams.notifyAll": "Meldingen voor alle kanalen"
 }

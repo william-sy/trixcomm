@@ -26,12 +26,15 @@ interface Props {
   loading?: string[];
 }
 
-/** Teams view sidebar: your spaces as teams, with the channels you're in. */
 const ORDER_KEY = "Trixcomm.teams.order";
 type Order = { pinned: string[]; order: string[] };
 const loadOrder = (): Order => {
   try { return { pinned: [], order: [], ...JSON.parse(localStorage.getItem(ORDER_KEY) ?? "{}") }; } catch { return { pinned: [], order: [] }; }
 };
+
+const LEVELS = ["all", "mentions", "mute"] as const;
+type Level = (typeof LEVELS)[number];
+const levelOf = (c: Conversation): Level => (c.muted ? "mute" : c.mentionsOnly ? "mentions" : "all");
 
 /** Teams view sidebar: your spaces as teams (sub-spaces nested), with the channels you're in. */
 export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, onBrowse, onLeaveTeam, onAccept, onDecline, onTeamInfo, onNewTeam, onNewChannel, loading = [] }: Props) {
@@ -55,6 +58,13 @@ export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, on
     return () => window.removeEventListener("click", close);
   }, []);
   const byId = new Map(convs.map((c) => [c.id, c]));
+  // Notifications for one channel, or for every channel of a team you're in.
+  const setLevel = (ids: string[], level: Level) => ids.forEach((id) => backend.setNotificationLevel(id, level).catch(report));
+  const teamChannels = (team: TeamView) => team.channels.filter((id) => byId.has(id));
+  const teamLevel = (team: TeamView): Level | undefined => {
+    const levels = new Set(teamChannels(team).map((id) => levelOf(byId.get(id)!)));
+    return levels.size === 1 ? [...levels][0] : undefined;
+  };
   const rank = (t: TeamView) => {
     const pin = order.pinned.indexOf(t.key);
     const pos = order.order.indexOf(t.key);
@@ -119,6 +129,7 @@ export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, on
               <button key={c.id} className={`channel ${c.id === selectedId ? "selected" : ""} ${isUnread(c) && !c.muted ? "unread" : ""}`} onClick={() => onSelect(c.id)}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setChannelMenu({ team, conv: c, x: e.clientX, y: e.clientY }); }}>
                 <span className="channel-name">{c.name}</span>
+                {c.muted && <span className="channel-muted" title={t("room.notify.mute")}>🔕</span>}
                 {c.mentions > 0 && <span className="mention">@</span>}
                 {c.unread > 0 && !c.muted && <span className="count">{c.unread > 99 ? "99+" : c.unread}</span>}
               </button>
@@ -198,12 +209,26 @@ export function TeamsPane({ teams, convs, selectedId, onSelect, onBrowseTeam, on
           <button className="menu-item" onClick={() => { togglePin(menu.team); setMenu(null); }}>{order.pinned.includes(menu.team.key) ? t("teams.unpin") : t("teams.pin")}</button>
           <button className="menu-item" onClick={() => { move(menu.team, -1); setMenu(null); }}>{t("teams.moveUp")}</button>
           <button className="menu-item" onClick={() => { move(menu.team, 1); setMenu(null); }}>{t("teams.moveDown")}</button>
+          {teamChannels(menu.team).length > 0 && (
+            <>
+              <div className="menu-sep" />
+              <div className="menu-title">{t("teams.notifyAll")}</div>
+              {LEVELS.map((level) => (
+                <button key={level} className={`menu-item ${teamLevel(menu.team) === level ? "on" : ""}`} onClick={() => { setLevel(teamChannels(menu.team), level); setMenu(null); }}>{t(`room.notify.${level}`)}</button>
+              ))}
+            </>
+          )}
           <div className="menu-sep" />
           <button className="menu-item danger" onClick={() => { setMenu(null); onLeaveTeam(menu.team); }}>{t("teams.leave")}</button>
         </ContextMenu>
       )}
       {channelMenu && (
         <ContextMenu x={channelMenu.x} y={channelMenu.y}>
+          <div className="menu-title">{t("chatView.menu.notifications")}</div>
+          {LEVELS.map((level) => (
+            <button key={level} className={`menu-item ${levelOf(channelMenu.conv) === level ? "on" : ""}`} onClick={() => { setLevel([channelMenu.conv.id], level); setChannelMenu(null); }}>{t(`room.notify.${level}`)}</button>
+          ))}
+          <div className="menu-sep" />
           <button className="menu-item danger" onClick={() => {
             const { team, conv } = channelMenu; setChannelMenu(null);
             if (confirm(t("teams.removeRoomConfirm", { room: conv.name, team: team.name }))) backend.setTeamRoom(team.key, conv.id.split("|")[1]!, false).catch(report);

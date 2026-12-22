@@ -2078,5 +2078,6 @@
   "teams.loading": "Loading your teams…",
   "teams.loadingFrom": "Still loading teams from {names}…",
   "chatView.newMessages": "New messages",
-  "chat.joining": "Joining…"
+  "chat.joining": "Joining…",
+  "teams.notifyAll": "Notifications for all channels"
 }
