@@ -905,7 +905,9 @@ export function App() {
                 onRemove={removeActivity}
                 onClear={() => { setUndoClear(activityCleared); setActivityCleared({ at: Date.now(), ids: [] }); setActivityRead({ at: Date.now(), read: [], unread: [] }); }}
                 onUndoClear={undoClear ? () => { setActivityCleared(undoClear); setUndoClear(null); } : undefined}
-                onOpen={(a) => { setActivitySelected(a.id); if (activityUnread(a)) setActivityItemRead(a, true); setFocusMessage(a.conversation, a.message); act({ type: "select", id: a.conversation }); }} />
+                onOpen={(a) => { setActivitySelected(a.id); if (activityUnread(a)) setActivityItemRead(a, true); setFocusMessage(a.conversation, a.message); act({ type: "select", id: a.conversation }); }}
+                convOf={(id) => state.convs.find((c) => c.id === id)}
+                onOpenMessage={(conversation, message) => { setFocusMessage(conversation, message); act({ type: "select", id: conversation }); }} />
             )}
             {teamInfo && view === "teams" && (
               <RoomPanel key={teamInfo.key} onClose={() => setTeamInfo(null)} onNotice={setNotice}

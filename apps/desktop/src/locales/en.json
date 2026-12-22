@@ -2106,5 +2106,10 @@
   "usage.minutes_other": "{count} min",
   "usage.hours": "{h} h {m} min",
   "usage.clear": "Clear",
-  "usage.clearConfirm": "Clear your screen time on this computer?"
+  "usage.clearConfirm": "Clear your screen time on this computer?",
+  "activity.filter.reminders": "Reminders",
+  "remind.empty": "No reminders. Set one on a message with ⋯ → Remind me.",
+  "remind.due": "Now",
+  "remind.change": "Change…",
+  "remind.cancelShort": "Cancel reminder"
 }

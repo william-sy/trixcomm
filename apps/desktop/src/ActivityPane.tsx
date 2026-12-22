@@ -5,9 +5,11 @@ import { t } from "./i18n";
 import { showInFiles } from "./filesNav";
 import { useOpenLink } from "./LinkPreview";
 import { dismissServerItem, noticeFile, runServerAction, type ServerItem } from "./serverNotifications";
-import type { RichPart } from "./types";
+import type { Conversation, RichPart } from "./types";
+import { forgetReminder, moveReminder, remindChoices, useMessageReminders, type MessageReminder } from "./messageReminders";
+import { whenLabel } from "./scheduled";
 
-type Filter = "all" | "mention" | "reply" | "reaction" | "keyword" | "unread" | "nextcloud";
+type Filter = "all" | "mention" | "reply" | "reaction" | "keyword" | "unread" | "nextcloud" | "reminders";
 
 const filters: Filter[] = ["all", "unread", "mention", "reply", "reaction", "keyword"];
 
@@ -39,14 +41,18 @@ interface Props {
   /** Right after clearing: brings it back. */
   onUndoClear?: () => void;
   onNotice: (message: string) => void;
+  /** The chat a reminder is in, and opening its message. */
+  convOf: (id: string) => Conversation | undefined;
+  onOpenMessage: (conversation: string, message: string) => void;
 }
 
 /** Teams-style Activity feed: mentions, replies, reactions and keywords aimed at you, and what Nextcloud tells you. */
-export function ActivityPane({ items, server, nextcloud, isUnread: unseen, selected, onOpen, onSetRead, onMarkAllRead, onRemove, onClear, onUndoClear, onNotice }: Props) {
+export function ActivityPane({ items, server, nextcloud, isUnread: unseen, selected, onOpen, onSetRead, onMarkAllRead, onRemove, onClear, onUndoClear, onNotice, convOf, onOpenMessage }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
+  const reminders = useMessageReminders();
   const [busy, setBusy] = useState<string | null>(null);
   const openLink = useOpenLink();
-  const chats = filter === "nextcloud" ? [] : items.filter((a) => filter === "all" || (filter === "unread" ? unseen(a) : a.kind === filter));
+  const chats = filter === "nextcloud" || filter === "reminders" ? [] : items.filter((a) => filter === "all" || (filter === "unread" ? unseen(a) : a.kind === filter));
   const notices = filter === "all" || filter === "nextcloud" ? server : filter === "unread" ? server.filter((n) => unseen(serverEntry(n))) : [];
   const shown: { at: number; chat?: ActivityItem; notice?: ServerItem }[] = [...chats.map((a) => ({ at: a.at, chat: a })), ...notices.map((n) => ({ at: n.at, notice: n }))].sort((a, b) => b.at - a.at);
   const anyUnseen = items.some(unseen) || server.some((n) => unseen(serverEntry(n)));
@@ -71,10 +77,18 @@ export function ActivityPane({ items, server, nextcloud, isUnread: unseen, selec
       </header>
       {onUndoClear && <div className="activity-cleared">{t("activity.cleared")} <button className="link" onClick={onUndoClear}>{t("activity.undo")}</button></div>}
       <div className="filters">
-        {[...filters, ...(nextcloud ? ["nextcloud" as const] : [])].map((f) => (
-          <button key={f} className={`pill ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>{t(`activity.filter.${f}`)}</button>
+        {[...filters, ...(nextcloud ? ["nextcloud" as const] : []), "reminders" as const].map((f) => (
+          <button key={f} className={`pill ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>
+            {t(`activity.filter.${f}`)}{f === "reminders" && reminders.length > 0 ? ` · ${reminders.length}` : ""}
+          </button>
         ))}
       </div>
+      {filter === "reminders" ? (
+        <div className="list-scroll">
+          {reminders.length === 0 && <p className="empty">{t("remind.empty")}</p>}
+          {[...reminders].sort((a, b) => a.at - b.at).map((r) => <ReminderRow key={r.id} r={r} conv={convOf(r.conversation)} onOpen={() => onOpenMessage(r.conversation, r.message)} />)}
+        </div>
+      ) : (
       <div className="list-scroll">
         {shown.length === 0 && <p className="empty">{t(filter === "nextcloud" ? "activity.emptyNextcloud" : "activity.empty")}</p>}
         {shown.map(({ chat: a, notice: n }) => a ? (
@@ -129,7 +143,36 @@ export function ActivityPane({ items, server, nextcloud, isUnread: unseen, selec
           );
         })())}
       </div>
+      )}
     </aside>
+  );
+}
+
+/** A message you asked to be reminded of: when, with whom, and changing or cancelling it. */
+function ReminderRow({ r, conv, onOpen }: { r: MessageReminder; conv?: Conversation; onOpen: () => void }) {
+  const due = r.at <= Date.now();
+  return (
+    <div role="button" tabIndex={0} className={`activity reminder-item ${due ? "unseen" : ""}`} onClick={onOpen}
+      onKeyDown={(e) => { if (e.key === "Enter") onOpen(); if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); forgetReminder(r.id); } }}>
+      <span className="avatar-wrap">
+        <Avatar account={conv?.orgId ?? r.conversation.split("|")[0]!} media={conv?.avatar} name={conv?.name ?? r.sender} />
+        <span className="activity-kind k-reaction">⏰</span>
+      </span>
+      <span className="row-text">
+        <span className="row-top">
+          <span className="row-name"><b>{r.sender}</b>{conv && conv.kind !== "direct" ? ` · ${conv.name}` : ""}</span>
+        </span>
+        <span className="row-preview">{r.preview}</span>
+        <span className="notice-actions" onClick={(e) => e.stopPropagation()}>
+          <span className={`reminder-when ${due ? "due" : ""}`}>⏰ {due ? t("remind.due") : whenLabel(r.at)}</span>
+          <select className="reminder-move" value="" title={t("remind.change")} aria-label={t("remind.change")} onChange={(e) => { if (e.target.value) moveReminder(r.id, Number(e.target.value)); }}>
+            <option value="">{t("remind.change")}</option>
+            {remindChoices().map((c) => <option key={c.at} value={c.at}>{c.label}</option>)}
+          </select>
+        </span>
+      </span>
+      <span className="activity-remove" role="button" title={t("remind.cancelShort")} onClick={(e) => { e.stopPropagation(); forgetReminder(r.id); }}>✕</span>
+    </div>
   );
 }
 

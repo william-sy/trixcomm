@@ -2106,5 +2106,10 @@
   "usage.minutes_other": "{count} min",
   "usage.hours": "{h} u {m} min",
   "usage.clear": "Wissen",
-  "usage.clearConfirm": "Je schermtijd op deze computer wissen?"
+  "usage.clearConfirm": "Je schermtijd op deze computer wissen?",
+  "activity.filter.reminders": "Herinneringen",
+  "remind.empty": "Geen herinneringen. Zet er een op een bericht met ⋯ → Herinner me.",
+  "remind.due": "Nu",
+  "remind.change": "Wijzigen…",
+  "remind.cancelShort": "Herinnering annuleren"
 }

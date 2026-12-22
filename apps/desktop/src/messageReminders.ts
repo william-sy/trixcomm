@@ -37,7 +37,11 @@ export function forgetReminder(id: string) {
 }
 
 export function snoozeReminder(id: string, minutes: number) {
-  save(all.map((x) => (x.id === id ? { ...x, at: Date.now() + minutes * 60_000 } : x)));
+  moveReminder(id, Date.now() + minutes * 60_000);
+}
+
+export function moveReminder(id: string, at: number) {
+  save(all.map((x) => (x.id === id ? { ...x, at } : x)));
 }
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));

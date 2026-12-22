@@ -2049,3 +2049,8 @@ img.custom-emoji { height: 1.4em; width: auto; vertical-align: -0.35em; }
 .usage-table th, .usage-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .usage-table th[scope="row"], .usage-table thead th:first-child { text-align: left; font-weight: 500; }
 .usage-table thead th { color: var(--text-muted); font-weight: 500; }
+
+/* Activity → Reminders */
+.reminder-when { font-size: 12px; color: var(--text-muted); }
+.reminder-when.due { color: var(--danger); font-weight: 600; }
+.reminder-move { font-size: 12px; padding: 1px 4px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); }
